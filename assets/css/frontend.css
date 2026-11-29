@@ -10153,6 +10153,597 @@ body.iaq-noscroll-mobile {
 	border-bottom: 1px solid #86efac !important;
 }
 
+/* ==========================================================================
+   COMPREHENSIVE MOBILE-FRIENDLY RESPONSIVE SUITE (SMARTPHONES & TABLETS)
+   Tailored for iOS Safari, Android Chrome, and all mobile viewports (320px - 768px)
+   ========================================================================== */
+
+/* 1. Global Viewport Safety & Touch Hygiene (<= 768px) */
+@media (max-width: 768px) {
+	.iaq-portal-wrapper,
+	.iaq-student-portal,
+	.iaq-practice-module-wrap,
+	.iaq-mock-module-wrap,
+	.iaq-quiz-grid-wrapper,
+	.iaq-standalone-scorecard {
+		width: 100% !important;
+		max-width: 100% !important;
+		box-sizing: border-box !important;
+		overflow-x: hidden !important;
+		margin-left: 0 !important;
+		margin-right: 0 !important;
+	}
+
+	/* iOS Form Input Auto-Zoom Prevention (16px minimum prevents Safari zoom) */
+	.iaq-portal-wrapper input[type="text"],
+	.iaq-portal-wrapper input[type="search"],
+	.iaq-portal-wrapper input[type="number"],
+	.iaq-portal-wrapper select,
+	.iaq-portal-wrapper textarea,
+	.iaq-mt-search-input,
+	.iaq-ps-search-input {
+		font-size: 16px !important;
+	}
+
+	/* Responsive images, diagrams and Math formulas */
+	.iaq-question-content img,
+	.iaq-question-content svg,
+	.iaq-sol-qtext img,
+	.iaq-sol-qtext svg,
+	.iaq-feedback-expl-text img,
+	.iaq-feedback-expl-text svg,
+	.iaq-sol-explanation-box img,
+	.iaq-sol-explanation-box svg {
+		max-width: 100% !important;
+		height: auto !important;
+	}
+
+	/* Catalog grids */
+	.iaq-quiz-grid {
+		grid-template-columns: 1fr !important;
+		gap: 14px !important;
+	}
+
+	/* Subscription plans pricing grid */
+	.iaq-plans-grid {
+		grid-template-columns: 1fr !important;
+		gap: 16px !important;
+	}
+	.iaq-pricing-header h2 {
+		font-size: 23px !important;
+	}
+	.iaq-pricing-header p {
+		font-size: 14px !important;
+	}
+}
+
+/* 2. Standard Mobile Devices (<= 680px / 640px) */
+@media (max-width: 680px) {
+	/* Root wrappers padding */
+	.iaq-portal-wrapper {
+		margin: 8px 0 !important;
+		border-radius: 8px !important;
+	}
+
+	/* CBT Exam Topbar */
+	.iaq-exam-topbar {
+		padding: 8px 12px !important;
+		gap: 8px !important;
+	}
+	.iaq-topbar-title-group {
+		gap: 6px !important;
+		max-width: calc(100% - 150px) !important;
+	}
+	.iaq-topbar-heading {
+		font-size: 14px !important;
+		white-space: nowrap !important;
+		overflow: hidden !important;
+		text-overflow: ellipsis !important;
+	}
+	.iaq-btn-exam-back {
+		padding: 5px 8px !important;
+		font-size: 12px !important;
+	}
+	.iaq-timer-clock-badge {
+		padding: 4px 8px !important;
+		gap: 5px !important;
+	}
+	.iaq-timer-digits {
+		font-size: 15px !important;
+	}
+	.iaq-auto-save-tag .iaq-save-text {
+		display: none !important;
+	}
+
+	/* Exam Workspace & Question Area */
+	.iaq-exam-workspace {
+		padding: 12px !important;
+	}
+	.iaq-question-card {
+		padding: 14px !important;
+		margin-bottom: 14px !important;
+		border-radius: 8px !important;
+	}
+	.iaq-question-content {
+		font-size: 14.5px !important;
+		line-height: 1.55 !important;
+	}
+
+	/* Touch-Friendly Options */
+	.iaq-options-container {
+		gap: 10px !important;
+		margin-bottom: 20px !important;
+	}
+	.iaq-option-item {
+		padding: 10px 12px !important;
+		min-height: 48px !important;
+		border-radius: 8px !important;
+		gap: 10px !important;
+	}
+	.iaq-option-key {
+		width: 26px !important;
+		height: 26px !important;
+		font-size: 12px !important;
+	}
+	.iaq-option-label {
+		font-size: 14px !important;
+		line-height: 1.45 !important;
+	}
+	.iaq-option-status-tag {
+		font-size: 10.5px !important;
+		padding: 4px 8px !important;
+	}
+
+	/* Immediate Feedback Box */
+	.iaq-immediate-feedback-box {
+		margin-top: 14px !important;
+		margin-bottom: 18px !important;
+		border-radius: 8px !important;
+	}
+	.iaq-feedback-banner {
+		padding: 10px 14px !important;
+	}
+	.iaq-feedback-title {
+		font-size: 14px !important;
+	}
+	.iaq-feedback-correct-answer-banner {
+		padding: 8px 14px !important;
+		font-size: 12.5px !important;
+	}
+	.iaq-feedback-explanation {
+		padding: 12px 14px !important;
+	}
+	.iaq-feedback-expl-text {
+		font-size: 13px !important;
+	}
+	.iaq-feedback-action-row {
+		padding: 10px 14px !important;
+	}
+	.iaq-feedback-next-btn {
+		width: 100% !important;
+		min-height: 44px !important;
+		justify-content: center !important;
+		font-size: 14px !important;
+	}
+
+	/* Practice Session Stats Dashboard (2 rows x 3 columns on mobile) */
+	.iaq-practice-dashboard {
+		display: grid !important;
+		grid-template-columns: repeat(3, 1fr) !important;
+		gap: 6px !important;
+		padding: 8px !important;
+		margin-bottom: 12px !important;
+	}
+	.iaq-dash-item {
+		min-width: 0 !important;
+		padding: 4px 2px !important;
+	}
+	.iaq-dash-label {
+		font-size: 10px !important;
+	}
+	.iaq-dash-value {
+		font-size: 13px !important;
+	}
+
+	/* Palette Panel on Mobile */
+	.iaq-palette-panel {
+		padding: 12px !important;
+	}
+	.iaq-palette-legend {
+		padding: 8px 10px !important;
+		gap: 6px !important;
+		margin-bottom: 12px !important;
+	}
+	.iaq-legend-item {
+		font-size: 11px !important;
+		gap: 6px !important;
+	}
+	.iaq-legend-dot {
+		width: 16px !important;
+		height: 16px !important;
+		font-size: 9px !important;
+	}
+	.iaq-palette-grid {
+		grid-template-columns: repeat(6, 1fr) !important;
+		gap: 5px !important;
+	}
+	.iaq-palette-btn {
+		min-height: 38px !important;
+		font-size: 12.5px !important;
+		border-radius: 5px !important;
+	}
+	.iaq-btn-finalize-submit {
+		min-height: 48px !important;
+		font-size: 14.5px !important;
+		padding: 12px 14px !important;
+	}
+
+	/* Overview & Parameters Matrix */
+	.iaq-param-grid {
+		grid-template-columns: repeat(2, 1fr) !important;
+		gap: 8px !important;
+		margin-bottom: 18px !important;
+	}
+	.iaq-param-box {
+		padding: 10px 8px !important;
+	}
+	.iaq-param-label {
+		font-size: 11px !important;
+	}
+	.iaq-param-val {
+		font-size: 15px !important;
+	}
+	.iaq-btn-start {
+		width: 100% !important;
+		text-align: center !important;
+		justify-content: center !important;
+		min-height: 48px !important;
+		font-size: 15px !important;
+	}
+
+	/* Results Scorecard Card */
+	.iaq-results-card {
+		padding: 18px 14px !important;
+	}
+	.iaq-results-header {
+		padding-bottom: 16px !important;
+		margin-bottom: 18px !important;
+	}
+	.iaq-results-title {
+		font-size: 19px !important;
+		margin: 6px 0 10px 0 !important;
+	}
+	.iaq-verdict-badge {
+		font-size: 12.5px !important;
+		padding: 5px 14px !important;
+	}
+
+	/* Key Metrics Grid (2 columns on mobile) */
+	.iaq-score-matrix {
+		grid-template-columns: repeat(2, 1fr) !important;
+		gap: 8px !important;
+		margin-bottom: 18px !important;
+	}
+	.iaq-stat-tile {
+		padding: 12px 8px !important;
+	}
+	.iaq-stat-label {
+		font-size: 11px !important;
+	}
+	.iaq-stat-big {
+		font-size: 18px !important;
+	}
+	.iaq-stat-tile.is-air {
+		grid-column: 1 / -1 !important;
+	}
+
+	/* Results Action Buttons (Full-Width Touch Stacks) */
+	.iaq-results-actions,
+	.iaq-scorecard-header-actions {
+		display: flex !important;
+		flex-direction: column !important;
+		align-items: stretch !important;
+		gap: 10px !important;
+		width: 100% !important;
+	}
+	.iaq-results-actions .iaq-btn-action-primary,
+	.iaq-results-actions .iaq-btn-print,
+	.iaq-results-actions .iaq-btn-retake,
+	.iaq-results-actions .iaq-btn-back-list,
+	.iaq-scorecard-header-actions .iaq-btn-retake,
+	.iaq-scorecard-header-actions .iaq-btn-print {
+		width: 100% !important;
+		justify-content: center !important;
+		text-align: center !important;
+		min-height: 46px !important;
+		font-size: 14px !important;
+		padding: 12px 14px !important;
+		box-sizing: border-box !important;
+	}
+
+	/* WhatsApp & Telegram Share Bar on Mobile */
+	.iaq-share-bar {
+		flex-direction: column !important;
+		align-items: stretch !important;
+		gap: 10px !important;
+		padding: 12px !important;
+		text-align: center !important;
+	}
+	.iaq-share-bar > div:first-child {
+		justify-content: center !important;
+	}
+	.iaq-share-bar > div:last-child {
+		display: grid !important;
+		grid-template-columns: 1fr 1fr !important;
+		gap: 8px !important;
+		width: 100% !important;
+	}
+	.iaq-share-btn {
+		width: 100% !important;
+		min-height: 42px !important;
+		justify-content: center !important;
+		font-size: 12px !important;
+		padding: 8px !important;
+	}
+
+	/* Solutions Review Portal */
+	.iaq-solutions-wrapper {
+		padding: 16px 12px !important;
+	}
+	.iaq-solutions-header {
+		flex-direction: column !important;
+		align-items: flex-start !important;
+		gap: 12px !important;
+		padding-bottom: 14px !important;
+		margin-bottom: 16px !important;
+	}
+	.iaq-solutions-heading {
+		font-size: 18px !important;
+	}
+	.iaq-solutions-header-actions,
+	.iaq-solutions-footer {
+		display: flex !important;
+		flex-direction: column !important;
+		align-items: stretch !important;
+		gap: 8px !important;
+		width: 100% !important;
+	}
+	.iaq-solutions-header-actions button,
+	.iaq-solutions-footer button {
+		width: 100% !important;
+		justify-content: center !important;
+		min-height: 44px !important;
+		font-size: 13.5px !important;
+	}
+
+	/* Swipable Filter Chips Bar for Solutions */
+	.iaq-filter-tabs-bar {
+		display: flex !important;
+		flex-wrap: nowrap !important;
+		overflow-x: auto !important;
+		-webkit-overflow-scrolling: touch !important;
+		scrollbar-width: none !important;
+		gap: 6px !important;
+		padding: 6px !important;
+		margin-bottom: 16px !important;
+	}
+	.iaq-filter-tabs-bar::-webkit-scrollbar {
+		display: none !important;
+	}
+	.iaq-filter-tab {
+		flex: 0 0 auto !important;
+		white-space: nowrap !important;
+		padding: 7px 12px !important;
+		font-size: 12px !important;
+		min-height: 38px !important;
+	}
+
+	/* Solution Review Cards */
+	.iaq-solution-card {
+		padding: 14px !important;
+		border-radius: 8px !important;
+	}
+	.iaq-sol-qtext {
+		font-size: 14px !important;
+		margin-bottom: 14px !important;
+	}
+	.iaq-sol-option-item {
+		padding: 8px 10px !important;
+		gap: 8px !important;
+		font-size: 13px !important;
+		flex-wrap: wrap !important;
+	}
+	.iaq-sol-opt-key {
+		width: 22px !important;
+		height: 22px !important;
+		font-size: 11px !important;
+	}
+	.iaq-sol-opt-tag {
+		font-size: 10px !important;
+		padding: 2px 6px !important;
+	}
+	.iaq-sol-explanation-box {
+		padding: 12px !important;
+		font-size: 13px !important;
+	}
+	.iaq-sol-bookmark-btn {
+		padding: 5px 10px !important;
+		font-size: 11.5px !important;
+		min-height: 36px !important;
+	}
+
+	/* Tables Touch Scrolling */
+	.iaq-analytics-table-responsive {
+		overflow-x: auto !important;
+		-webkit-overflow-scrolling: touch !important;
+		border-radius: 6px !important;
+	}
+	.iaq-analytics-table th,
+	.iaq-analytics-table td {
+		padding: 8px 10px !important;
+		font-size: 12px !important;
+		white-space: nowrap !important;
+	}
+	.iaq-analytics-table th:first-child,
+	.iaq-analytics-table td:first-child {
+		white-space: normal !important;
+		min-width: 120px !important;
+	}
+
+	/* Folders & Accordion Items (Practice Sets, Mock Tests, PYQ) */
+	.iaq-folder-card {
+		margin-bottom: 12px !important;
+		border-radius: 10px !important;
+	}
+	.iaq-folder-header {
+		padding: 12px 14px !important;
+	}
+	.iaq-folder-title {
+		font-size: 14px !important;
+		line-height: 1.35 !important;
+	}
+	.iaq-folder-pct-pill {
+		font-size: 11px !important;
+		padding: 3px 8px !important;
+	}
+	.iaq-item-row {
+		padding: 11px 12px !important;
+	}
+	.iaq-item-title {
+		font-size: 13.5px !important;
+	}
+	.iaq-item-btn {
+		min-width: 86px !important;
+		min-height: 38px !important;
+		padding: 6px 14px !important;
+		font-size: 12px !important;
+	}
+	.iaq-status-badge {
+		font-size: 11.5px !important;
+		padding: 4px 10px !important;
+	}
+}
+
+/* 3. Compact Smartphones (<= 480px / 360px) */
+@media (max-width: 480px) {
+	/* Clickable 3 Counters in Results: stacked cards for thumb tapping */
+	.iaq-breakdown-row {
+		grid-template-columns: 1fr !important;
+		gap: 8px !important;
+		padding: 10px !important;
+		margin-bottom: 20px !important;
+	}
+	.iaq-breakdown-item.iaq-filter-trigger {
+		display: flex !important;
+		align-items: center !important;
+		justify-content: space-between !important;
+		padding: 10px 14px !important;
+		min-height: 48px !important;
+		border-radius: 8px !important;
+		text-align: left !important;
+	}
+	.iaq-breakdown-item .iaq-bd-count {
+		font-size: 20px !important;
+		min-width: 38px !important;
+		margin-bottom: 0 !important;
+	}
+	.iaq-breakdown-item .iaq-bd-label {
+		font-size: 12.5px !important;
+		flex: 1 !important;
+		margin: 0 8px !important;
+	}
+	.iaq-breakdown-item.iaq-filter-trigger::after {
+		content: "Tap to view →" !important;
+		font-size: 10.5px !important;
+		font-weight: 700 !important;
+		margin-top: 0 !important;
+		display: inline-block !important;
+	}
+
+	/* Action buttons in exam workspace */
+	.iaq-btn-action {
+		font-size: 12px !important;
+		padding: 10px 6px !important;
+		min-height: 42px !important;
+		white-space: normal !important;
+		line-height: 1.2 !important;
+	}
+
+	/* Palette grid 5 cols on <= 480px */
+	.iaq-palette-grid {
+		grid-template-columns: repeat(5, 1fr) !important;
+		gap: 5px !important;
+	}
+
+	/* Submission Confirmation Dialog */
+	.iaq-modal-overlay {
+		padding: 10px !important;
+	}
+	.iaq-modal-dialog {
+		max-width: 100% !important;
+		border-radius: 10px !important;
+	}
+	.iaq-modal-header {
+		padding: 12px 14px !important;
+	}
+	.iaq-modal-body {
+		padding: 14px !important;
+	}
+	.iaq-modal-footer {
+		padding: 12px 14px !important;
+		flex-direction: column-reverse !important;
+		gap: 8px !important;
+	}
+	.iaq-btn-cancel-modal,
+	.iaq-btn-confirm-submit {
+		width: 100% !important;
+		min-height: 44px !important;
+		justify-content: center !important;
+		text-align: center !important;
+		display: flex !important;
+		align-items: center !important;
+	}
+}
+
+/* 4. Ultra-Compact Screens (<= 380px) */
+@media (max-width: 380px) {
+	.iaq-folder-header {
+		padding: 10px 10px !important;
+		gap: 6px !important;
+	}
+	.iaq-folder-title {
+		font-size: 13px !important;
+	}
+	.iaq-folder-pct-pill {
+		font-size: 10px !important;
+		padding: 2px 6px !important;
+	}
+	.iaq-item-row {
+		padding: 9px 10px !important;
+		gap: 6px !important;
+	}
+	.iaq-item-doc-icon {
+		width: 24px !important;
+		height: 24px !important;
+		min-width: 24px !important;
+	}
+	.iaq-item-doc-icon svg {
+		width: 13px !important;
+		height: 13px !important;
+	}
+	.iaq-item-title {
+		font-size: 13px !important;
+	}
+	.iaq-item-btn {
+		min-width: 76px !important;
+		padding: 6px 10px !important;
+		font-size: 11.5px !important;
+	}
+	.iaq-share-bar > div:last-child {
+		grid-template-columns: 1fr !important;
+	}
+}
+
 
 
 
