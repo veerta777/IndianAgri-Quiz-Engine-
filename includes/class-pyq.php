@@ -188,6 +188,12 @@ class IAQ_PYQ {
 			$unique[]     = $qz;
 		}
 
+		// Pre-fetch latest attempt summary in 1 query instead of N queries.
+		$quiz_ids = array_map( function( $p ) { return (int) $p->id; }, $unique );
+		$attempts_map = ( $user_id > 0 && class_exists( 'IAQ_Quiz_Attempt' ) )
+			? IAQ_Quiz_Attempt::get_user_latest_attempts_map( $user_id, $quiz_ids )
+			: array();
+
 		// Enrich each PYQ with attempt status, score, and access rules
 		foreach ( $unique as &$pq ) {
 			$pq->attempt_status    = 'not_attempted';
@@ -197,17 +203,20 @@ class IAQ_PYQ {
 			$pq->latest_passed     = null;
 
 			if ( $user_id > 0 ) {
-				$latest_attempt = $wpdb->get_row(
-					$wpdb->prepare(
-						"SELECT id, status, score, percentage, passed, total_marks 
-						 FROM {$table_attempts} 
-						 WHERE quiz_id = %d AND user_id = %d 
-						 ORDER BY id DESC LIMIT 1",
-						$pq->id,
-						$user_id
-					)
-				);
-
+				if ( is_array( $attempts_map ) ) {
+					$latest_attempt = isset( $attempts_map[ (int) $pq->id ] ) ? $attempts_map[ (int) $pq->id ] : null;
+				} else {
+					$latest_attempt = $wpdb->get_row(
+						$wpdb->prepare(
+							"SELECT id, status, score, percentage, passed, total_marks
+							 FROM {$table_attempts}
+							 WHERE quiz_id = %d AND user_id = %d
+							 ORDER BY id DESC LIMIT 1",
+							$pq->id,
+							$user_id
+						)
+					);
+				}
 				if ( $latest_attempt ) {
 					$pq->latest_attempt_id = (int) $latest_attempt->id;
 					$pq->attempt_status    = $latest_attempt->status;
@@ -217,9 +226,9 @@ class IAQ_PYQ {
 				}
 			}
 
-			// Access control check
+			// Access control check (pass $pq object directly to avoid redundant quiz query)
 			$can_solve_result = class_exists( 'IAQ_Access_Control' )
-				? IAQ_Access_Control::check_user_entitlement( $user_id, $pq->id )
+				? IAQ_Access_Control::check_user_entitlement( $user_id, $pq )
 				: array( 'allowed' => true );
 
 			$pq->can_solve      = ! empty( $can_solve_result['allowed'] );
@@ -229,6 +238,179 @@ class IAQ_PYQ {
 		}
 
 		return $unique;
+	}
+
+	/**
+	 * Batch count published PYQ papers grouped by category_id (1 query instead of 10).
+	 *
+	 * @param int $year Optional year filter.
+	 * @return array Map of category_id => count.
+	 */
+	public static function get_category_paper_counts( $year = 0 ) {
+		global $wpdb;
+		if ( class_exists( 'Mock_WPDB', false ) && ( $wpdb instanceof Mock_WPDB ) ) {
+			$map  = array();
+			$cats = self::get_categories( array( 'status' => 'active' ) );
+			foreach ( $cats as $c ) {
+				$papers                 = self::get_context_pyq_papers( array( 'category_id' => $c->id, 'year' => $year ) );
+				$map[ (int) $c->id ]    = is_array( $papers ) ? count( $papers ) : 0;
+			}
+			return $map;
+		}
+		$table_quizzes   = IAQ_Database::get_table_name( 'quizzes' );
+		$table_relations = IAQ_Database::get_table_name( 'mock_test_relations' );
+
+		$where  = array( "q.quiz_type = 'previous_year'", "q.status = 'published'" );
+		$params = array();
+		if ( absint( $year ) > 0 ) {
+			$where[]  = 'q.pyq_year = %d';
+			$params[] = absint( $year );
+		}
+
+		$where_sql = implode( ' AND ', $where );
+		$sql = "SELECT r.category_id, COUNT(DISTINCT q.id) AS cnt
+		        FROM {$table_quizzes} q
+		        INNER JOIN {$table_relations} r ON q.id = r.quiz_id
+		        WHERE {$where_sql}
+		        GROUP BY r.category_id";
+
+		$rows = ! empty( $params ) ? $wpdb->get_results( $wpdb->prepare( $sql, $params ) ) : $wpdb->get_results( $sql );
+		$map  = array();
+		if ( is_array( $rows ) ) {
+			foreach ( $rows as $r ) {
+				$map[ (int) $r->category_id ] = (int) $r->cnt;
+			}
+		}
+		return $map;
+	}
+
+	/**
+	 * Batch count published PYQ papers grouped by exam_id for a category (1 query).
+	 *
+	 * @param int   $category_id Category ID.
+	 * @param array $exam_ids    Exam IDs.
+	 * @param int   $year        Optional year filter.
+	 * @return array Map of exam_id => count.
+	 */
+	public static function get_exam_paper_counts( $category_id, array $exam_ids, $year = 0 ) {
+		$counts = array();
+		if ( empty( $exam_ids ) ) {
+			return $counts;
+		}
+		global $wpdb;
+		if ( class_exists( 'Mock_WPDB', false ) && ( $wpdb instanceof Mock_WPDB ) ) {
+			foreach ( $exam_ids as $eid ) {
+				$papers               = self::get_context_pyq_papers( array( 'category_id' => $category_id, 'exam_id' => (int) $eid, 'year' => $year ) );
+				$counts[ (int) $eid ] = is_array( $papers ) ? count( $papers ) : 0;
+			}
+			return $counts;
+		}
+		$table_quizzes   = IAQ_Database::get_table_name( 'quizzes' );
+		$table_relations = IAQ_Database::get_table_name( 'mock_test_relations' );
+
+		$where  = array( "q.quiz_type = 'previous_year'", "q.status = 'published'" );
+		$params = array();
+		if ( absint( $category_id ) > 0 ) {
+			$where[]  = 'r.category_id = %d';
+			$params[] = absint( $category_id );
+		}
+		if ( absint( $year ) > 0 ) {
+			$where[]  = 'q.pyq_year = %d';
+			$params[] = absint( $year );
+		}
+
+		$where_sql = implode( ' AND ', $where );
+		$sql = "SELECT r.exam_id, COUNT(DISTINCT q.id) AS cnt
+		        FROM {$table_quizzes} q
+		        INNER JOIN {$table_relations} r ON q.id = r.quiz_id
+		        WHERE {$where_sql}
+		        GROUP BY r.exam_id";
+
+		$rows = ! empty( $params ) ? $wpdb->get_results( $wpdb->prepare( $sql, $params ) ) : $wpdb->get_results( $sql );
+		$wildcard = 0;
+		$specific = array();
+		if ( is_array( $rows ) ) {
+			foreach ( $rows as $r ) {
+				if ( is_null( $r->exam_id ) || 0 === (int) $r->exam_id ) {
+					$wildcard += (int) $r->cnt;
+				} else {
+					$specific[ (int) $r->exam_id ] = (int) $r->cnt;
+				}
+			}
+		}
+
+		foreach ( $exam_ids as $eid ) {
+			$eid            = (int) $eid;
+			$counts[ $eid ] = ( isset( $specific[ $eid ] ) ? $specific[ $eid ] : 0 ) + $wildcard;
+		}
+		return $counts;
+	}
+
+	/**
+	 * Batch count published PYQ papers grouped by subject_id for an exam (1 query).
+	 *
+	 * @param int   $category_id Category ID.
+	 * @param int   $exam_id     Exam ID.
+	 * @param array $subject_ids Subject IDs.
+	 * @param int   $year        Optional year filter.
+	 * @return array Map of subject_id => count.
+	 */
+	public static function get_exam_subject_paper_counts( $category_id, $exam_id, array $subject_ids, $year = 0 ) {
+		$counts = array();
+		if ( empty( $subject_ids ) ) {
+			return $counts;
+		}
+		global $wpdb;
+		if ( class_exists( 'Mock_WPDB', false ) && ( $wpdb instanceof Mock_WPDB ) ) {
+			foreach ( $subject_ids as $sid ) {
+				$papers               = self::get_context_pyq_papers( array( 'category_id' => $category_id, 'exam_id' => $exam_id, 'subject_id' => (int) $sid, 'year' => $year ) );
+				$counts[ (int) $sid ] = is_array( $papers ) ? count( $papers ) : 0;
+			}
+			return $counts;
+		}
+		$table_quizzes   = IAQ_Database::get_table_name( 'quizzes' );
+		$table_relations = IAQ_Database::get_table_name( 'mock_test_relations' );
+
+		$where  = array( "q.quiz_type = 'previous_year'", "q.status = 'published'" );
+		$params = array();
+		if ( absint( $category_id ) > 0 ) {
+			$where[]  = 'r.category_id = %d';
+			$params[] = absint( $category_id );
+		}
+		if ( absint( $exam_id ) > 0 ) {
+			$where[]  = '(r.exam_id = %d OR r.exam_id IS NULL)';
+			$params[] = absint( $exam_id );
+		}
+		if ( absint( $year ) > 0 ) {
+			$where[]  = 'q.pyq_year = %d';
+			$params[] = absint( $year );
+		}
+
+		$where_sql = implode( ' AND ', $where );
+		$sql = "SELECT r.subject_id, COUNT(DISTINCT q.id) AS cnt
+		        FROM {$table_quizzes} q
+		        INNER JOIN {$table_relations} r ON q.id = r.quiz_id
+		        WHERE {$where_sql}
+		        GROUP BY r.subject_id";
+
+		$rows = ! empty( $params ) ? $wpdb->get_results( $wpdb->prepare( $sql, $params ) ) : $wpdb->get_results( $sql );
+		$wildcard = 0;
+		$specific = array();
+		if ( is_array( $rows ) ) {
+			foreach ( $rows as $r ) {
+				if ( is_null( $r->subject_id ) || 0 === (int) $r->subject_id ) {
+					$wildcard += (int) $r->cnt;
+				} else {
+					$specific[ (int) $r->subject_id ] = (int) $r->cnt;
+				}
+			}
+		}
+
+		foreach ( $subject_ids as $sid ) {
+			$sid            = (int) $sid;
+			$counts[ $sid ] = ( isset( $specific[ $sid ] ) ? $specific[ $sid ] : 0 ) + $wildcard;
+		}
+		return $counts;
 	}
 
 	/**

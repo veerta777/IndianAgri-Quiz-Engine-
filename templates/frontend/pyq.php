@@ -122,10 +122,10 @@ $available_years = IAQ_PYQ::get_available_years();
 			</div>
 
 			<div class="iaq-mt-categories-grid">
-				<?php foreach ( $categories as $cat ) : ?>
-					<?php
-					$cat_papers = IAQ_PYQ::get_context_pyq_papers( array( 'category_id' => $cat->id, 'year' => $year_filter ) );
-					$paper_count = is_array( $cat_papers ) ? count( $cat_papers ) : 0;
+				<?php
+				$cat_paper_counts = IAQ_PYQ::get_category_paper_counts( $year_filter );
+				foreach ( $categories as $cat ) :
+					$paper_count = isset( $cat_paper_counts[ (int) $cat->id ] ) ? (int) $cat_paper_counts[ (int) $cat->id ] : 0;
 					$badge_label = ! empty( $cat->badge_text ) ? $cat->badge_text : __( 'Official Archive', 'indianagri-quiz-engine' );
 					?>
 					<div class="iaq-mt-cat-card" style="border-top: 3px solid #6366f1;">
@@ -228,10 +228,11 @@ $available_years = IAQ_PYQ::get_available_years();
 					<p><?php esc_html_e( 'Choose your specific exam target to access year-wise question papers.', 'indianagri-quiz-engine' ); ?></p>
 				</div>
 				<div class="iaq-mt-exams-grid">
-					<?php foreach ( $examinations as $ex ) : ?>
-						<?php
-						$ex_papers = IAQ_PYQ::get_context_pyq_papers( array( 'category_id' => $category->id, 'exam_id' => $ex->id, 'year' => $year_filter ) );
-						$pcount    = is_array( $ex_papers ) ? count( $ex_papers ) : 0;
+					<?php
+					$ex_ids          = array_map( function( $item ) { return (int) $item->id; }, $examinations );
+					$ex_paper_counts = IAQ_PYQ::get_exam_paper_counts( $category->id, $ex_ids, $year_filter );
+					foreach ( $examinations as $ex ) :
+						$pcount = isset( $ex_paper_counts[ (int) $ex->id ] ) ? (int) $ex_paper_counts[ (int) $ex->id ] : 0;
 						?>
 						<div class="iaq-mt-exam-card">
 							<div class="iaq-mt-exam-top">
@@ -339,10 +340,11 @@ $available_years = IAQ_PYQ::get_available_years();
 					<p><?php esc_html_e( 'Choose your discipline or subject specialization to access official question papers.', 'indianagri-quiz-engine' ); ?></p>
 				</div>
 				<div class="iaq-mt-subjects-grid">
-					<?php foreach ( $exam_subjects as $es ) : ?>
-						<?php
-						$mtests = IAQ_PYQ::get_context_pyq_papers( array( 'category_id' => ! empty( $category ) ? $category->id : 0, 'exam_id' => $exam->id, 'subject_id' => $es->id, 'year' => $year_filter ) );
-						$mcount = is_array( $mtests ) ? count( $mtests ) : 0;
+					<?php
+					$es_ids          = array_map( function( $item ) { return (int) $item->id; }, $exam_subjects );
+					$es_paper_counts = IAQ_PYQ::get_exam_subject_paper_counts( ! empty( $category ) ? $category->id : 0, $exam->id, $es_ids, $year_filter );
+					foreach ( $exam_subjects as $es ) :
+						$mcount = isset( $es_paper_counts[ (int) $es->id ] ) ? (int) $es_paper_counts[ (int) $es->id ] : 0;
 						?>
 						<div class="iaq-mt-subject-card">
 							<div class="iaq-mt-subject-top">

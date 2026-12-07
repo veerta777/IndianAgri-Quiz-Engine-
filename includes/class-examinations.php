@@ -12,6 +12,24 @@ if ( ! defined( 'ABSPATH' ) ) {
 class IAQ_Examinations {
 
 	/**
+	 * Per-request exam cache.
+	 */
+	private static $exam_cache = array();
+
+	/**
+	 * Clear per-request exam cache.
+	 *
+	 * @param int $exam_id Optional exam ID.
+	 */
+	public static function clear_cache( $exam_id = 0 ) {
+		if ( $exam_id > 0 ) {
+			unset( self::$exam_cache[ (int) $exam_id ] );
+		} else {
+			self::$exam_cache = array();
+		}
+	}
+
+	/**
 	 * Retrieve all examinations.
 	 *
 	 * @param array $args Query filters.
@@ -86,9 +104,18 @@ class IAQ_Examinations {
 	 * @return object|null
 	 */
 	public static function get_examination( $exam_id ) {
+		$exam_id = absint( $exam_id );
+		if ( ! $exam_id ) {
+			return null;
+		}
+		if ( isset( self::$exam_cache[ $exam_id ] ) ) {
+			return self::$exam_cache[ $exam_id ];
+		}
 		global $wpdb;
 		$table_name = IAQ_Database::get_table_name( 'examinations' );
-		return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table_name} WHERE id = %d", $exam_id ) );
+		$row        = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table_name} WHERE id = %d", $exam_id ) );
+		self::$exam_cache[ $exam_id ] = $row;
+		return $row;
 	}
 
 	/**
@@ -167,11 +194,13 @@ class IAQ_Examinations {
 		if ( $exam_id > 0 ) {
 			$payload['updated_at'] = current_time( 'mysql' );
 			$wpdb->update( $table_name, $payload, array( 'id' => $exam_id ) );
+			self::clear_cache( $exam_id );
 			return $exam_id;
 		}
 
 		$payload['created_at'] = current_time( 'mysql' );
 		$wpdb->insert( $table_name, $payload );
+		self::clear_cache();
 		return (int) $wpdb->insert_id;
 	}
 
@@ -210,6 +239,7 @@ class IAQ_Examinations {
 	public static function delete_examination( $exam_id, $permanent = false ) {
 		global $wpdb;
 		$table_name = IAQ_Database::get_table_name( 'examinations' );
+		self::clear_cache( $exam_id );
 
 		if ( $permanent ) {
 			return (bool) $wpdb->delete( $table_name, array( 'id' => $exam_id ), array( '%d' ) );
@@ -232,6 +262,7 @@ class IAQ_Examinations {
 	 */
 	public static function toggle_status( $exam_id ) {
 		global $wpdb;
+		self::clear_cache( $exam_id );
 		$exam = self::get_examination( $exam_id );
 		if ( ! $exam ) {
 			return false;

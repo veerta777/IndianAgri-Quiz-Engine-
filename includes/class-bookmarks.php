@@ -12,6 +12,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 class IAQ_Bookmarks {
 
 	/**
+	 * Per-request bookmarked IDs cache keyed by user ID.
+	 */
+	private static $bookmarked_ids_cache = array();
+
+	/**
 	 * Add or toggle bookmark for a question.
 	 *
 	 * @param int    $user_id WordPress User ID.
@@ -77,6 +82,7 @@ class IAQ_Bookmarks {
 			return new WP_Error( 'db_error', __( 'Could not save bookmark.', 'indianagri-quiz-engine' ) );
 		}
 
+		unset( self::$bookmarked_ids_cache[ $user_id ] );
 		return (int) $wpdb->insert_id;
 	}
 
@@ -107,6 +113,7 @@ class IAQ_Bookmarks {
 			array( '%d', '%d' )
 		);
 
+		unset( self::$bookmarked_ids_cache[ $user_id ] );
 		return (bool) $deleted;
 	}
 
@@ -181,6 +188,10 @@ class IAQ_Bookmarks {
 			return array();
 		}
 
+		if ( isset( self::$bookmarked_ids_cache[ $user_id ] ) ) {
+			return self::$bookmarked_ids_cache[ $user_id ];
+		}
+
 		$table_bookmarks = IAQ_Database::get_table_name( 'bookmarks' );
 		$rows = $wpdb->get_col(
 			$wpdb->prepare(
@@ -189,7 +200,8 @@ class IAQ_Bookmarks {
 			)
 		);
 
-		return array_map( 'intval', (array) $rows );
+		self::$bookmarked_ids_cache[ $user_id ] = array_map( 'intval', (array) $rows );
+		return self::$bookmarked_ids_cache[ $user_id ];
 	}
 
 	/**

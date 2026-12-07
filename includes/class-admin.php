@@ -263,16 +263,24 @@ class IAQ_Admin {
 			return;
 		}
 
+		$use_min   = ! ( defined( 'SCRIPT_DEBUG' ) && SCRIPT_DEBUG );
+		$admin_css = ( $use_min && file_exists( IAQ_PLUGIN_DIR . 'assets/css/admin.min.css' ) )
+			? 'assets/css/admin.min.css'
+			: 'assets/css/admin.css';
+		$admin_js  = ( $use_min && file_exists( IAQ_PLUGIN_DIR . 'assets/js/admin.min.js' ) )
+			? 'assets/js/admin.min.js'
+			: 'assets/js/admin.js';
+
 		wp_enqueue_style(
 			'iaq-admin-styles',
-			IAQ_PLUGIN_URL . 'assets/css/admin.css',
+			IAQ_PLUGIN_URL . $admin_css,
 			array(),
 			IAQ_VERSION
 		);
 
 		wp_enqueue_script(
 			'iaq-admin-scripts',
-			IAQ_PLUGIN_URL . 'assets/js/admin.js',
+			IAQ_PLUGIN_URL . $admin_js,
 			array( 'jquery' ),
 			IAQ_VERSION,
 			true

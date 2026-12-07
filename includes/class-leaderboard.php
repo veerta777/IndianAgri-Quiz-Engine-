@@ -116,43 +116,69 @@ class IAQ_Leaderboard {
 			);
 		}
 
-		// Filter out students who opted out of public leaderboard
-		$eligible_ranked = array();
-		$rank_counter    = 1;
+		// Pre-warm WordPress user & usermeta caches in batch (eliminates 2N queries on large leaderboards).
+		$candidate_uids = array();
+		foreach ( $all_ranked as $row ) {
+			$candidate_uids[] = (int) $row->user_id;
+		}
+		if ( function_exists( 'cache_users' ) && ! empty( $candidate_uids ) ) {
+			cache_users( $candidate_uids );
+		}
+
+		// Filter out students who opted out of public leaderboard, deferring display name lookup until after pagination.
+		$eligible_rows     = array();
+		$rank_counter      = 1;
 		$current_user_rank = null;
+		$current_uid       = (int) $r['current_user'];
 
 		foreach ( $all_ranked as $row ) {
 			$uid = (int) $row->user_id;
 
 			// Check privacy opt-out meta
 			$is_opted_out = (bool) get_user_meta( $uid, 'iaq_exclude_from_leaderboard', true );
-			if ( $is_opted_out && $uid !== (int) $r['current_user'] ) {
+			if ( $is_opted_out && $uid !== $current_uid ) {
 				continue;
 			}
 
-			$entry = array(
-				'rank'                 => $rank_counter,
+			$row->_rank         = $rank_counter;
+			$eligible_rows[]    = $row;
+
+			if ( $uid === $current_uid ) {
+				$current_user_rank = array(
+					'rank'                 => $rank_counter,
+					'user_id'              => $uid,
+					'display_name'         => self::get_privacy_display_name( $uid ),
+					'score'                => (float) $row->max_score,
+					'percentage'           => (float) $row->max_percentage,
+					'time_spent_seconds'   => (int) $row->min_time,
+					'time_spent_formatted' => sprintf( '%02dm %02ds', floor( (int) $row->min_time / 60 ), (int) $row->min_time % 60 ),
+					'total_attempts'       => (int) $row->total_attempts,
+					'is_current_user'      => true,
+				);
+			}
+
+			$rank_counter++;
+		}
+
+		$total       = count( $eligible_rows );
+		$pages       = ceil( $total / $limit );
+		$paged_rows  = array_slice( $eligible_rows, $offset, $limit );
+		$paged_entries = array();
+
+		foreach ( $paged_rows as $row ) {
+			$uid = (int) $row->user_id;
+			$paged_entries[] = array(
+				'rank'                 => $row->_rank,
 				'user_id'              => $uid,
-				'display_name'         => self::get_privacy_display_name( $uid ),
+				'display_name'         => ( $uid === $current_uid && $current_user_rank ) ? $current_user_rank['display_name'] : self::get_privacy_display_name( $uid ),
 				'score'                => (float) $row->max_score,
 				'percentage'           => (float) $row->max_percentage,
 				'time_spent_seconds'   => (int) $row->min_time,
 				'time_spent_formatted' => sprintf( '%02dm %02ds', floor( (int) $row->min_time / 60 ), (int) $row->min_time % 60 ),
 				'total_attempts'       => (int) $row->total_attempts,
-				'is_current_user'      => ( $uid === (int) $r['current_user'] ),
+				'is_current_user'      => ( $uid === $current_uid ),
 			);
-
-			if ( $uid === (int) $r['current_user'] ) {
-				$current_user_rank = $entry;
-			}
-
-			$eligible_ranked[] = $entry;
-			$rank_counter++;
 		}
-
-		$total = count( $eligible_ranked );
-		$pages = ceil( $total / $limit );
-		$paged_entries = array_slice( $eligible_ranked, $offset, $limit );
 
 		return array(
 			'enabled'           => true,

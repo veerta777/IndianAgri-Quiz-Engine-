@@ -240,6 +240,8 @@ CREATE TABLE {$table_quiz_attempts} (
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY  (id),
   KEY idx_quiz_user (quiz_id,user_id),
+  KEY idx_user_quiz_id (user_id,quiz_id,id),
+  KEY idx_quiz_status_rank (quiz_id,status,score,percentage,time_spent_seconds),
   KEY idx_status (status),
   KEY idx_user_id (user_id),
   UNIQUE KEY uq_attempt_token (attempt_token)
@@ -520,6 +522,7 @@ CREATE TABLE {$table_mock_test_relations} (
   PRIMARY KEY  (id),
   KEY idx_quiz_id (quiz_id),
   KEY idx_category_id (category_id),
+  KEY idx_cat_quiz (category_id,quiz_id),
   KEY idx_exam_id (exam_id),
   KEY idx_sub_exam_id (sub_exam_id),
   KEY idx_subject_id (subject_id),

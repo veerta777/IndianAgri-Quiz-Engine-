@@ -553,14 +553,13 @@
 		buildPaletteGrid: function () {
 			var self = this;
 			var $grid = $('#iaq-palette-grid');
-			$grid.empty();
+			if (!$grid.length) return;
 
-			$.each(self.questions, function (i, q) {
-				var btnNum = i + 1;
-				var $btn = $('<button type="button" class="iaq-palette-btn is-not-visited" id="iaq-pal-btn-' + i + '"></button>');
-				$btn.text(btnNum).attr('data-q-index', i);
-				$grid.append($btn);
-			});
+			var html = [];
+			for (var i = 0, len = self.questions.length; i < len; i++) {
+				html.push('<button type="button" class="iaq-palette-btn is-not-visited" id="iaq-pal-btn-' + i + '" data-q-index="' + i + '">' + (i + 1) + '</button>');
+			}
+			$grid[0].innerHTML = html.join('');
 
 			self.updateAllPaletteStatuses();
 		},
@@ -1888,6 +1887,7 @@
 				return;
 			}
 
+			var frag = document.createDocumentFragment();
 			$.each(self.reviewQuestions, function (i, q) {
 				var status = 'unattempted';
 				if (q.is_correct === 1) {
@@ -2016,8 +2016,9 @@
 					$card.append($expl);
 				}
 
-				$list.append($card);
+				frag.appendChild($card[0]);
 			});
+			$list[0].appendChild(frag);
 		},
 
 		/**

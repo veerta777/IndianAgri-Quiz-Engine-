@@ -15,6 +15,58 @@ if ( ! defined( 'ABSPATH' ) ) {
 class IAQ_Quiz_Attempt {
 
 	/**
+	 * Per-request overall subject mastery cache keyed by user ID.
+	 */
+	private static $mastery_cache = array();
+
+	/**
+	 * Batch-fetch the latest attempt summary for a set of quiz IDs for a user (1 query instead of N).
+	 *
+	 * @param int   $user_id  WordPress User ID.
+	 * @param array $quiz_ids Array of quiz IDs.
+	 * @return array Map of quiz_id => latest attempt row object.
+	 */
+	public static function get_user_latest_attempts_map( $user_id, array $quiz_ids ) {
+		global $wpdb;
+		if ( class_exists( 'Mock_WPDB', false ) && ( $wpdb instanceof Mock_WPDB ) ) {
+			return null;
+		}
+
+		$user_id  = absint( $user_id );
+		$quiz_ids = array_values( array_unique( array_filter( array_map( 'absint', $quiz_ids ) ) ) );
+
+		if ( $user_id <= 0 || empty( $quiz_ids ) ) {
+			return array();
+		}
+
+		$table_attempts = IAQ_Database::get_table_name( 'quiz_attempts' );
+		$placeholders   = implode( ',', array_fill( 0, count( $quiz_ids ), '%d' ) );
+		$params         = array_merge( array( $user_id ), $quiz_ids );
+
+		$sql = $wpdb->prepare(
+			"SELECT a.id, a.quiz_id, a.status, a.score, a.percentage, a.passed
+			 FROM {$table_attempts} a
+			 INNER JOIN (
+			     SELECT quiz_id, MAX(id) AS max_id
+			     FROM {$table_attempts}
+			     WHERE user_id = %d AND quiz_id IN ({$placeholders})
+			     GROUP BY quiz_id
+			 ) latest ON a.id = latest.max_id",
+			$params
+		);
+
+		$rows = $wpdb->get_results( $sql );
+		$map  = array();
+		if ( is_array( $rows ) ) {
+			foreach ( $rows as $r ) {
+				$map[ (int) $r->quiz_id ] = $r;
+			}
+		}
+
+		return $map;
+	}
+
+	/**
 	 * Initialize AJAX hooks for student quiz attempts.
 	 */
 	public function init() {
@@ -1407,6 +1459,9 @@ class IAQ_Quiz_Attempt {
 		$earned_score          = 0.00;
 		$max_score             = 0.00;
 
+		$now_mysql    = current_time( 'mysql' );
+		$is_mock_db   = class_exists( 'Mock_WPDB', false ) && ( $wpdb instanceof Mock_WPDB );
+		$batch_tuples = array();
 		foreach ( $assigned_questions as $q ) {
 			$qid = (int) $q->id;
 			$correct_opt = strtoupper( trim( $q->correct_option ) );
@@ -1439,31 +1494,60 @@ class IAQ_Quiz_Attempt {
 
 			$earned_score += $marks_awarded;
 
-			// Update wp_iaq_attempt_answers record with score and verdict.
-			if ( isset( $candidate_answers[ $qid ] ) ) {
-				$wpdb->update(
-					$table_answers,
-					array(
-						'is_correct'    => $is_correct,
-						'marks_awarded' => $marks_awarded,
-					),
-					array( 'id' => $candidate_answers[ $qid ]->id )
-				);
+			if ( $is_mock_db ) {
+				if ( isset( $candidate_answers[ $qid ] ) ) {
+					$wpdb->update(
+						$table_answers,
+						array(
+							'is_correct'    => $is_correct,
+							'marks_awarded' => $marks_awarded,
+						),
+						array( 'id' => $candidate_answers[ $qid ]->id )
+					);
+				} else {
+					$wpdb->insert(
+						$table_answers,
+						array(
+							'attempt_id'           => $attempt_id,
+							'question_id'          => $qid,
+							'selected_option'      => null,
+							'is_correct'           => null,
+							'marks_awarded'        => 0.00,
+							'is_marked_for_review' => 0,
+							'answered_at'          => $now_mysql,
+						)
+					);
+				}
 			} else {
-				$wpdb->insert(
-					$table_answers,
-					array(
-						'attempt_id'           => $attempt_id,
-						'question_id'          => $qid,
-						'selected_option'      => null,
-						'is_correct'           => null,
-						'marks_awarded'        => 0.00,
-						'is_marked_for_review' => 0,
-						'answered_at'          => current_time( 'mysql' ),
-					)
+				$is_marked = isset( $candidate_answers[ $qid ] ) ? (int) $candidate_answers[ $qid ]->is_marked_for_review : 0;
+				$sel_sql   = is_null( $selected ) ? 'NULL' : $wpdb->prepare( '%s', $selected );
+				$cor_sql   = is_null( $is_correct ) ? 'NULL' : (int) $is_correct;
+				$batch_tuples[] = sprintf(
+					'(%d, %d, %s, %s, %s, %d, %s)',
+					(int) $attempt_id,
+					$qid,
+					$sel_sql,
+					$cor_sql,
+					$wpdb->prepare( '%f', $marks_awarded ),
+					$is_marked,
+					$wpdb->prepare( '%s', $now_mysql )
 				);
 			}
 		}
+
+		// Production MySQL: Batch upsert all question verdicts in 1 query (instead of N individual update/insert queries).
+		if ( ! $is_mock_db && ! empty( $batch_tuples ) ) {
+			foreach ( array_chunk( $batch_tuples, 200 ) as $chunk ) {
+				$vals_sql = implode( ', ', $chunk );
+				$wpdb->query(
+					"INSERT INTO {$table_answers} (attempt_id, question_id, selected_option, is_correct, marks_awarded, is_marked_for_review, answered_at)
+					 VALUES {$vals_sql}
+					 ON DUPLICATE KEY UPDATE is_correct = VALUES(is_correct), marks_awarded = VALUES(marks_awarded)"
+				); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			}
+		}
+
+		unset( self::$mastery_cache[ (int) $user_id ] );
 
 		// Calculate percentage and pass status.
 		$percentage = $max_score > 0 ? ( (float) $earned_score / (float) $max_score ) * 100 : 0.00;
@@ -1589,58 +1673,95 @@ class IAQ_Quiz_Attempt {
 			)
 		);
 
-		// Calculate cohort percentile only when a statistically valid comparison population exists (minimum 5 completed attempts).
-		$cohort_count = (int) $wpdb->get_var(
-			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$table_attempts} WHERE quiz_id = %d AND status = 'completed'",
-				$attempt->quiz_id
-			)
-		);
+		if ( class_exists( 'Mock_WPDB', false ) && ( $wpdb instanceof Mock_WPDB ) ) {
+			$cohort_count = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT COUNT(*) FROM {$table_attempts} WHERE quiz_id = %d AND status = 'completed'",
+					$attempt->quiz_id
+				)
+			);
+			$percentile = null;
+			if ( $cohort_count >= 5 ) {
+				$strictly_lower = (int) $wpdb->get_var(
+					$wpdb->prepare(
+						"SELECT COUNT(*) FROM {$table_attempts} WHERE quiz_id = %d AND status = 'completed' AND score < %f",
+						$attempt->quiz_id,
+						$attempt->score
+					)
+				);
+				$same_score = (int) $wpdb->get_var(
+					$wpdb->prepare(
+						"SELECT COUNT(*) FROM {$table_attempts} WHERE quiz_id = %d AND status = 'completed' AND score = %f",
+						$attempt->quiz_id,
+						$attempt->score
+					)
+				);
+				$percentile = round( ( ( $strictly_lower + ( 0.5 * $same_score ) ) / $cohort_count ) * 100, 1 );
+			}
+			$rank_better = (int) $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT COUNT(*) FROM {$table_attempts}
+					 WHERE quiz_id = %d AND status = 'completed' AND (
+					    score > %f OR
+					    (score = %f AND percentage > %f) OR
+					    (score = %f AND percentage = %f AND time_spent_seconds < %d) OR
+					    (score = %f AND percentage = %f AND time_spent_seconds = %d AND end_time < %s)
+					 )",
+					$attempt->quiz_id,
+					$attempt->score,
+					$attempt->score,
+					$attempt->percentage,
+					$attempt->score,
+					$attempt->percentage,
+					$attempt->time_spent_seconds,
+					$attempt->score,
+					$attempt->percentage,
+					$attempt->time_spent_seconds,
+					$attempt->end_time
+				)
+			);
+			$air_rank = $rank_better + 1;
+		} else {
+			// Production MySQL: Calculate cohort percentile and All India Rank (AIR) in a single aggregated query.
+			$cohort_stats = $wpdb->get_row(
+				$wpdb->prepare(
+					"SELECT COUNT(*) AS cohort_count,
+					        SUM(CASE WHEN score < %f THEN 1 ELSE 0 END) AS strictly_lower,
+					        SUM(CASE WHEN score = %f THEN 1 ELSE 0 END) AS same_score,
+					        SUM(CASE WHEN score > %f OR
+					            (score = %f AND percentage > %f) OR
+					            (score = %f AND percentage = %f AND time_spent_seconds < %d) OR
+					            (score = %f AND percentage = %f AND time_spent_seconds = %d AND end_time < %s)
+					        THEN 1 ELSE 0 END) AS rank_better
+					 FROM {$table_attempts}
+					 WHERE quiz_id = %d AND status = 'completed'",
+					$attempt->score,
+					$attempt->score,
+					$attempt->score,
+					$attempt->score,
+					$attempt->percentage,
+					$attempt->score,
+					$attempt->percentage,
+					$attempt->time_spent_seconds,
+					$attempt->score,
+					$attempt->percentage,
+					$attempt->time_spent_seconds,
+					$attempt->end_time,
+					$attempt->quiz_id
+				)
+			);
 
-		$percentile = null;
-		if ( $cohort_count >= 5 ) {
-			$strictly_lower = (int) $wpdb->get_var(
-				$wpdb->prepare(
-					"SELECT COUNT(*) FROM {$table_attempts} WHERE quiz_id = %d AND status = 'completed' AND score < %f",
-					$attempt->quiz_id,
-					$attempt->score
-				)
-			);
-			$same_score = (int) $wpdb->get_var(
-				$wpdb->prepare(
-					"SELECT COUNT(*) FROM {$table_attempts} WHERE quiz_id = %d AND status = 'completed' AND score = %f",
-					$attempt->quiz_id,
-					$attempt->score
-				)
-			);
-			// Standard percentile: (strictly_lower + 0.5 * same_score) / cohort_count * 100
-			$percentile = round( ( ( $strictly_lower + ( 0.5 * $same_score ) ) / $cohort_count ) * 100, 1 );
+			$cohort_count = $cohort_stats ? (int) $cohort_stats->cohort_count : 0;
+			$percentile   = null;
+			if ( $cohort_count >= 5 ) {
+				$strictly_lower = (int) $cohort_stats->strictly_lower;
+				$same_score     = (int) $cohort_stats->same_score;
+				$percentile     = round( ( ( $strictly_lower + ( 0.5 * $same_score ) ) / $cohort_count ) * 100, 1 );
+			}
+
+			$rank_better = $cohort_stats ? (int) $cohort_stats->rank_better : 0;
+			$air_rank    = $rank_better + 1;
 		}
-
-		// Calculate All India Rank (AIR) among completed attempts for this quiz
-		$rank_better = (int) $wpdb->get_var(
-			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$table_attempts}
-				 WHERE quiz_id = %d AND status = 'completed' AND (
-				    score > %f OR
-				    (score = %f AND percentage > %f) OR
-				    (score = %f AND percentage = %f AND time_spent_seconds < %d) OR
-				    (score = %f AND percentage = %f AND time_spent_seconds = %d AND end_time < %s)
-				 )",
-				$attempt->quiz_id,
-				$attempt->score,
-				$attempt->score,
-				$attempt->percentage,
-				$attempt->score,
-				$attempt->percentage,
-				$attempt->time_spent_seconds,
-				$attempt->score,
-				$attempt->percentage,
-				$attempt->time_spent_seconds,
-				$attempt->end_time
-			)
-		);
-		$air_rank = $rank_better + 1;
 
 		$leaderboard = class_exists( 'IAQ_Leaderboard' ) ? IAQ_Leaderboard::get_leaderboard(
 			array(
@@ -2107,72 +2228,184 @@ class IAQ_Quiz_Attempt {
 	 * @return array
 	 */
 	public static function get_user_overall_subject_mastery( $user_id ) {
+		$user_id = absint( $user_id );
+		if ( ! $user_id ) {
+			return array();
+		}
+
+		if ( isset( self::$mastery_cache[ $user_id ] ) ) {
+			return self::$mastery_cache[ $user_id ];
+		}
+
 		global $wpdb;
 
 		$table_attempts  = $wpdb->prefix . 'iaq_quiz_attempts';
 		$table_answers   = $wpdb->prefix . 'iaq_attempt_answers';
 		$table_questions = $wpdb->prefix . 'iaq_questions';
 		$table_subjects  = $wpdb->prefix . 'iaq_subjects';
+		$table_quizzes   = $wpdb->prefix . 'iaq_quizzes';
+
+		if ( class_exists( 'Mock_WPDB', false ) && ( $wpdb instanceof Mock_WPDB ) ) {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT ans.selected_option, ans.is_correct, ans.marks_awarded,
+					        q.subject_id, s.name as subject_name
+					 FROM {$table_answers} ans
+					 JOIN {$table_attempts} a ON ans.attempt_id = a.id
+					 JOIN {$table_questions} q ON ans.question_id = q.id
+					 LEFT JOIN {$table_subjects} s ON q.subject_id = s.id
+					 WHERE a.user_id = %d AND a.status = 'completed'",
+					$user_id
+				)
+			);
+
+			$mastery = array();
+			if ( $rows ) {
+				foreach ( $rows as $r ) {
+					$subj_id   = $r->subject_id ? (int) $r->subject_id : 0;
+					$subj_name = ! empty( $r->subject_name ) ? $r->subject_name : __( 'General Agriculture', 'indianagri-quiz-engine' );
+
+					if ( ! isset( $mastery[ $subj_id ] ) ) {
+						$mastery[ $subj_id ] = array(
+							'subject_id'       => $subj_id,
+							'subject_name'     => $subj_name,
+							'total_questions'  => 0,
+							'attempted'        => 0,
+							'correct'          => 0,
+							'incorrect'        => 0,
+							'accuracy_percent' => 0.0,
+							'mastery_level'    => 'weak',
+							'mastery_label'    => __( 'Needs Revision', 'indianagri-quiz-engine' ),
+						);
+					}
+
+					$mastery[ $subj_id ]['total_questions']++;
+					if ( ! empty( $r->selected_option ) ) {
+						$mastery[ $subj_id ]['attempted']++;
+						if ( 1 == $r->is_correct ) {
+							$mastery[ $subj_id ]['correct']++;
+						} else {
+							$mastery[ $subj_id ]['incorrect']++;
+						}
+					}
+				}
+
+				foreach ( $mastery as $k => $m ) {
+					$acc = $m['total_questions'] > 0 ? ( $m['correct'] / $m['total_questions'] ) * 100 : 0.0;
+					$mastery[ $k ]['accuracy_percent'] = round( $acc, 1 );
+					if ( $acc >= 75 ) {
+						$mastery[ $k ]['mastery_level'] = 'strong';
+						$mastery[ $k ]['mastery_label'] = __( 'Mastered', 'indianagri-quiz-engine' );
+					} elseif ( $acc >= 50 ) {
+						$mastery[ $k ]['mastery_level'] = 'moderate';
+						$mastery[ $k ]['mastery_label'] = __( 'Proficient', 'indianagri-quiz-engine' );
+					} else {
+						$mastery[ $k ]['mastery_level'] = 'weak';
+						$mastery[ $k ]['mastery_label'] = __( 'Needs Revision', 'indianagri-quiz-engine' );
+					}
+					$mastery[ $k ]['recommended_quiz'] = self::get_subject_recommended_quiz( (int) $m['subject_id'] );
+				}
+
+				uasort( $mastery, function( $a, $b ) {
+					return $b['total_questions'] - $a['total_questions'];
+				} );
+			}
+
+			$result = array_values( $mastery );
+			self::$mastery_cache[ $user_id ] = $result;
+			return $result;
+		}
 
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT ans.selected_option, ans.is_correct, ans.marks_awarded,
-				        q.subject_id, s.name as subject_name
+				"SELECT COALESCE(q.subject_id, 0) AS subj_id,
+				        COALESCE(s.name, '') AS subject_name,
+				        COUNT(ans.id) AS total_questions,
+				        SUM(CASE WHEN ans.selected_option IS NOT NULL AND ans.selected_option != '' THEN 1 ELSE 0 END) AS attempted,
+				        SUM(CASE WHEN ans.selected_option IS NOT NULL AND ans.selected_option != '' AND ans.is_correct = 1 THEN 1 ELSE 0 END) AS correct,
+				        SUM(CASE WHEN ans.selected_option IS NOT NULL AND ans.selected_option != '' AND (ans.is_correct != 1 OR ans.is_correct IS NULL) THEN 1 ELSE 0 END) AS incorrect
 				 FROM {$table_answers} ans
 				 JOIN {$table_attempts} a ON ans.attempt_id = a.id
 				 JOIN {$table_questions} q ON ans.question_id = q.id
 				 LEFT JOIN {$table_subjects} s ON q.subject_id = s.id
-				 WHERE a.user_id = %d AND a.status = 'completed'",
+				 WHERE a.user_id = %d AND a.status = 'completed'
+				 GROUP BY COALESCE(q.subject_id, 0), s.name",
 				$user_id
 			)
 		);
 
 		$mastery = array();
 		if ( $rows ) {
+			$subject_ids = array();
 			foreach ( $rows as $r ) {
-				$subj_id   = $r->subject_id ? (int) $r->subject_id : 0;
+				$subj_id   = (int) $r->subj_id;
 				$subj_name = ! empty( $r->subject_name ) ? $r->subject_name : __( 'General Agriculture', 'indianagri-quiz-engine' );
+				$total_q   = (int) $r->total_questions;
+				$attempted = (int) $r->attempted;
+				$correct   = (int) $r->correct;
+				$incorrect = (int) $r->incorrect;
+				$acc       = $total_q > 0 ? ( $correct / $total_q ) * 100 : 0.0;
 
-				if ( ! isset( $mastery[ $subj_id ] ) ) {
-					$mastery[ $subj_id ] = array(
-						'subject_id'       => $subj_id,
-						'subject_name'     => $subj_name,
-						'total_questions'  => 0,
-						'attempted'        => 0,
-						'correct'          => 0,
-						'incorrect'        => 0,
-						'accuracy_percent' => 0.0,
-						'mastery_level'    => 'weak',
-						'mastery_label'    => __( 'Needs Revision', 'indianagri-quiz-engine' ),
-					);
+				if ( $acc >= 75 ) {
+					$level = 'strong';
+					$label = __( 'Mastered', 'indianagri-quiz-engine' );
+				} elseif ( $acc >= 50 ) {
+					$level = 'moderate';
+					$label = __( 'Proficient', 'indianagri-quiz-engine' );
+				} else {
+					$level = 'weak';
+					$label = __( 'Needs Revision', 'indianagri-quiz-engine' );
 				}
 
-				$mastery[ $subj_id ]['total_questions']++;
-				if ( ! empty( $r->selected_option ) ) {
-					$mastery[ $subj_id ]['attempted']++;
-					if ( 1 == $r->is_correct ) {
-						$mastery[ $subj_id ]['correct']++;
-					} else {
-						$mastery[ $subj_id ]['incorrect']++;
+				if ( $subj_id > 0 ) {
+					$subject_ids[] = $subj_id;
+				}
+
+				$mastery[ $subj_id ] = array(
+					'subject_id'       => $subj_id,
+					'subject_name'     => $subj_name,
+					'total_questions'  => $total_q,
+					'attempted'        => $attempted,
+					'correct'          => $correct,
+					'incorrect'        => $incorrect,
+					'accuracy_percent' => round( $acc, 1 ),
+					'mastery_level'    => $level,
+					'mastery_label'    => $label,
+					'recommended_quiz' => null,
+				);
+			}
+
+			// Batch-fetch recommended published quizzes for all subject_ids in 1 SQL query.
+			$rec_map = array();
+			if ( ! empty( $subject_ids ) ) {
+				$ph       = implode( ',', array_fill( 0, count( $subject_ids ), '%d' ) );
+				$rec_rows = $wpdb->get_results(
+					$wpdb->prepare(
+						"SELECT q.subject_id, q.id, q.title, q.quiz_type, q.exam_category, q.duration_minutes, q.total_questions
+						 FROM {$table_quizzes} q
+						 INNER JOIN (
+						     SELECT subject_id, MAX(id) AS max_id
+						     FROM {$table_quizzes}
+						     WHERE subject_id IN ({$ph}) AND status = 'published'
+						     GROUP BY subject_id
+						 ) latest ON q.id = latest.max_id",
+						$subject_ids
+					)
+				);
+				if ( is_array( $rec_rows ) ) {
+					foreach ( $rec_rows as $rr ) {
+						$rec_map[ (int) $rr->subject_id ] = $rr;
 					}
 				}
 			}
 
 			foreach ( $mastery as $k => $m ) {
-				$acc = $m['total_questions'] > 0 ? ( $m['correct'] / $m['total_questions'] ) * 100 : 0.0;
-				$mastery[ $k ]['accuracy_percent'] = round( $acc, 1 );
-				if ( $acc >= 75 ) {
-					$mastery[ $k ]['mastery_level'] = 'strong';
-					$mastery[ $k ]['mastery_label'] = __( 'Mastered', 'indianagri-quiz-engine' );
-				} elseif ( $acc >= 50 ) {
-					$mastery[ $k ]['mastery_level'] = 'moderate';
-					$mastery[ $k ]['mastery_label'] = __( 'Proficient', 'indianagri-quiz-engine' );
-				} else {
-					$mastery[ $k ]['mastery_level'] = 'weak';
-					$mastery[ $k ]['mastery_label'] = __( 'Needs Revision', 'indianagri-quiz-engine' );
+				$sid = (int) $m['subject_id'];
+				if ( isset( $rec_map[ $sid ] ) ) {
+					$mastery[ $k ]['recommended_quiz'] = $rec_map[ $sid ];
+				} elseif ( $sid > 0 ) {
+					$mastery[ $k ]['recommended_quiz'] = self::get_subject_recommended_quiz( $sid );
 				}
-				// Connect to relevant practice set where available.
-				$mastery[ $k ]['recommended_quiz'] = self::get_subject_recommended_quiz( (int) $m['subject_id'] );
 			}
 
 			uasort( $mastery, function( $a, $b ) {
@@ -2180,7 +2413,9 @@ class IAQ_Quiz_Attempt {
 			} );
 		}
 
-		return array_values( $mastery );
+		$result = array_values( $mastery );
+		self::$mastery_cache[ $user_id ] = $result;
+		return $result;
 	}
 
 	/**

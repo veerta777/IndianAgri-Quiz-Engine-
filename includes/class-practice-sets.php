@@ -15,6 +15,11 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class IAQ_Practice_Sets {
 
+	/**
+	 * Per-request book cache.
+	 */
+	private static $book_cache = array();
+
 	/* =========================================================================
 	 * 1. BOOKS MANAGEMENT (CRUD & QUIZ ATTACHMENT)
 	 * ========================================================================= */
@@ -148,6 +153,11 @@ class IAQ_Practice_Sets {
 	 * @return object|null
 	 */
 	public static function get_book( $id_or_slug ) {
+		$cache_key = is_numeric( $id_or_slug ) ? 'id:' . absint( $id_or_slug ) : 'slug:' . sanitize_title( $id_or_slug );
+		if ( isset( self::$book_cache[ $cache_key ] ) ) {
+			return self::$book_cache[ $cache_key ];
+		}
+
 		global $wpdb;
 
 		$table_books        = IAQ_Database::get_table_name( 'books' );
@@ -179,7 +189,13 @@ class IAQ_Practice_Sets {
 			LIMIT 1
 		";
 
-		return $wpdb->get_row( $query );
+		$row = $wpdb->get_row( $query );
+		self::$book_cache[ $cache_key ] = $row;
+		if ( $row ) {
+			self::$book_cache[ 'id:' . (int) $row->id ]   = $row;
+			self::$book_cache[ 'slug:' . $row->slug ]     = $row;
+		}
+		return $row;
 	}
 
 	/**
@@ -235,11 +251,13 @@ class IAQ_Practice_Sets {
 		if ( $id > 0 ) {
 			$row['updated_at'] = current_time( 'mysql' );
 			$wpdb->update( $table_books, $row, array( 'id' => $id ) );
+			self::$book_cache = array();
 			return $id;
 		}
 
 		$row['created_at'] = current_time( 'mysql' );
 		$wpdb->insert( $table_books, $row );
+		self::$book_cache = array();
 		return (int) $wpdb->insert_id;
 	}
 
@@ -265,6 +283,7 @@ class IAQ_Practice_Sets {
 			// Detach quizzes without deleting the actual quiz records or attempts.
 			$wpdb->delete( $table_book_quizzes, array( 'book_id' => $book_id ), array( '%d' ) );
 			$wpdb->delete( $table_books, array( 'id' => $book_id ), array( '%d' ) );
+			self::$book_cache = array();
 			return true;
 		}
 
@@ -276,6 +295,7 @@ class IAQ_Practice_Sets {
 			array( '%s', '%s' ),
 			array( '%d' )
 		);
+		self::$book_cache = array();
 		return true;
 	}
 
@@ -374,11 +394,15 @@ class IAQ_Practice_Sets {
 		}
 
 		// Enrich each practice set with dynamic context numbering starting at 1.
-		$user_id = $user_id > 0 ? $user_id : ( is_user_logged_in() ? get_current_user_id() : 0 );
+		$user_id  = $user_id > 0 ? $user_id : ( is_user_logged_in() ? get_current_user_id() : 0 );
+		$quiz_ids = array_map( function( $r ) { return (int) $r->id; }, $rows );
+		$attempts_map = ( $user_id > 0 && class_exists( 'IAQ_Quiz_Attempt' ) )
+			? IAQ_Quiz_Attempt::get_user_latest_attempts_map( $user_id, $quiz_ids )
+			: array();
 		$counter = 1;
 
 		foreach ( $rows as &$row ) {
-			self::enrich_practice_set_meta( $row, $user_id, $table_attempts, $counter++ );
+			self::enrich_practice_set_meta( $row, $user_id, $table_attempts, $counter++, $attempts_map );
 		}
 
 		return $rows;
@@ -691,11 +715,15 @@ class IAQ_Practice_Sets {
 			return array();
 		}
 
-		$user_id = $user_id > 0 ? $user_id : ( is_user_logged_in() ? get_current_user_id() : 0 );
+		$user_id  = $user_id > 0 ? $user_id : ( is_user_logged_in() ? get_current_user_id() : 0 );
+		$quiz_ids = array_map( function( $r ) { return (int) $r->id; }, $rows );
+		$attempts_map = ( $user_id > 0 && class_exists( 'IAQ_Quiz_Attempt' ) )
+			? IAQ_Quiz_Attempt::get_user_latest_attempts_map( $user_id, $quiz_ids )
+			: array();
 		$counter = 1;
 
 		foreach ( $rows as &$row ) {
-			self::enrich_practice_set_meta( $row, $user_id, $table_attempts, $counter++ );
+			self::enrich_practice_set_meta( $row, $user_id, $table_attempts, $counter++, $attempts_map );
 			$row->is_book_set = ! empty( $row->book_id );
 		}
 
@@ -1087,11 +1115,15 @@ class IAQ_Practice_Sets {
 			return array();
 		}
 
-		$user_id = $user_id > 0 ? $user_id : ( is_user_logged_in() ? get_current_user_id() : 0 );
+		$user_id  = $user_id > 0 ? $user_id : ( is_user_logged_in() ? get_current_user_id() : 0 );
+		$quiz_ids = array_map( function( $r ) { return (int) $r->id; }, $rows );
+		$attempts_map = ( $user_id > 0 && class_exists( 'IAQ_Quiz_Attempt' ) )
+			? IAQ_Quiz_Attempt::get_user_latest_attempts_map( $user_id, $quiz_ids )
+			: array();
 		$counter = 1;
 
 		foreach ( $rows as &$row ) {
-			self::enrich_practice_set_meta( $row, $user_id, $table_attempts, $counter++ );
+			self::enrich_practice_set_meta( $row, $user_id, $table_attempts, $counter++, $attempts_map );
 		}
 
 		return $rows;
@@ -1495,7 +1527,7 @@ class IAQ_Practice_Sets {
 	 * @param string $table_attempts Attempts table name.
 	 * @param int    $counter Practice set number in sequence.
 	 */
-	public static function enrich_practice_set_meta( &$row, $user_id, $table_attempts, $counter ) {
+	public static function enrich_practice_set_meta( &$row, $user_id, $table_attempts, $counter, $prefetched_attempts = null ) {
 		global $wpdb;
 
 		$row->practice_set_number = $counter;
@@ -1505,15 +1537,19 @@ class IAQ_Practice_Sets {
 		$row->latest_passed       = null;
 
 		if ( $user_id > 0 ) {
-			$latest_attempt = $wpdb->get_row(
-				$wpdb->prepare(
-					"SELECT id, status, score, percentage, passed FROM {$table_attempts}
-					 WHERE quiz_id = %d AND user_id = %d
-					 ORDER BY id DESC LIMIT 1",
-					$row->id,
-					$user_id
-				)
-			);
+			if ( is_array( $prefetched_attempts ) ) {
+				$latest_attempt = isset( $prefetched_attempts[ (int) $row->id ] ) ? $prefetched_attempts[ (int) $row->id ] : null;
+			} else {
+				$latest_attempt = $wpdb->get_row(
+					$wpdb->prepare(
+						"SELECT id, status, score, percentage, passed FROM {$table_attempts}
+						 WHERE quiz_id = %d AND user_id = %d
+						 ORDER BY id DESC LIMIT 1",
+						$row->id,
+						$user_id
+					)
+				);
+			}
 
 			if ( $latest_attempt ) {
 				$row->latest_attempt_id = (int) $latest_attempt->id;

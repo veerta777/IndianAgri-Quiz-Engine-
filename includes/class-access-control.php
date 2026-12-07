@@ -12,6 +12,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 class IAQ_Access_Control {
 
 	/**
+	 * Per-request memoization caches to eliminate N+1 database queries.
+	 */
+	private static $plans_cache         = array();
+	private static $active_subs_cache   = array();
+	private static $all_subs_cache      = array();
+	private static $synced_users        = array();
+	private static $quiz_exam_ids_cache = array();
+
+	/**
 	 * Initialize hooks for WooCommerce order processing.
 	 */
 	public static function init() {
@@ -37,10 +46,12 @@ class IAQ_Access_Control {
 		// WooCommerce Order Thank You page subscription confirmation banner.
 		add_action( 'woocommerce_thankyou', array( __CLASS__, 'render_order_thankyou_subscription_banner' ), 5 );
 
-		// Self-healing: Ensure 5-Day Trial Plan is present in database.
-		if ( class_exists( 'IAQ_Database' ) ) {
+		// One-time-per-version policy sync (avoids full-table UPDATE queries on every page load).
+		$synced_ver = defined( 'IAQ_VERSION' ) ? IAQ_VERSION : '1.0.0';
+		if ( get_option( 'iaq_access_policy_synced_ver' ) !== $synced_ver && class_exists( 'IAQ_Database' ) ) {
 			IAQ_Database::ensure_trial_plan();
 			IAQ_Database::apply_access_tier_policy();
+			update_option( 'iaq_access_policy_synced_ver', $synced_ver );
 		}
 	}
 
@@ -74,6 +85,11 @@ class IAQ_Access_Control {
 		);
 		$r = wp_parse_args( $args, $defaults );
 
+		$cache_key = md5( serialize( $r ) );
+		if ( isset( self::$plans_cache[ $cache_key ] ) ) {
+			return self::$plans_cache[ $cache_key ];
+		}
+
 		$where = array( '1=1' );
 		$values = array();
 
@@ -98,7 +114,9 @@ class IAQ_Access_Control {
 			$sql = $query;
 		}
 
-		return $wpdb->get_results( $sql );
+		$results = $wpdb->get_results( $sql );
+		self::$plans_cache[ $cache_key ] = is_array( $results ) ? $results : array();
+		return self::$plans_cache[ $cache_key ];
 	}
 
 	/**
@@ -203,11 +221,13 @@ class IAQ_Access_Control {
 		if ( $plan_id > 0 ) {
 			$payload['updated_at'] = current_time( 'mysql' );
 			$wpdb->update( $table_name, $payload, array( 'id' => $plan_id ), array( '%s', '%s', '%s', '%f', '%s', '%d', '%s', '%s', '%s', '%d', '%d', '%d', '%s', '%s', '%s' ), array( '%d' ) );
+			self::$plans_cache = array();
 			return $plan_id;
 		}
 
 		$payload['created_at'] = current_time( 'mysql' );
 		$wpdb->insert( $table_name, $payload, array( '%s', '%s', '%s', '%f', '%s', '%d', '%s', '%s', '%s', '%d', '%d', '%d', '%s', '%s', '%s' ) );
+		self::$plans_cache = array();
 		return (int) $wpdb->insert_id;
 	}
 
@@ -447,12 +467,21 @@ class IAQ_Access_Control {
 	}
 
 	/**
-	 * Invalidate active subscriptions cache (safe no-op for backward compatibility).
+	 * Invalidate active subscriptions cache for a user or all users.
 	 *
 	 * @param int $user_id Optional user ID.
 	 */
 	public static function clear_subscription_cache( $user_id = 0 ) {
-		// Clean real-time query interface - no stale cache maintained.
+		$user_id = (int) $user_id;
+		if ( $user_id > 0 ) {
+			unset( self::$active_subs_cache[ $user_id ] );
+			unset( self::$all_subs_cache[ $user_id ] );
+			unset( self::$synced_users[ $user_id ] );
+		} else {
+			self::$active_subs_cache = array();
+			self::$all_subs_cache    = array();
+			self::$synced_users      = array();
+		}
 	}
 
 	/**
@@ -465,6 +494,10 @@ class IAQ_Access_Control {
 		$user_id = (int) $user_id;
 		if ( empty( $user_id ) ) {
 			return array();
+		}
+
+		if ( ! defined( 'IAQ_TESTING' ) && isset( self::$active_subs_cache[ $user_id ] ) ) {
+			return self::$active_subs_cache[ $user_id ];
 		}
 
 		global $wpdb;
@@ -482,7 +515,11 @@ class IAQ_Access_Control {
 			)
 		);
 
-		return $rows ? $rows : array();
+		$res = $rows ? $rows : array();
+		if ( ! defined( 'IAQ_TESTING' ) ) {
+			self::$active_subs_cache[ $user_id ] = $res;
+		}
+		return $res;
 	}
 
 	/**
@@ -575,92 +612,101 @@ class IAQ_Access_Control {
 			if ( 'exam_specific' === $sub->access_type_snapshot && ! empty( $sub->included_exam_ids_snapshot ) ) {
 				$allowed_exams = array_map( 'trim', explode( ',', $sub->included_exam_ids_snapshot ) );
 
-				// Collect direct exam identifiers
-				$quiz_exam_identifiers = array();
-				if ( ! empty( $quiz->exam_category ) ) {
-					$quiz_exam_identifiers[] = (string) $quiz->exam_category;
-				}
-				if ( ! empty( $quiz->examination_id ) ) {
-					$quiz_exam_identifiers[] = (string) $quiz->examination_id;
-				}
+				$cache_qid = (int) $quiz->id;
+				if ( isset( self::$quiz_exam_ids_cache[ $cache_qid ] ) ) {
+					$quiz_exam_identifiers = self::$quiz_exam_ids_cache[ $cache_qid ];
+				} else {
+					// Collect direct exam identifiers
+					$quiz_exam_identifiers = array();
+					if ( ! empty( $quiz->exam_category ) ) {
+						$quiz_exam_identifiers[] = (string) $quiz->exam_category;
+					}
+					if ( ! empty( $quiz->examination_id ) ) {
+						$quiz_exam_identifiers[] = (string) $quiz->examination_id;
+					}
 
-				// If it's a practice set, check exam associations in exam_subject_quizzes and books
-				if ( isset( $quiz->quiz_type ) && 'practice' === $quiz->quiz_type ) {
-					global $wpdb;
-					$table_esq   = IAQ_Database::get_table_name( 'exam_subject_quizzes' );
-					$table_exams = IAQ_Database::get_table_name( 'examinations' );
-					$table_bq    = IAQ_Database::get_table_name( 'book_quizzes' );
-					$table_books = IAQ_Database::get_table_name( 'books' );
+					// If it's a practice set, check exam associations in exam_subject_quizzes and books
+					if ( isset( $quiz->quiz_type ) && 'practice' === $quiz->quiz_type ) {
+						global $wpdb;
+						$table_esq   = IAQ_Database::get_table_name( 'exam_subject_quizzes' );
+						$table_exams = IAQ_Database::get_table_name( 'examinations' );
+						$table_bq    = IAQ_Database::get_table_name( 'book_quizzes' );
+						$table_books = IAQ_Database::get_table_name( 'books' );
 
-					// Check exam_subject_quizzes
-					$esq_exams = $wpdb->get_results(
-						$wpdb->prepare(
-							"SELECT e.id, e.name, e.code, e.slug 
-							 FROM {$table_esq} esq
-							 INNER JOIN {$table_exams} e ON esq.exam_id = e.id
-							 WHERE esq.quiz_id = %d",
-							$quiz->id
-						)
-					);
-					if ( ! empty( $esq_exams ) ) {
-						foreach ( $esq_exams as $ex ) {
-							$quiz_exam_identifiers[] = (string) $ex->id;
-							$quiz_exam_identifiers[] = (string) $ex->code;
-							$quiz_exam_identifiers[] = (string) $ex->slug;
-							$quiz_exam_identifiers[] = (string) $ex->name;
+						// Check exam_subject_quizzes
+						$esq_exams = $wpdb->get_results(
+							$wpdb->prepare(
+								"SELECT e.id, e.name, e.code, e.slug 
+								 FROM {$table_esq} esq
+								 INNER JOIN {$table_exams} e ON esq.exam_id = e.id
+								 WHERE esq.quiz_id = %d",
+								$quiz->id
+							)
+						);
+						if ( ! empty( $esq_exams ) ) {
+							foreach ( $esq_exams as $ex ) {
+								$quiz_exam_identifiers[] = (string) $ex->id;
+								$quiz_exam_identifiers[] = (string) $ex->code;
+								$quiz_exam_identifiers[] = (string) $ex->slug;
+								$quiz_exam_identifiers[] = (string) $ex->name;
+							}
+						}
+
+						// Check parent book's examination_id
+						$book_exams = $wpdb->get_results(
+							$wpdb->prepare(
+								"SELECT b.examination_id, e.id, e.name, e.code, e.slug
+								 FROM {$table_bq} bq
+								 INNER JOIN {$table_books} b ON bq.book_id = b.id
+								 LEFT JOIN {$table_exams} e ON b.examination_id = e.id
+								 WHERE bq.quiz_id = %d",
+								$quiz->id
+							)
+						);
+						if ( ! empty( $book_exams ) ) {
+							foreach ( $book_exams as $bex ) {
+								if ( ! empty( $bex->examination_id ) ) {
+									$quiz_exam_identifiers[] = (string) $bex->examination_id;
+								}
+								if ( ! empty( $bex->code ) ) {
+									$quiz_exam_identifiers[] = (string) $bex->code;
+									$quiz_exam_identifiers[] = (string) $bex->slug;
+									$quiz_exam_identifiers[] = (string) $bex->name;
+								}
+							}
 						}
 					}
 
-					// Check parent book's examination_id
-					$book_exams = $wpdb->get_results(
-						$wpdb->prepare(
-							"SELECT b.examination_id, e.id, e.name, e.code, e.slug
-							 FROM {$table_bq} bq
-							 INNER JOIN {$table_books} b ON bq.book_id = b.id
-							 LEFT JOIN {$table_exams} e ON b.examination_id = e.id
-							 WHERE bq.quiz_id = %d",
-							$quiz->id
-						)
-					);
-					if ( ! empty( $book_exams ) ) {
-						foreach ( $book_exams as $bex ) {
-							if ( ! empty( $bex->examination_id ) ) {
-								$quiz_exam_identifiers[] = (string) $bex->examination_id;
-							}
-							if ( ! empty( $bex->code ) ) {
-								$quiz_exam_identifiers[] = (string) $bex->code;
-								$quiz_exam_identifiers[] = (string) $bex->slug;
-								$quiz_exam_identifiers[] = (string) $bex->name;
+					// If it's a mock test or PYQ paper, check exam associations in mock_test_relations
+					if ( isset( $quiz->quiz_type ) && in_array( $quiz->quiz_type, array( 'mock', 'previous_year' ), true ) ) {
+						global $wpdb;
+						$table_rel   = IAQ_Database::get_table_name( 'mock_test_relations' );
+						$table_exams = IAQ_Database::get_table_name( 'examinations' );
+						$rel_exams = $wpdb->get_results(
+							$wpdb->prepare(
+								"SELECT r.exam_id, e.name, e.code, e.slug 
+								 FROM {$table_rel} r 
+								 LEFT JOIN {$table_exams} e ON r.exam_id = e.id 
+								 WHERE r.quiz_id = %d",
+								$quiz->id
+							)
+						);
+						if ( ! empty( $rel_exams ) ) {
+							foreach ( $rel_exams as $rex ) {
+								if ( ! empty( $rex->exam_id ) ) {
+									$quiz_exam_identifiers[] = (string) $rex->exam_id;
+								}
+								if ( ! empty( $rex->code ) ) {
+									$quiz_exam_identifiers[] = (string) $rex->code;
+									$quiz_exam_identifiers[] = (string) $rex->slug;
+									$quiz_exam_identifiers[] = (string) $rex->name;
+								}
 							}
 						}
 					}
-				}
 
-				// If it's a mock test or PYQ paper, check exam associations in mock_test_relations
-				if ( isset( $quiz->quiz_type ) && in_array( $quiz->quiz_type, array( 'mock', 'previous_year' ), true ) ) {
-					global $wpdb;
-					$table_rel   = IAQ_Database::get_table_name( 'mock_test_relations' );
-					$table_exams = IAQ_Database::get_table_name( 'examinations' );
-					$rel_exams = $wpdb->get_results(
-						$wpdb->prepare(
-							"SELECT r.exam_id, e.name, e.code, e.slug 
-							 FROM {$table_rel} r 
-							 LEFT JOIN {$table_exams} e ON r.exam_id = e.id 
-							 WHERE r.quiz_id = %d",
-							$quiz->id
-						)
-					);
-					if ( ! empty( $rel_exams ) ) {
-						foreach ( $rel_exams as $rex ) {
-							if ( ! empty( $rex->exam_id ) ) {
-								$quiz_exam_identifiers[] = (string) $rex->exam_id;
-							}
-							if ( ! empty( $rex->code ) ) {
-								$quiz_exam_identifiers[] = (string) $rex->code;
-								$quiz_exam_identifiers[] = (string) $rex->slug;
-								$quiz_exam_identifiers[] = (string) $rex->name;
-							}
-						}
+					if ( ! defined( 'IAQ_TESTING' ) ) {
+						self::$quiz_exam_ids_cache[ $cache_qid ] = $quiz_exam_identifiers;
 					}
 				}
 
@@ -1055,6 +1101,10 @@ class IAQ_Access_Control {
 	 * @return int Number of subscriptions transitioned to expired.
 	 */
 	public static function sync_expired_subscriptions( $user_id = null ) {
+		if ( $user_id && ! defined( 'IAQ_TESTING' ) && isset( self::$synced_users[ (int) $user_id ] ) ) {
+			return 0;
+		}
+
 		global $wpdb;
 		$table_subs = IAQ_Database::get_table_name( 'user_subscriptions' );
 		$now        = current_time( 'mysql' );
@@ -1078,6 +1128,9 @@ class IAQ_Access_Control {
 
 		if ( empty( $expired_rows ) ) {
 			if ( $user_id ) {
+				if ( ! defined( 'IAQ_TESTING' ) ) {
+					self::$synced_users[ (int) $user_id ] = true;
+				}
 				self::sync_student_deactivation_status( (int) $user_id );
 			}
 			return 0;
@@ -1138,9 +1191,15 @@ class IAQ_Access_Control {
 		$is_active   = ! empty( $active_subs );
 
 		if ( $is_active ) {
-			update_user_meta( $user_id, '_iaq_student_active', 1 );
-			update_user_meta( $user_id, '_iaq_subscription_status', 'active' );
-			delete_user_meta( $user_id, '_iaq_deactivated_at' );
+			if ( 1 !== (int) get_user_meta( $user_id, '_iaq_student_active', true ) ) {
+				update_user_meta( $user_id, '_iaq_student_active', 1 );
+			}
+			if ( 'active' !== get_user_meta( $user_id, '_iaq_subscription_status', true ) ) {
+				update_user_meta( $user_id, '_iaq_subscription_status', 'active' );
+			}
+			if ( '' !== get_user_meta( $user_id, '_iaq_deactivated_at', true ) ) {
+				delete_user_meta( $user_id, '_iaq_deactivated_at' );
+			}
 		} else {
 			// Check if the user had at least one subscription that has completed/expired.
 			$all_subs = self::get_user_subscriptions( $user_id, 'all' );

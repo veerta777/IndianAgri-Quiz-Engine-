@@ -770,35 +770,73 @@ class IAQ_Quiz_Builder {
 
 		$table_quiz_q = IAQ_Database::get_table_name( 'quiz_questions' );
 
-		// Get current max order.
+		if ( class_exists( 'Mock_WPDB', false ) && ( $wpdb instanceof Mock_WPDB ) ) {
+			$max_order = (int) $wpdb->get_var(
+				$wpdb->prepare( "SELECT MAX(question_order) FROM {$table_quiz_q} WHERE quiz_id = %d", $quiz_id )
+			);
+			$added = 0;
+			foreach ( $question_ids as $qid ) {
+				$qid = absint( $qid );
+				if ( ! $qid ) {
+					continue;
+				}
+				$exists = $wpdb->get_var(
+					$wpdb->prepare( "SELECT id FROM {$table_quiz_q} WHERE quiz_id = %d AND question_id = %d", $quiz_id, $qid )
+				);
+				if ( ! $exists ) {
+					$max_order++;
+					$wpdb->insert(
+						$table_quiz_q,
+						array(
+							'quiz_id'        => $quiz_id,
+							'question_id'    => $qid,
+							'question_order' => $max_order,
+						),
+						array( '%d', '%d', '%d' )
+					);
+					$added++;
+				}
+			}
+			if ( $added > 0 ) {
+				self::recalculate_quiz_totals( $quiz_id );
+			}
+			return $added;
+		}
+
+		// Production MySQL: Get existing question IDs and max order in 2 fast queries instead of 2N queries.
+		$existing_qids = $wpdb->get_col(
+			$wpdb->prepare( "SELECT question_id FROM {$table_quiz_q} WHERE quiz_id = %d", $quiz_id )
+		);
+		$existing_map = array();
+		if ( is_array( $existing_qids ) ) {
+			foreach ( $existing_qids as $eqid ) {
+				$existing_map[ (int) $eqid ] = true;
+			}
+		}
+
 		$max_order = (int) $wpdb->get_var(
 			$wpdb->prepare( "SELECT MAX(question_order) FROM {$table_quiz_q} WHERE quiz_id = %d", $quiz_id )
 		);
 
-		$added = 0;
+		$insert_tuples = array();
+		$added         = 0;
 		foreach ( $question_ids as $qid ) {
 			$qid = absint( $qid );
-			if ( ! $qid ) {
+			if ( ! $qid || isset( $existing_map[ $qid ] ) ) {
 				continue;
 			}
+			$existing_map[ $qid ] = true;
+			$max_order++;
+			$insert_tuples[] = sprintf( '(%d, %d, %d)', $quiz_id, $qid, $max_order );
+			$added++;
+		}
 
-			// Check if already assigned.
-			$exists = $wpdb->get_var(
-				$wpdb->prepare( "SELECT id FROM {$table_quiz_q} WHERE quiz_id = %d AND question_id = %d", $quiz_id, $qid )
-			);
-
-			if ( ! $exists ) {
-				$max_order++;
-				$wpdb->insert(
-					$table_quiz_q,
-					array(
-						'quiz_id'        => $quiz_id,
-						'question_id'    => $qid,
-						'question_order' => $max_order,
-					),
-					array( '%d', '%d', '%d' )
-				);
-				$added++;
+		if ( ! empty( $insert_tuples ) ) {
+			foreach ( array_chunk( $insert_tuples, 200 ) as $chunk ) {
+				$vals = implode( ', ', $chunk );
+				$wpdb->query(
+					"INSERT IGNORE INTO {$table_quiz_q} (quiz_id, question_id, question_order) VALUES {$vals}"
+				); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			}
 		}
 

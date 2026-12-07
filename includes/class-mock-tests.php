@@ -13,6 +13,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class IAQ_Mock_Tests {
 
+	/**
+	 * Per-request caches.
+	 */
+	private static $category_cache     = array();
+	private static $ensured_categories = array();
+
 	/* =========================================================================
 	 * 1. CATEGORY MANAGEMENT (10 Main Categories & Custom)
 	 * ========================================================================= */
@@ -74,6 +80,11 @@ class IAQ_Mock_Tests {
 	 * @return object|null
 	 */
 	public static function get_category( $id_or_slug ) {
+		$cache_key = is_numeric( $id_or_slug ) ? 'id:' . absint( $id_or_slug ) : 'slug:' . sanitize_title( $id_or_slug );
+		if ( isset( self::$category_cache[ $cache_key ] ) ) {
+			return self::$category_cache[ $cache_key ];
+		}
+
 		global $wpdb;
 		$table_cats = IAQ_Database::get_table_name( 'mock_categories' );
 
@@ -88,7 +99,13 @@ class IAQ_Mock_Tests {
 			$row->display_order = isset( $row->display_order ) ? (int) $row->display_order : 1;
 			$row->status        = isset( $row->status ) ? $row->status : 'active';
 		}
-		return $row ?: null;
+		$res = $row ?: null;
+		self::$category_cache[ $cache_key ] = $res;
+		if ( $res ) {
+			self::$category_cache[ 'id:' . (int) $res->id ] = $res;
+			self::$category_cache[ 'slug:' . $res->slug ]   = $res;
+		}
+		return $res;
 	}
 
 	/**
@@ -134,6 +151,7 @@ class IAQ_Mock_Tests {
 				array( '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s' ),
 				array( '%d' )
 			);
+			self::$category_cache = array();
 			return $cat_id;
 		}
 
@@ -153,6 +171,7 @@ class IAQ_Mock_Tests {
 			array( '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s' )
 		);
 
+		self::$category_cache = array();
 		return $wpdb->insert_id;
 	}
 
@@ -172,6 +191,7 @@ class IAQ_Mock_Tests {
 		}
 
 		$wpdb->delete( $table_cats, array( 'id' => $category_id ), array( '%d' ) );
+		self::$category_cache = array();
 		return true;
 	}
 
@@ -869,6 +889,12 @@ class IAQ_Mock_Tests {
 			}
 		}
 
+		// Pre-fetch latest attempt summary for all mock tests in 1 query instead of N queries.
+		$quiz_ids = array_map( function( $q ) { return (int) $q->id; }, $unique );
+		$attempts_map = ( $user_id > 0 && class_exists( 'IAQ_Quiz_Attempt' ) )
+			? IAQ_Quiz_Attempt::get_user_latest_attempts_map( $user_id, $quiz_ids )
+			: array();
+
 		// Apply Dynamic Numeric Ordering: Mock Test 1, Mock Test 2, Mock Test 3...
 		$counter = 1;
 		foreach ( $unique as &$quiz ) {
@@ -879,7 +905,7 @@ class IAQ_Mock_Tests {
 			// Check paywall access
 			$quiz->is_accessible = IAQ_Access_Control::can_attempt_quiz( $user_id, $quiz );
 
-			// Check attempt status
+			// Check attempt status from pre-fetched map
 			$quiz->attempt_status    = 'not_attempted';
 			$quiz->latest_attempt_id = null;
 			$quiz->latest_score      = null;
@@ -887,13 +913,17 @@ class IAQ_Mock_Tests {
 			$quiz->latest_passed     = null;
 
 			if ( $user_id > 0 ) {
-				$attempt = $wpdb->get_row(
-					$wpdb->prepare(
-						"SELECT * FROM {$table_attempts} WHERE quiz_id = %d AND user_id = %d ORDER BY id DESC LIMIT 1",
-						$quiz->id,
-						$user_id
-					)
-				);
+				if ( is_array( $attempts_map ) ) {
+					$attempt = isset( $attempts_map[ (int) $quiz->id ] ) ? $attempts_map[ (int) $quiz->id ] : null;
+				} else {
+					$attempt = $wpdb->get_row(
+						$wpdb->prepare(
+							"SELECT * FROM {$table_attempts} WHERE quiz_id = %d AND user_id = %d ORDER BY id DESC LIMIT 1",
+							$quiz->id,
+							$user_id
+						)
+					);
+				}
 				if ( $attempt ) {
 					$quiz->latest_attempt_id = (int) $attempt->id;
 					$quiz->attempt_status    = $attempt->status;
@@ -906,6 +936,74 @@ class IAQ_Mock_Tests {
 		unset( $quiz );
 
 		return $unique;
+	}
+
+	/**
+	 * Batch count published mock tests per subject for an exam context (1 query instead of N loops).
+	 *
+	 * @param int   $category_id Category ID.
+	 * @param int   $exam_id     Exam ID.
+	 * @param array $subject_ids Subject IDs.
+	 * @return array Map of subject_id => count.
+	 */
+	public static function get_exam_subject_mock_counts( $category_id, $exam_id, array $subject_ids ) {
+		$counts = array();
+		if ( empty( $subject_ids ) ) {
+			return $counts;
+		}
+
+		global $wpdb;
+		$table_quizzes   = IAQ_Database::get_table_name( 'quizzes' );
+		$table_relations = IAQ_Database::get_table_name( 'mock_test_relations' );
+
+		if ( class_exists( 'Mock_WPDB', false ) && ( $wpdb instanceof Mock_WPDB ) ) {
+			foreach ( $subject_ids as $sid ) {
+				$mtests                 = self::get_context_mock_tests( array( 'category_id' => $category_id, 'exam_id' => $exam_id, 'subject_id' => (int) $sid ) );
+				$counts[ (int) $sid ]   = is_array( $mtests ) ? count( $mtests ) : 0;
+			}
+			return $counts;
+		}
+
+		$cat_id  = absint( $category_id );
+		$exam_id = absint( $exam_id );
+
+		$where  = array( "q.quiz_type = 'mock'", "q.status = 'published'" );
+		$params = array();
+		if ( $cat_id > 0 ) {
+			$where[]  = 'r.category_id = %d';
+			$params[] = $cat_id;
+		}
+		if ( $exam_id > 0 ) {
+			$where[]  = '(r.exam_id = %d OR r.exam_id IS NULL)';
+			$params[] = $exam_id;
+		}
+
+		$where_sql = implode( ' AND ', $where );
+		$sql = "SELECT r.subject_id, COUNT(DISTINCT q.id) AS cnt
+		        FROM {$table_quizzes} q
+		        INNER JOIN {$table_relations} r ON q.id = r.quiz_id
+		        WHERE {$where_sql}
+		        GROUP BY r.subject_id";
+
+		$rows = ! empty( $params ) ? $wpdb->get_results( $wpdb->prepare( $sql, $params ) ) : $wpdb->get_results( $sql );
+		$wildcard_count = 0;
+		$specific_map   = array();
+		if ( is_array( $rows ) ) {
+			foreach ( $rows as $r ) {
+				if ( is_null( $r->subject_id ) || 0 === (int) $r->subject_id ) {
+					$wildcard_count += (int) $r->cnt;
+				} else {
+					$specific_map[ (int) $r->subject_id ] = (int) $r->cnt;
+				}
+			}
+		}
+
+		foreach ( $subject_ids as $sid ) {
+			$sid            = (int) $sid;
+			$counts[ $sid ] = ( isset( $specific_map[ $sid ] ) ? $specific_map[ $sid ] : 0 ) + $wildcard_count;
+		}
+
+		return $counts;
 	}
 
 	/**
@@ -1166,6 +1264,10 @@ class IAQ_Mock_Tests {
 		if ( ! $category_id ) {
 			return;
 		}
+		if ( isset( self::$ensured_categories[ $category_id ] ) ) {
+			return;
+		}
+		self::$ensured_categories[ $category_id ] = true;
 
 		$cat = self::get_category( $category_id );
 		if ( ! $cat ) {

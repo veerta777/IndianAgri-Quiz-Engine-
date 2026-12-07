@@ -16,7 +16,7 @@ if ( empty( $pq ) || ! is_object( $pq ) ) {
 }
 
 $user_id   = is_user_logged_in() ? get_current_user_id() : 0;
-$can_solve = class_exists( 'IAQ_Access_Control' ) ? IAQ_Access_Control::can_attempt_quiz( $user_id, $pq->id ) : true;
+$can_solve = isset( $pq->can_attempt ) ? (bool) $pq->can_attempt : ( class_exists( 'IAQ_Access_Control' ) ? IAQ_Access_Control::can_attempt_quiz( $user_id, $pq ) : true );
 $attempt_status = isset( $pq->attempt_status ) ? $pq->attempt_status : 'not_attempted';
 $set_num   = isset( $pq->practice_set_number ) ? (int) $pq->practice_set_number : 1;
 

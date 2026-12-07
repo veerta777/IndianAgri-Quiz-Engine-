@@ -15,6 +15,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 class IAQ_Question_Bank {
 
 	/**
+	 * Per-request subject cache.
+	 */
+	private static $subject_cache = array();
+
+	/**
 	 * Default examination categories for Indian agriculture.
 	 *
 	 * @return array List of exam categories.
@@ -95,10 +100,19 @@ class IAQ_Question_Bank {
 	 * @return object|null Subject object.
 	 */
 	public static function get_subject( $id ) {
+		$id = absint( $id );
+		if ( ! $id ) {
+			return null;
+		}
+		if ( isset( self::$subject_cache[ $id ] ) ) {
+			return self::$subject_cache[ $id ];
+		}
 		global $wpdb;
 
 		$table = IAQ_Database::get_table_name( 'subjects' );
-		return $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", absint( $id ) ) );
+		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$table} WHERE id = %d", $id ) );
+		self::$subject_cache[ $id ] = $row;
+		return $row;
 	}
 
 	/**
@@ -142,10 +156,12 @@ class IAQ_Question_Bank {
 		if ( $id > 0 ) {
 			$payload['updated_at'] = current_time( 'mysql' );
 			$updated = $wpdb->update( $table, $payload, array( 'id' => $id ), array( '%s', '%s', '%s', '%s' ), array( '%d' ) );
+			unset( self::$subject_cache[ $id ] );
 			return ( false !== $updated ) ? $id : new WP_Error( 'db_error', __( 'Could not update subject.', 'indianagri-quiz-engine' ) );
 		} else {
 			$payload['created_at'] = current_time( 'mysql' );
 			$inserted = $wpdb->insert( $table, $payload, array( '%s', '%s', '%s', '%s' ) );
+			self::$subject_cache = array();
 			return ( false !== $inserted ) ? (int) $wpdb->insert_id : new WP_Error( 'db_error', __( 'Could not create subject.', 'indianagri-quiz-engine' ) );
 		}
 	}
@@ -170,6 +186,7 @@ class IAQ_Question_Bank {
 		// Reassign questions under subject to 0 or delete.
 		$wpdb->update( $table_questions, array( 'subject_id' => 0, 'topic_id' => 0 ), array( 'subject_id' => $id ), array( '%d', '%d' ), array( '%d' ) );
 
+		unset( self::$subject_cache[ $id ] );
 		return (bool) $wpdb->delete( $table_subjects, array( 'id' => $id ), array( '%d' ) );
 	}
 

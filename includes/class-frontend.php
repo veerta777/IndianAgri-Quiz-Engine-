@@ -47,14 +47,72 @@ class IAQ_Frontend {
 	}
 
 	/**
-	 * Preconnect to Google Fonts domains for faster loading.
+	 * Track whether frontend script data has been localized in this request.
+	 *
+	 * @var bool
+	 */
+	private $script_localized = false;
+
+	/**
+	 * Track whether resource hints are needed on this request.
+	 *
+	 * @var bool|null
+	 */
+	private $assets_needed = null;
+
+	/**
+	 * Determine whether the current page contains an IAQ shortcode or IAQ route query parameter.
+	 *
+	 * @return bool
+	 */
+	private function should_preload_assets() {
+		if ( null !== $this->assets_needed ) {
+			return $this->assets_needed;
+		}
+
+		// Always preload if an IAQ URL action/tab/quiz parameter is active.
+		$iaq_params = array( 'iaq_quiz_id', 'iaq_ps_view', 'iaq_mt_view', 'iaq_pyq_view', 'iaq_tab', 'attempt_id' );
+		foreach ( $iaq_params as $param ) {
+			if ( isset( $_GET[ $param ] ) ) {
+				$this->assets_needed = true;
+				return true;
+			}
+		}
+
+		global $post;
+		if ( is_object( $post ) && ! empty( $post->post_content ) && function_exists( 'has_shortcode' ) ) {
+			$shortcodes = array(
+				'iaq_quiz',
+				'iaq_quiz_list',
+				'iaq_practice_sets',
+				'iaq_mock_tests',
+				'iaq_pyq',
+				'iaq_previous_year_papers',
+				'iaq_student_dashboard',
+				'iaq_quiz_results',
+				'iaq_subscription_plans',
+			);
+			foreach ( $shortcodes as $sc ) {
+				if ( has_shortcode( $post->post_content, $sc ) ) {
+					$this->assets_needed = true;
+					return true;
+				}
+			}
+		}
+
+		$this->assets_needed = false;
+		return false;
+	}
+
+	/**
+	 * Preconnect to Google Fonts domains only when IAQ frontend assets are loaded.
 	 *
 	 * @param array  $urls Array of resources.
 	 * @param string $relation_type Relation type ('preconnect', 'dns-prefetch').
 	 * @return array
 	 */
 	public function add_resource_hints( $urls, $relation_type ) {
-		if ( 'preconnect' === $relation_type ) {
+		if ( 'preconnect' === $relation_type && ( $this->should_preload_assets() || wp_style_is( 'iaq-frontend-styles', 'enqueued' ) ) ) {
 			$urls[] = array(
 				'href' => 'https://fonts.googleapis.com',
 			);
@@ -67,9 +125,17 @@ class IAQ_Frontend {
 	}
 
 	/**
-	 * Register frontend stylesheet and quiz script.
+	 * Register frontend stylesheet and quiz script (and only pre-enqueue if page uses IAQ).
 	 */
 	public function register_frontend_assets() {
+		$use_min  = ! ( defined( 'SCRIPT_DEBUG' ) && SCRIPT_DEBUG );
+		$css_rel  = ( $use_min && file_exists( IAQ_PLUGIN_DIR . 'assets/css/frontend.min.css' ) )
+			? 'assets/css/frontend.min.css'
+			: 'assets/css/frontend.css';
+		$js_rel   = ( $use_min && file_exists( IAQ_PLUGIN_DIR . 'assets/js/quiz-engine.min.js' ) )
+			? 'assets/js/quiz-engine.min.js'
+			: 'assets/js/quiz-engine.js';
+
 		wp_register_style(
 			'iaq-google-fonts',
 			'https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Poppins:wght@400;500;600;700;800;900&display=swap',
@@ -77,55 +143,66 @@ class IAQ_Frontend {
 			null
 		);
 
-		wp_enqueue_style(
+		wp_register_style(
 			'iaq-frontend-styles',
-			IAQ_PLUGIN_URL . 'assets/css/frontend.css',
+			IAQ_PLUGIN_URL . $css_rel,
 			array( 'dashicons', 'iaq-google-fonts' ),
 			IAQ_VERSION
 		);
 
 		wp_register_script(
 			'iaq-quiz-engine',
-			IAQ_PLUGIN_URL . 'assets/js/quiz-engine.js',
+			IAQ_PLUGIN_URL . $js_rel,
 			array( 'jquery' ),
 			IAQ_VERSION,
 			true
 		);
 
-		$ajax_url = admin_url( 'admin-ajax.php' );
-		if ( is_ssl() || ( isset( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) && 'https' === $_SERVER['HTTP_X_FORWARDED_PROTO'] ) || ( isset( $_SERVER['SERVER_PORT'] ) && 443 == (int) $_SERVER['SERVER_PORT'] ) || ( function_exists( 'home_url' ) && strpos( home_url(), 'https://' ) === 0 ) ) {
-			$ajax_url = set_url_scheme( $ajax_url, 'https' );
+		if ( $this->should_preload_assets() ) {
+			$this->enqueue_frontend_assets();
 		}
-
-		wp_localize_script(
-			'iaq-quiz-engine',
-			'iaqQuizData',
-			array(
-				'ajaxUrl'          => $ajax_url,
-				'restStartUrl'     => esc_url_raw( rest_url( 'iaq/v1/quiz/{id}/start' ) ),
-				'restQuestionsUrl' => esc_url_raw( rest_url( 'iaq/v1/quiz/{id}/questions' ) ),
-				'nonce'            => wp_create_nonce( 'iaq_quiz_nonce' ),
-				'isLoggedIn'       => is_user_logged_in(),
-				'bookmarkedIds'    => ( is_user_logged_in() && class_exists( 'IAQ_Bookmarks' ) ) ? IAQ_Bookmarks::get_bookmarked_question_ids( get_current_user_id() ) : array(),
-				'i18n'             => array(
-					'starting'      => __( 'Initializing examination session...', 'indianagri-quiz-engine' ),
-					'saving'        => __( 'Saving...', 'indianagri-quiz-engine' ),
-					'saved'         => __( 'Synchronized', 'indianagri-quiz-engine' ),
-					'submitting'    => __( 'Submitting examination...', 'indianagri-quiz-engine' ),
-					'confirmSubmit' => __( 'Are you sure you want to submit your examination?', 'indianagri-quiz-engine' ),
-					'leaveConfirm'  => __( 'You have an examination in progress. Leaving this page may cause progress loss.', 'indianagri-quiz-engine' ),
-				),
-			)
-		);
 	}
 
 	/**
-	 * Ensure frontend assets are enqueued.
+	 * Ensure frontend assets and localized script data are enqueued cleanly once per page.
 	 */
 	private function enqueue_frontend_assets() {
 		wp_enqueue_style( 'dashicons' );
 		wp_enqueue_style( 'iaq-frontend-styles' );
 		wp_enqueue_script( 'iaq-quiz-engine' );
+
+		if ( ! $this->script_localized && function_exists( 'wp_localize_script' ) ) {
+			$this->script_localized = true;
+			$ajax_url = function_exists( 'admin_url' ) ? admin_url( 'admin-ajax.php' ) : '/wp-admin/admin-ajax.php';
+			$is_https = ( function_exists( 'is_ssl' ) && is_ssl() )
+				|| ( isset( $_SERVER['HTTP_X_FORWARDED_PROTO'] ) && 'https' === $_SERVER['HTTP_X_FORWARDED_PROTO'] )
+				|| ( isset( $_SERVER['SERVER_PORT'] ) && 443 == (int) $_SERVER['SERVER_PORT'] )
+				|| ( function_exists( 'home_url' ) && strpos( home_url(), 'https://' ) === 0 );
+			if ( $is_https && function_exists( 'set_url_scheme' ) ) {
+				$ajax_url = set_url_scheme( $ajax_url, 'https' );
+			}
+
+			wp_localize_script(
+				'iaq-quiz-engine',
+				'iaqQuizData',
+				array(
+					'ajaxUrl'          => $ajax_url,
+					'restStartUrl'     => function_exists( 'rest_url' ) ? esc_url_raw( rest_url( 'iaq/v1/quiz/{id}/start' ) ) : '',
+					'restQuestionsUrl' => function_exists( 'rest_url' ) ? esc_url_raw( rest_url( 'iaq/v1/quiz/{id}/questions' ) ) : '',
+					'nonce'            => function_exists( 'wp_create_nonce' ) ? wp_create_nonce( 'iaq_quiz_nonce' ) : '',
+					'isLoggedIn'       => is_user_logged_in(),
+					'bookmarkedIds'    => ( is_user_logged_in() && class_exists( 'IAQ_Bookmarks' ) ) ? IAQ_Bookmarks::get_bookmarked_question_ids( get_current_user_id() ) : array(),
+					'i18n'             => array(
+						'starting'      => __( 'Initializing examination session...', 'indianagri-quiz-engine' ),
+						'saving'        => __( 'Saving...', 'indianagri-quiz-engine' ),
+						'saved'         => __( 'Synchronized', 'indianagri-quiz-engine' ),
+						'submitting'    => __( 'Submitting examination...', 'indianagri-quiz-engine' ),
+						'confirmSubmit' => __( 'Are you sure you want to submit your examination?', 'indianagri-quiz-engine' ),
+						'leaveConfirm'  => __( 'You have an examination in progress. Leaving this page may cause progress loss.', 'indianagri-quiz-engine' ),
+					),
+				)
+			);
+		}
 	}
 
 	/**
@@ -762,6 +839,25 @@ class IAQ_Frontend {
 			return '<div class="iaq-student-portal iaq-portal-fullscreen" id="iaq-student-portal"><div class="iaq-student-dashboard-subview"><div class="iaq-exam-return-nav" style="margin-bottom:16px;"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline"><span class="dashicons dashicons-arrow-left-alt"></span> ' . esc_html__( 'Back to Student Dashboard', 'indianagri-quiz-engine' ) . '</a></div>' . $quiz_html . '</div></div>';
 		}
 
+		// Determine initial active view pane early so guest login gates skip all dashboard & module queries
+		$active_tab = 'dashboard';
+		if ( isset( $_GET['iaq_ps_view'] ) || isset( $_GET['book_id'] ) || ( isset( $_GET['iaq_tab'] ) && 'practice-sets' === $_GET['iaq_tab'] ) ) {
+			$active_tab = 'practice-sets';
+		} elseif ( isset( $_GET['iaq_mt_view'] ) || isset( $_GET['category_id'] ) || isset( $_GET['exam_id'] ) || isset( $_GET['state_id'] ) || isset( $_GET['univ_id'] ) || isset( $_GET['vacancy_id'] ) || isset( $_GET['series_id'] ) || ( isset( $_GET['iaq_tab'] ) && 'mock-tests' === $_GET['iaq_tab'] ) ) {
+			$active_tab = 'mock-tests';
+		} elseif ( isset( $_GET['iaq_pyq_view'] ) || isset( $_GET['pyq_year'] ) || ( isset( $_GET['iaq_tab'] ) && 'pyq' === $_GET['iaq_tab'] ) ) {
+			$active_tab = 'pyq';
+		} elseif ( isset( $_GET['iaq_tab'] ) ) {
+			$active_tab = sanitize_key( $_GET['iaq_tab'] );
+		}
+
+		$is_guest_allowed_view = in_array( $active_tab, array( 'practice-sets', 'mock-tests', 'pyq', 'examinations', 'subscriptions' ), true ) || isset( $_GET['iaq_ps_view'] ) || isset( $_GET['iaq_mt_view'] ) || isset( $_GET['iaq_pyq_view'] );
+		if ( ! $user_id && ! $is_guest_allowed_view ) {
+			ob_start();
+			include IAQ_PLUGIN_DIR . 'templates/frontend/student-dashboard.php';
+			return ob_get_clean();
+		}
+
 		$stats            = IAQ_Quiz_Attempt::get_user_dashboard_stats( $user_id );
 		$history          = $user_id > 0 ? IAQ_Quiz_Attempt::get_user_attempt_history( $user_id, $limit ) : array();
 		$active_attempt   = $user_id > 0 ? IAQ_Quiz_Attempt::get_user_active_attempt( $user_id ) : null;
@@ -792,18 +888,6 @@ class IAQ_Frontend {
 		$mock_tests_html         = $this->render_mock_tests_shortcode();
 		$pyq_html                = $this->render_pyq_shortcode();
 		$subscription_plans_html = $this->render_subscription_plans_shortcode();
-
-		// Determine initial active view pane
-		$active_tab = 'dashboard';
-		if ( isset( $_GET['iaq_ps_view'] ) || isset( $_GET['book_id'] ) || ( isset( $_GET['iaq_tab'] ) && 'practice-sets' === $_GET['iaq_tab'] ) ) {
-			$active_tab = 'practice-sets';
-		} elseif ( isset( $_GET['iaq_mt_view'] ) || isset( $_GET['category_id'] ) || isset( $_GET['exam_id'] ) || isset( $_GET['state_id'] ) || isset( $_GET['univ_id'] ) || isset( $_GET['vacancy_id'] ) || isset( $_GET['series_id'] ) || ( isset( $_GET['iaq_tab'] ) && 'mock-tests' === $_GET['iaq_tab'] ) ) {
-			$active_tab = 'mock-tests';
-		} elseif ( isset( $_GET['iaq_pyq_view'] ) || isset( $_GET['pyq_year'] ) || ( isset( $_GET['iaq_tab'] ) && 'pyq' === $_GET['iaq_tab'] ) ) {
-			$active_tab = 'pyq';
-		} elseif ( isset( $_GET['iaq_tab'] ) ) {
-			$active_tab = sanitize_key( $_GET['iaq_tab'] );
-		}
 
 		ob_start();
 		include IAQ_PLUGIN_DIR . 'templates/frontend/student-dashboard.php';
@@ -974,7 +1058,7 @@ class IAQ_Frontend {
 		}
 
 		$questions   = IAQ_Quiz_Attempt::get_attempt_review_questions( $attempt_id, $user_id );
-		$breakdown   = IAQ_Quiz_Attempt::get_attempt_subject_breakdown( $attempt_id, $user_id );
+		$breakdown   = isset( $scorecard['subject_breakdown'] ) ? $scorecard['subject_breakdown'] : IAQ_Quiz_Attempt::get_attempt_subject_breakdown( $attempt_id, $user_id );
 		$leaderboard = ! empty( $scorecard['leaderboard'] ) ? $scorecard['leaderboard'] : (
 			( ! empty( $scorecard['quiz_id'] ) && class_exists( 'IAQ_Leaderboard' ) ) ?
 			IAQ_Leaderboard::get_leaderboard( array( 'scope' => 'quiz', 'quiz_id' => (int) $scorecard['quiz_id'], 'limit' => 10, 'current_user' => $user_id ) ) :

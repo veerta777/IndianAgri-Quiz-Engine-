@@ -380,10 +380,11 @@ $page_url = function( $subview = '', $params = array() ) {
 					<p><?php esc_html_e( 'Choose a subject to view available full-length mock tests and question papers.', 'indianagri-quiz-engine' ); ?></p>
 				</div>
 				<div class="iaq-mt-subjects-grid">
-					<?php foreach ( $exam_subjects as $es ) : ?>
-						<?php
-						$mtests = IAQ_Mock_Tests::get_context_mock_tests( array( 'category_id' => ! empty( $category ) ? $category->id : 0, 'exam_id' => $exam->id, 'subject_id' => $es->id ) );
-						$mcount = is_array( $mtests ) ? count( $mtests ) : 0;
+					<?php
+					$es_ids         = array_map( function( $item ) { return (int) $item->id; }, $exam_subjects );
+					$es_mock_counts = IAQ_Mock_Tests::get_exam_subject_mock_counts( ! empty( $category ) ? $category->id : 0, $exam->id, $es_ids );
+					foreach ( $exam_subjects as $es ) :
+						$mcount = isset( $es_mock_counts[ (int) $es->id ] ) ? (int) $es_mock_counts[ (int) $es->id ] : 0;
 						?>
 						<div class="iaq-mt-subject-card">
 							<div class="iaq-mt-subject-top">
