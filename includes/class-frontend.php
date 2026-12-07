@@ -206,6 +206,15 @@ class IAQ_Frontend {
 	}
 
 	/**
+	 * Inline crisp SVG left-arrow icon for navigation back buttons (avoids Dashicon dependency on frontend).
+	 *
+	 * @return string SVG markup.
+	 */
+	private function get_back_arrow_svg() {
+		return '<svg class="iaq-back-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>';
+	}
+
+	/**
 	 * Render single quiz shortcode: [iaq_quiz id="123"]
 	 *
 	 * @param array $atts Shortcode attributes.
@@ -353,7 +362,7 @@ class IAQ_Frontend {
 			$q_id      = absint( $_GET['iaq_quiz_id'] );
 			$back_url  = remove_query_arg( 'iaq_quiz_id' );
 			$quiz_html = $this->render_quiz_shortcode( array( 'id' => $q_id ) );
-			return '<div class="iaq-practice-attempt-wrapper"><div style="margin-bottom:16px;"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline"><span class="dashicons dashicons-arrow-left-alt"></span> ' . esc_html__( 'Back to Practice Sets', 'indianagri-quiz-engine' ) . '</a></div>' . $quiz_html . '</div>';
+			return '<div class="iaq-practice-attempt-wrapper"><div class="iaq-exam-return-nav"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline iaq-back-btn">' . $this->get_back_arrow_svg() . '<span>' . esc_html__( 'Back to Practice Sets', 'indianagri-quiz-engine' ) . '</span></a></div>' . $quiz_html . '</div>';
 		}
 
 		$atts = shortcode_atts(
@@ -480,7 +489,7 @@ class IAQ_Frontend {
 			$q_id      = absint( $_GET['iaq_quiz_id'] );
 			$back_url  = remove_query_arg( array( 'iaq_quiz_id', 'iaq_action', 'attempt_id' ) );
 			$quiz_html = $this->render_quiz_shortcode( array( 'id' => $q_id ) );
-			return '<div class="iaq-mock-attempt-wrapper"><div style="margin-bottom:16px;"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline"><span class="dashicons dashicons-arrow-left-alt"></span> ' . esc_html__( 'Back to Mock Tests', 'indianagri-quiz-engine' ) . '</a></div>' . $quiz_html . '</div>';
+			return '<div class="iaq-mock-attempt-wrapper"><div class="iaq-exam-return-nav"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline iaq-back-btn">' . $this->get_back_arrow_svg() . '<span>' . esc_html__( 'Back to Mock Tests', 'indianagri-quiz-engine' ) . '</span></a></div>' . $quiz_html . '</div>';
 		}
 
 		$atts = shortcode_atts(
@@ -663,7 +672,7 @@ class IAQ_Frontend {
 			$q_id      = absint( $_GET['iaq_quiz_id'] );
 			$back_url  = remove_query_arg( array( 'iaq_quiz_id', 'iaq_action', 'attempt_id' ) );
 			$quiz_html = $this->render_quiz_shortcode( array( 'id' => $q_id ) );
-			return '<div class="iaq-mock-attempt-wrapper"><div style="margin-bottom:16px;"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline"><span class="dashicons dashicons-arrow-left-alt"></span> ' . esc_html__( 'Back to Previous Year Papers', 'indianagri-quiz-engine' ) . '</a></div>' . $quiz_html . '</div>';
+			return '<div class="iaq-mock-attempt-wrapper"><div class="iaq-exam-return-nav"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline iaq-back-btn">' . $this->get_back_arrow_svg() . '<span>' . esc_html__( 'Back to Previous Year Papers', 'indianagri-quiz-engine' ) . '</span></a></div>' . $quiz_html . '</div>';
 		}
 
 		$atts = shortcode_atts(
@@ -828,7 +837,7 @@ class IAQ_Frontend {
 			$attempt_id   = absint( $_GET['attempt_id'] );
 			$back_url     = remove_query_arg( 'attempt_id' );
 			$results_html = $this->render_results_shortcode( array( 'id' => $attempt_id ) );
-			return '<div class="iaq-student-portal iaq-portal-fullscreen" id="iaq-student-portal"><div class="iaq-student-dashboard-subview"><div class="iaq-exam-return-nav" style="margin-bottom:16px;"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline"><span class="dashicons dashicons-arrow-left-alt"></span> ' . esc_html__( 'Back to Student Dashboard', 'indianagri-quiz-engine' ) . '</a></div>' . $results_html . '</div></div>';
+			return '<div class="iaq-student-portal iaq-portal-fullscreen" id="iaq-student-portal"><div class="iaq-student-dashboard-subview"><div class="iaq-exam-return-nav"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline iaq-back-btn">' . $this->get_back_arrow_svg() . '<span>' . esc_html__( 'Back to Student Dashboard', 'indianagri-quiz-engine' ) . '</span></a></div>' . $results_html . '</div></div>';
 		}
 
 		// Handle direct examination taking inside student dashboard
@@ -836,7 +845,7 @@ class IAQ_Frontend {
 			$q_id      = absint( $_GET['iaq_quiz_id'] );
 			$back_url  = remove_query_arg( array( 'iaq_quiz_id', 'iaq_action' ) );
 			$quiz_html = $this->render_quiz_shortcode( array( 'id' => $q_id ) );
-			return '<div class="iaq-student-portal iaq-portal-fullscreen" id="iaq-student-portal"><div class="iaq-student-dashboard-subview"><div class="iaq-exam-return-nav" style="margin-bottom:16px;"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline"><span class="dashicons dashicons-arrow-left-alt"></span> ' . esc_html__( 'Back to Student Dashboard', 'indianagri-quiz-engine' ) . '</a></div>' . $quiz_html . '</div></div>';
+			return '<div class="iaq-student-portal iaq-portal-fullscreen" id="iaq-student-portal"><div class="iaq-student-dashboard-subview"><div class="iaq-exam-return-nav"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline iaq-back-btn">' . $this->get_back_arrow_svg() . '<span>' . esc_html__( 'Back to Student Dashboard', 'indianagri-quiz-engine' ) . '</span></a></div>' . $quiz_html . '</div></div>';
 		}
 
 		// Determine initial active view pane early so guest login gates skip all dashboard & module queries

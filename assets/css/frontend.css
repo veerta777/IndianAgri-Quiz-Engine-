@@ -101,52 +101,119 @@
 	}
 }
 
+/* Back Navigation Button */
+.iaq-exam-return-nav {
+	margin-bottom: 16px;
+}
+
+.iaq-back-btn {
+	border-radius: 999px !important;
+	padding: 8px 16px !important;
+	font-size: 13.5px !important;
+	font-weight: 600 !important;
+	color: #334155 !important;
+	background: #ffffff !important;
+	border: 1px solid #e2e8f0 !important;
+	box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05) !important;
+}
+
+.iaq-back-btn:hover,
+.iaq-back-btn:focus {
+	background: #f8fafc !important;
+	border-color: #cbd5e1 !important;
+	color: #0f172a !important;
+	box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08) !important;
+	transform: translateY(-1px) !important;
+}
+
+.iaq-back-btn .iaq-back-icon {
+	transition: transform 0.2s ease;
+	flex-shrink: 0;
+}
+
+.iaq-back-btn:hover .iaq-back-icon {
+	transform: translateX(-3px);
+}
+
 /* Single Quiz Overview Card */
 .iaq-exam-card {
-	background: var(--iaq-fe-bg);
-	border: 1px solid var(--iaq-fe-border);
-	border-radius: var(--iaq-fe-radius);
-	box-shadow: var(--iaq-fe-shadow);
-	padding: 28px;
-	margin: 20px 0;
+	position: relative;
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 16px;
+	box-shadow: 0 10px 30px -10px rgba(15, 23, 42, 0.08), 0 4px 10px -2px rgba(15, 23, 42, 0.04);
+	overflow: hidden;
+	margin: 16px 0 24px 0;
+}
+
+.iaq-exam-card-accent {
+	height: 5px;
+	width: 100%;
+	background: linear-gradient(90deg, #117E3A 0%, #16a34a 55%, #0ea5e9 100%);
 }
 
 .iaq-exam-header {
-	margin-bottom: 24px;
-	padding-bottom: 18px;
-	border-bottom: 1px solid var(--iaq-fe-border);
+	padding: 26px 32px 22px;
+	background: radial-gradient(circle at top right, rgba(16, 185, 129, 0.09), transparent 55%), linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+	border-bottom: 1px solid #e2e8f0;
+}
+
+.iaq-exam-body {
+	padding: 24px 32px 28px;
 }
 
 .iaq-exam-badges {
 	display: flex;
+	align-items: center;
 	gap: 8px;
 	flex-wrap: wrap;
-	margin-bottom: 12px;
+	margin-bottom: 14px;
 }
 
 .iaq-pill {
-	display: inline-block;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
 	font-size: 11px;
 	font-weight: 700;
-	padding: 3px 10px;
-	border-radius: 20px;
+	padding: 5px 12px;
+	border-radius: 999px;
 	text-transform: uppercase;
 	letter-spacing: 0.5px;
+	line-height: 1.2;
 }
 
 .iaq-pill-category {
-	background: #e0f2fe;
-	color: #0369a1;
+	background: #eff6ff;
+	color: #1d4ed8;
+	border: 1px solid #dbeafe;
+}
+
+.iaq-pill-type {
+	--iaq-type-color: #117E3A;
+	background: color-mix(in srgb, var(--iaq-type-color) 10%, #ffffff);
+	color: var(--iaq-type-color);
+	border: 1px solid color-mix(in srgb, var(--iaq-type-color) 22%, #ffffff);
+}
+
+.iaq-pill-dot {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: currentColor;
+	display: inline-block;
 }
 
 .iaq-pill-free {
-	background: #dcfce7;
-	color: #15803d;
+	background: #ecfdf5;
+	color: #047857;
+	border: 1px solid #a7f3d0;
 }
 
 .iaq-pill-paid {
-	background: #fef3c7;
+	background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
 	color: #b45309;
+	border: 1px solid #fde68a;
 }
 
 /* =========================================================================
@@ -222,116 +289,428 @@
 }
 
 .iaq-exam-title {
-	font-size: 24px;
+	font-size: 26px;
 	font-weight: 800;
 	color: #0f172a;
-	margin: 0 0 10px 0;
-	line-height: 1.3;
+	margin: 0;
+	line-height: 1.28;
+	letter-spacing: -0.02em;
 }
 
 .iaq-exam-description {
-	font-size: 15px;
-	color: var(--iaq-fe-muted);
+	font-size: 14.5px;
+	color: #475569;
+	margin-top: 10px;
+	line-height: 1.6;
+}
+
+.iaq-exam-description p:last-child {
+	margin-bottom: 0;
 }
 
 /* Parameters Matrix */
 .iaq-param-grid {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-	gap: 14px;
+	grid-template-columns: repeat(6, minmax(0, 1fr));
+	gap: 12px;
 	margin-bottom: 24px;
 }
 
 .iaq-param-box {
-	background: #f8fafc;
-	border: 1px solid var(--iaq-fe-border);
-	border-radius: 8px;
-	padding: 14px;
+	background: #ffffff;
+	border: 1px solid #e2e8f0;
+	border-radius: 12px;
+	padding: 16px 12px;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	text-align: center;
+	transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1), box-shadow 0.2s ease, border-color 0.2s ease;
+	box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.iaq-param-box:hover {
+	transform: translateY(-2px);
+	border-color: #cbd5e1;
+	box-shadow: 0 8px 18px -6px rgba(15, 23, 42, 0.1);
+}
+
+.iaq-param-icon {
+	width: 36px;
+	height: 36px;
+	border-radius: 10px;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	margin-bottom: 10px;
+	background: #f1f5f9;
+	color: #334155;
+}
+
+.iaq-param-questions .iaq-param-icon {
+	background: #eff6ff;
+	color: #2563eb;
+}
+
+.iaq-param-marks .iaq-param-icon {
+	background: #fffbeb;
+	color: #d97706;
+}
+
+.iaq-param-duration .iaq-param-icon {
+	background: #f5f3ff;
+	color: #7c3aed;
+}
+
+.iaq-param-marking .iaq-param-icon {
+	background: #ecfdf5;
+	color: #059669;
+}
+
+.iaq-param-pass .iaq-param-icon {
+	background: #ecfeff;
+	color: #0891b2;
+}
+
+.iaq-param-attempts .iaq-param-icon {
+	background: #f1f5f9;
+	color: #475569;
 }
 
 .iaq-param-label {
-	font-size: 12px;
-	font-weight: 600;
-	color: var(--iaq-fe-muted);
+	font-size: 11px;
+	font-weight: 700;
+	color: #64748b;
 	margin-bottom: 4px;
 	text-transform: uppercase;
-	letter-spacing: 0.4px;
+	letter-spacing: 0.45px;
+	line-height: 1.3;
 }
 
 .iaq-param-val {
-	font-size: 20px;
+	font-size: 18px;
 	font-weight: 800;
 	color: #0f172a;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.25;
 }
 
 .iaq-val-marking {
-	color: var(--iaq-fe-primary);
-	font-size: 16px;
+	color: #059669;
+	font-size: 15.5px;
 }
 
 /* Instructions Box */
 .iaq-instructions-card {
-	background: #fdfdfd;
-	border: 1px solid #cbd5e1;
-	border-left: 5px solid var(--iaq-fe-primary);
-	border-radius: 8px;
-	padding: 20px 24px;
-	margin-bottom: 28px;
+	background: #f8fafc;
+	border: 1px solid #e2e8f0;
+	border-left: 4px solid #117E3A;
+	border-radius: 12px;
+	padding: 18px 22px;
+	margin-bottom: 24px;
 }
 
 .iaq-instructions-title {
-	font-size: 16px;
+	font-size: 15px;
 	font-weight: 700;
-	color: var(--iaq-fe-primary);
+	color: #0f172a;
 	margin: 0 0 10px 0;
 	display: flex;
 	align-items: center;
 	gap: 8px;
 }
 
-.iaq-instructions-content {
-	font-size: 14px;
-	color: #334155;
-	line-height: 1.6;
+.iaq-instructions-icon {
+	width: 26px;
+	height: 26px;
+	border-radius: 8px;
+	background: #dcfce7;
+	color: #117E3A;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
 }
 
-/* Start Bar */
+.iaq-instructions-content {
+	font-size: 13.8px;
+	color: #334155;
+	line-height: 1.65;
+}
+
+.iaq-instructions-content p:last-child {
+	margin-bottom: 0;
+}
+
+/* Start Bar & Modern Launch Footer */
 .iaq-start-bar {
+	display: block;
+	width: 100%;
+}
+
+.iaq-cta-actions {
+	width: 100%;
+}
+
+.iaq-launch-footer {
 	display: flex;
-	justify-content: flex-end;
 	align-items: center;
+	justify-content: space-between;
+	gap: 18px;
+	flex-wrap: wrap;
+	padding: 18px 22px;
+	background: linear-gradient(135deg, #f8fafc 0%, #f0fdf4 100%);
+	border: 1px solid #d1fae5;
+	border-radius: 14px;
+}
+
+.iaq-launch-footer--resume {
+	background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+	border-color: #fde68a;
+}
+
+.iaq-launch-info {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex: 1 1 280px;
+}
+
+.iaq-launch-badge-icon {
+	width: 40px;
+	height: 40px;
+	border-radius: 11px;
+	background: #dcfce7;
+	color: #117E3A;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex-shrink: 0;
+}
+
+.iaq-launch-copy {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.iaq-launch-copy strong {
+	font-size: 14px;
+	font-weight: 700;
+	color: #0f172a;
+}
+
+.iaq-launch-copy span {
+	font-size: 12.8px;
+	color: #475569;
+	line-height: 1.4;
+}
+
+.iaq-status-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 12px;
+	border-radius: 999px;
+	font-size: 12px;
+	font-weight: 700;
+	flex-shrink: 0;
+}
+
+.iaq-status-chip--amber {
+	background: #fef3c7;
+	color: #b45309;
+	border: 1px solid #fcd34d;
 }
 
 .iaq-btn-start {
-	background-color: var(--iaq-fe-primary);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	background: linear-gradient(135deg, #16a34a 0%, #117E3A 100%);
 	color: #ffffff;
-	border: none;
-	border-radius: 8px;
+	border: 1px solid #0d632e;
+	border-radius: 12px;
 	padding: 14px 28px;
-	font-size: 16px;
+	font-family: var(--iaq-fe-font-family);
+	font-size: 15.5px;
 	font-weight: 700;
 	cursor: pointer;
-	box-shadow: 0 4px 6px -1px rgba(17, 126, 58, 0.3);
-	transition: all 0.2s ease-in-out;
+	text-decoration: none;
+	box-shadow: 0 8px 18px -4px rgba(17, 126, 58, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+	transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+	white-space: nowrap;
 }
 
-.iaq-btn-start:hover {
-	background-color: var(--iaq-fe-primary-hover);
-	transform: translateY(-1px);
-	box-shadow: 0 6px 12px -1px rgba(17, 126, 58, 0.4);
+.iaq-btn-start:hover,
+.iaq-btn-start:focus {
+	background: linear-gradient(135deg, #15803d 0%, #0d632e 100%);
+	color: #ffffff;
+	transform: translateY(-2px);
+	box-shadow: 0 12px 24px -6px rgba(17, 126, 58, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+	text-decoration: none;
+}
+
+.iaq-btn-start .iaq-btn-arrow {
+	transition: transform 0.2s ease;
+	flex-shrink: 0;
+}
+
+.iaq-btn-start:hover .iaq-btn-arrow {
+	transform: translateX(4px);
+}
+
+.iaq-btn-resume {
+	background: linear-gradient(135deg, #d97706 0%, #b45309 100%);
+	border-color: #92400e;
+	box-shadow: 0 8px 18px -4px rgba(180, 83, 9, 0.35);
+}
+
+.iaq-btn-resume:hover,
+.iaq-btn-resume:focus {
+	background: linear-gradient(135deg, #b45309 0%, #92400e 100%);
+	box-shadow: 0 12px 24px -6px rgba(180, 83, 9, 0.42);
+}
+
+.iaq-btn-danger {
+	background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+	border-color: #b91c1c;
+	box-shadow: 0 8px 18px -4px rgba(220, 38, 38, 0.35);
+}
+
+.iaq-btn-danger:hover,
+.iaq-btn-danger:focus {
+	background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%);
+	box-shadow: 0 12px 24px -6px rgba(220, 38, 38, 0.42);
+}
+
+/* Status & Locked Banners */
+.iaq-overview-banner {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 14px;
+	padding: 16px 20px;
+	border-radius: 14px;
+	border: 1px solid #e2e8f0;
+}
+
+.iaq-overview-banner--success {
+	background: linear-gradient(135deg, #f0fdf4 0%, #ecfdf5 100%);
+	border-color: #bbf7d0;
+}
+
+.iaq-overview-banner--danger {
+	background: linear-gradient(135deg, #fef2f2 0%, #fff1f2 100%);
+	border-color: #fecaca;
+}
+
+.iaq-banner-left {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.iaq-banner-tag {
+	display: inline-block;
+	font-weight: 700;
+	font-size: 11px;
+	padding: 4px 10px;
+	border-radius: 999px;
+	letter-spacing: 0.5px;
+	text-transform: uppercase;
+}
+
+.iaq-banner-tag--success {
+	background: #dcfce7;
+	color: #166534;
+}
+
+.iaq-banner-tag--danger {
+	background: #fee2e2;
+	color: #991b1b;
+}
+
+.iaq-banner-text {
+	color: #0f172a;
+	font-size: 14px;
+	font-weight: 700;
+}
+
+.iaq-banner-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.iaq-btn-compact {
+	padding: 11px 18px !important;
+	border-radius: 10px !important;
+	font-size: 13.5px !important;
+}
+
+.iaq-btn-view-result {
+	border-color: #86efac !important;
+	color: #15803d !important;
+	background: #ffffff !important;
+}
+
+.iaq-btn-view-result:hover {
+	background: #dcfce7 !important;
+	border-color: #4ade80 !important;
+}
+
+.iaq-locked-card {
+	padding: 28px 24px;
+	background: linear-gradient(135deg, #fff1f2 0%, #fef2f2 100%);
+	border: 1px solid #fecdd3;
+	border-radius: 14px;
+	text-align: center;
+	width: 100%;
+}
+
+.iaq-locked-icon-wrap {
+	width: 52px;
+	height: 52px;
+	border-radius: 14px;
+	background: #fee2e2;
+	color: #dc2626;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	margin-bottom: 12px;
+}
+
+.iaq-locked-title {
+	margin: 0 0 6px 0;
+	color: #991b1b;
+	font-size: 18px;
+	font-weight: 800;
+}
+
+.iaq-locked-desc {
+	margin: 0 auto 18px auto;
+	color: #7f1d1d;
+	font-size: 14px;
+	max-width: 560px;
+	line-height: 1.55;
 }
 
 .iaq-login-alert {
 	width: 100%;
-	background: #fef2f2;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	background: linear-gradient(135deg, #fef2f2 0%, #fff1f2 100%);
 	border: 1px solid #fecaca;
 	color: #991b1b;
-	padding: 14px 20px;
-	border-radius: 8px;
+	padding: 16px 20px;
+	border-radius: 12px;
 	font-size: 14px;
 	font-weight: 600;
 	text-align: center;
@@ -339,7 +718,14 @@
 
 .iaq-login-alert a {
 	color: #b91c1c;
+	font-weight: 700;
 	text-decoration: underline;
+}
+
+@media (max-width: 1024px) {
+	.iaq-param-grid {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
 }
 
 /* Quiz List Grid */
@@ -10379,19 +10765,49 @@ body.iaq-noscroll-mobile {
 	}
 
 	/* Overview & Parameters Matrix */
+	.iaq-exam-card {
+		border-radius: 14px !important;
+	}
+	.iaq-exam-header {
+		padding: 18px 16px 16px !important;
+	}
+	.iaq-exam-body {
+		padding: 16px 16px 20px !important;
+	}
+	.iaq-exam-title {
+		font-size: 20px !important;
+	}
 	.iaq-param-grid {
-		grid-template-columns: repeat(2, 1fr) !important;
-		gap: 8px !important;
+		grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+		gap: 10px !important;
 		margin-bottom: 18px !important;
 	}
 	.iaq-param-box {
-		padding: 10px 8px !important;
+		padding: 12px 10px !important;
+	}
+	.iaq-param-icon {
+		width: 32px !important;
+		height: 32px !important;
+		margin-bottom: 8px !important;
 	}
 	.iaq-param-label {
-		font-size: 11px !important;
+		font-size: 10.5px !important;
 	}
 	.iaq-param-val {
-		font-size: 15px !important;
+		font-size: 15.5px !important;
+	}
+	.iaq-launch-footer,
+	.iaq-overview-banner {
+		padding: 14px 14px !important;
+		flex-direction: column !important;
+		align-items: stretch !important;
+	}
+	.iaq-banner-actions {
+		flex-direction: column !important;
+		width: 100% !important;
+	}
+	.iaq-banner-actions .iaq-btn {
+		width: 100% !important;
 	}
 	.iaq-btn-start {
 		width: 100% !important;
@@ -10399,6 +10815,7 @@ body.iaq-noscroll-mobile {
 		justify-content: center !important;
 		min-height: 48px !important;
 		font-size: 15px !important;
+		padding: 12px 18px !important;
 	}
 
 	/* Results Scorecard Card */
