@@ -589,7 +589,7 @@ CREATE TABLE {$table_mock_test_relations} (
 		$wpdb->query( "UPDATE {$table_quizzes} SET shuffle_questions = 1 WHERE shuffle_questions = 0" );
 		$wpdb->query( "UPDATE {$table_quizzes} SET shuffle_options = 1 WHERE shuffle_options = 0" );
 
-		// Remove deprecated "A Competitive Book of Agriculture" default book entry on upgrade (preserving quizzes & questions).
+		// Remove deprecated "A Competitive Book of Agriculture" book entry and its practice sets on upgrade.
 		if ( ! defined( 'IAQ_TESTING' ) && ! empty( $table_books ) ) {
 			$deprecated_book_ids = $wpdb->get_col(
 				$wpdb->prepare(
@@ -598,19 +598,85 @@ CREATE TABLE {$table_mock_test_relations} (
 					'A Competitive Book of Agriculture'
 				)
 			);
-			if ( ! empty( $deprecated_book_ids ) ) {
+
+			$deprecated_quiz_ids = array();
+
+			if ( ! empty( $deprecated_book_ids ) && ! empty( $table_bq ) ) {
 				foreach ( $deprecated_book_ids as $dep_bid ) {
 					$dep_bid = absint( $dep_bid );
 					if ( ! $dep_bid ) {
 						continue;
 					}
-					if ( ! empty( $table_bq ) ) {
-						$wpdb->delete( $table_bq, array( 'book_id' => $dep_bid ), array( '%d' ) );
+					$linked_qids = $wpdb->get_col(
+						$wpdb->prepare(
+							"SELECT quiz_id FROM {$table_bq} WHERE book_id = %d",
+							$dep_bid
+						)
+					);
+					if ( ! empty( $linked_qids ) ) {
+						foreach ( $linked_qids as $lqid ) {
+							$lqid = absint( $lqid );
+							if ( $lqid > 0 ) {
+								$deprecated_quiz_ids[ $lqid ] = $lqid;
+							}
+						}
 					}
+					$wpdb->delete( $table_bq, array( 'book_id' => $dep_bid ), array( '%d' ) );
 					if ( ! empty( $table_titles ) ) {
 						$wpdb->delete( $table_titles, array( 'book_id' => $dep_bid ), array( '%d' ) );
 					}
 					$wpdb->delete( $table_books, array( 'id' => $dep_bid ), array( '%d' ) );
+				}
+			}
+
+			// Also find any remaining practice sets created for this book / NR Sunda / Competitive Book.
+			if ( ! empty( $table_quizzes ) ) {
+				$matched_qids = $wpdb->get_col(
+					$wpdb->prepare(
+						"SELECT id FROM {$table_quizzes}
+						 WHERE quiz_type = 'practice'
+						   AND (
+						     title LIKE %s
+						     OR title LIKE %s
+						     OR title LIKE %s
+						     OR slug LIKE %s
+						   )",
+						'%NR Sunda%',
+						'%Nem Raj%',
+						'%Competitive Book of Agriculture%',
+						'%competitive-book-of-agriculture%'
+					)
+				);
+				if ( ! empty( $matched_qids ) ) {
+					foreach ( $matched_qids as $mqid ) {
+						$mqid = absint( $mqid );
+						if ( $mqid > 0 ) {
+							$deprecated_quiz_ids[ $mqid ] = $mqid;
+						}
+					}
+				}
+			}
+
+			if ( ! empty( $deprecated_quiz_ids ) ) {
+				$table_quiz_q = self::get_table_name( 'quiz_questions' );
+				$table_mtr    = self::get_table_name( 'mock_test_relations' );
+				foreach ( array_values( $deprecated_quiz_ids ) as $dq_id ) {
+					if ( ! empty( $table_quiz_q ) ) {
+						$wpdb->delete( $table_quiz_q, array( 'quiz_id' => $dq_id ), array( '%d' ) );
+					}
+					if ( ! empty( $table_bq ) ) {
+						$wpdb->delete( $table_bq, array( 'quiz_id' => $dq_id ), array( '%d' ) );
+					}
+					if ( ! empty( $table_esq ) ) {
+						$wpdb->delete( $table_esq, array( 'quiz_id' => $dq_id ), array( '%d' ) );
+					}
+					if ( ! empty( $table_mtr ) ) {
+						$wpdb->delete( $table_mtr, array( 'quiz_id' => $dq_id ), array( '%d' ) );
+					}
+					$wpdb->delete( $table_quizzes, array( 'id' => $dq_id ), array( '%d' ) );
+				}
+				if ( class_exists( 'IAQ_Quiz_Builder' ) ) {
+					IAQ_Quiz_Builder::clear_quiz_cache();
 				}
 			}
 		}
