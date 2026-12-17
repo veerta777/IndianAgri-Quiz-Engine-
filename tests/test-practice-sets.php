@@ -25,6 +25,7 @@ class Test_Practice_Sets {
 		self::test_subject_practice_sets_management_and_bulk_upload();
 		self::test_unified_practice_pathways();
 		self::test_exam_subject_main_titles_hierarchy();
+		self::test_book_and_subject_main_titles_hierarchy();
 
 		echo "Test_Practice_Sets: ALL PASS\n";
 	}
@@ -1036,6 +1037,119 @@ class Test_Practice_Sets {
 		}
 
 		echo "  [PASS] Examination → Subject → Main Title → Multiple Practice Sets → Questions hierarchy verified.\n";
+	}
+
+	/**
+	 * 13. Book & Subject Main Titles collapsible accordion hierarchy verified identically to Exam-Subject view.
+	 */
+	private static function test_book_and_subject_main_titles_hierarchy() {
+		// 1. Practice by Book -> Main Titles -> Practice Sets
+		$book_id = IAQ_Practice_Sets::save_book(
+			array(
+				'title'  => 'Book Hierarchy Test Volume',
+				'author' => 'Test Author',
+				'status' => 'published',
+			)
+		);
+		$bt1 = IAQ_Practice_Sets::save_book_main_title(
+			array(
+				'book_id'       => $book_id,
+				'title'         => 'Book Unit I: Basics',
+				'display_order' => 1,
+			)
+		);
+		$bt2 = IAQ_Practice_Sets::save_book_main_title(
+			array(
+				'book_id'       => $book_id,
+				'title'         => 'Book Unit II: Advanced',
+				'display_order' => 2,
+			)
+		);
+		if ( ! $bt1 || is_wp_error( $bt1 ) || ! $bt2 || is_wp_error( $bt2 ) ) {
+			throw new Exception( 'Failed to create Book Main Titles.' );
+		}
+
+		$bq1 = IAQ_Quiz_Builder::save_quiz( array( 'title' => 'Book Unit 1 Set 1', 'quiz_type' => 'practice', 'status' => 'published' ) );
+		$bq2 = IAQ_Quiz_Builder::save_quiz( array( 'title' => 'Book Unit 1 Set 2', 'quiz_type' => 'practice', 'status' => 'published' ) );
+		$bq3 = IAQ_Quiz_Builder::save_quiz( array( 'title' => 'Book Unit 2 Set 1', 'quiz_type' => 'practice', 'status' => 'published' ) );
+
+		IAQ_Practice_Sets::assign_quiz_to_book( $book_id, $bq1, 1, $bt1 );
+		IAQ_Practice_Sets::assign_quiz_to_book( $book_id, $bq2, 2, $bt1 );
+		IAQ_Practice_Sets::assign_quiz_to_book( $book_id, $bq3, 1, $bt2 );
+
+		$book_hierarchy = IAQ_Practice_Sets::get_book_grouped_hierarchy( $book_id, 'published', 0 );
+		if ( count( $book_hierarchy ) < 2 || count( $book_hierarchy[0]['practice_sets'] ) !== 2 || count( $book_hierarchy[1]['practice_sets'] ) !== 1 ) {
+			throw new Exception( 'Book grouped hierarchy structure mismatch.' );
+		}
+		if ( 1 !== (int) $book_hierarchy[1]['practice_sets'][0]->practice_set_number ) {
+			throw new Exception( 'Practice set numbering within Book Unit 2 must restart at 1.' );
+		}
+
+		$frontend  = new IAQ_Frontend();
+		$book_html = $frontend->render_practice_sets_shortcode(
+			array(
+				'view'    => 'book',
+				'book_id' => $book_id,
+			)
+		);
+		if ( false === strpos( $book_html, 'Book Unit I: Basics' ) || false === strpos( $book_html, 'Book Unit II: Advanced' ) || false === strpos( $book_html, 'iaq-ps-main-title-section' ) ) {
+			throw new Exception( 'Frontend Book view must render collapsible Main Title folders matching Exam-Subject format.' );
+		}
+
+		// 2. Practice by Subject -> Main Titles -> Practice Sets
+		$subjects = IAQ_Question_Bank::get_subjects();
+		$subj_id  = (int) $subjects[1]->id;
+
+		$st1 = IAQ_Practice_Sets::save_subject_main_title(
+			array(
+				'subject_id'    => $subj_id,
+				'title'         => 'Subject Unit I: Fundamentals',
+				'display_order' => 1,
+			)
+		);
+		$st2 = IAQ_Practice_Sets::save_subject_main_title(
+			array(
+				'subject_id'    => $subj_id,
+				'title'         => 'Subject Unit II: Applied',
+				'display_order' => 2,
+			)
+		);
+		if ( ! $st1 || is_wp_error( $st1 ) || ! $st2 || is_wp_error( $st2 ) ) {
+			throw new Exception( 'Failed to create Subject Main Titles.' );
+		}
+
+		$sq1 = IAQ_Quiz_Builder::save_quiz( array( 'title' => 'Subject Unit 1 Set 1', 'quiz_type' => 'practice', 'subject_id' => $subj_id, 'status' => 'published', 'subject_main_title_id' => $st1 ) );
+		$sq2 = IAQ_Quiz_Builder::save_quiz( array( 'title' => 'Subject Unit 2 Set 1', 'quiz_type' => 'practice', 'subject_id' => $subj_id, 'status' => 'published', 'subject_main_title_id' => $st2 ) );
+
+		$subj_hierarchy = IAQ_Practice_Sets::get_subject_grouped_hierarchy( $subj_id, 'published', 0 );
+		$found_st1 = false;
+		$found_st2 = false;
+		foreach ( $subj_hierarchy as $sg ) {
+			if ( (int) $sg['id'] === (int) $st1 && count( $sg['practice_sets'] ) === 1 ) $found_st1 = true;
+			if ( (int) $sg['id'] === (int) $st2 && count( $sg['practice_sets'] ) === 1 ) $found_st2 = true;
+		}
+		if ( ! $found_st1 || ! $found_st2 ) {
+			throw new Exception( 'Subject grouped hierarchy mismatch.' );
+		}
+
+		$subj_html = $frontend->render_practice_sets_shortcode(
+			array(
+				'view'       => 'subject',
+				'subject_id' => $subj_id,
+			)
+		);
+		if ( false === strpos( $subj_html, 'Subject Unit I: Fundamentals' ) || false === strpos( $subj_html, 'Subject Unit II: Applied' ) || false === strpos( $subj_html, 'iaq-ps-main-title-section' ) ) {
+			throw new Exception( 'Frontend Subject view must render collapsible Main Title folders matching Exam-Subject format.' );
+		}
+
+		// Clean delete safety checks
+		IAQ_Practice_Sets::delete_book_main_title( $bt1 );
+		IAQ_Practice_Sets::delete_subject_main_title( $st1 );
+		if ( ! IAQ_Quiz_Builder::get_quiz( $bq1 ) || ! IAQ_Quiz_Builder::get_quiz( $sq1 ) ) {
+			throw new Exception( 'Deleting Book or Subject Main Title must preserve underlying quizzes.' );
+		}
+
+		echo "  [PASS] Practice by Books & Practice by Subjects Main Titles collapsible folder format verified.\n";
 	}
 }
 

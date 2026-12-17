@@ -19,6 +19,98 @@ $access_filt = isset( $_GET['ps_access'] ) ? sanitize_key( $_GET['ps_access'] ) 
 $page_url = function( $subview = '', $params = array() ) {
 	return IAQ_Practice_Sets::get_url( $subview, $params );
 };
+
+// Shared folder-accordion renderer matching Practice by Exams Main Titles format
+$render_ps_folder_hierarchy = function( $grouped_list, $flat_quizzes, $fallback_title ) {
+	$has_main_titles = false;
+	if ( ! empty( $grouped_list ) && is_array( $grouped_list ) ) {
+		foreach ( $grouped_list as $grp ) {
+			if ( ! empty( $grp['id'] ) ) {
+				$has_main_titles = true;
+				break;
+			}
+		}
+	}
+
+	if ( $has_main_titles ) : ?>
+		<div class="iaq-ps-hierarchy-container" style="display:flex;flex-direction:column;gap:18px;margin-top:16px;">
+			<?php foreach ( $grouped_list as $group ) : ?>
+				<?php
+				if ( empty( $group['practice_sets'] ) ) {
+					continue;
+				}
+				$completed_in_grp = 0;
+				foreach ( $group['practice_sets'] as $p_item ) {
+					if ( 'completed' === ( $p_item->attempt_status ?? '' ) ) {
+						$completed_in_grp++;
+					}
+				}
+				$grp_pct = count( $group['practice_sets'] ) > 0 ? round( ( $completed_in_grp / count( $group['practice_sets'] ) ) * 100 ) : 0;
+				?>
+				<div class="iaq-folder-card iaq-ps-main-title-section">
+					<div class="iaq-folder-header">
+						<div class="iaq-folder-header-left">
+							<span class="iaq-folder-chevron">
+								<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+							</span>
+							<span class="iaq-folder-icon">
+								<svg width="22" height="22" viewBox="0 0 24 24" fill="#15803d" stroke="#15803d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+							</span>
+							<h3 class="iaq-folder-title">
+								<?php echo esc_html( $group['title'] ); ?>
+							</h3>
+						</div>
+						<div class="iaq-folder-header-right">
+							<span class="iaq-folder-pct-pill">
+								<?php echo esc_html( $grp_pct ); ?>% <?php esc_html_e( 'Complete', 'indianagri-quiz-engine' ); ?>
+							</span>
+						</div>
+					</div>
+					<div class="iaq-folder-body">
+						<?php foreach ( $group['practice_sets'] as $pq ) : ?>
+							<?php include IAQ_PLUGIN_DIR . 'templates/frontend/practice-set-card.php'; ?>
+						<?php endforeach; ?>
+					</div>
+				</div>
+			<?php endforeach; ?>
+		</div>
+	<?php else : ?>
+		<?php
+		$completed_count = 0;
+		foreach ( $flat_quizzes as $p_item ) {
+			if ( 'completed' === ( $p_item->attempt_status ?? '' ) ) {
+				$completed_count++;
+			}
+		}
+		$tot_pct = count( $flat_quizzes ) > 0 ? round( ( $completed_count / count( $flat_quizzes ) ) * 100 ) : 0;
+		?>
+		<div class="iaq-folder-card iaq-ps-main-title-section" style="margin-top:16px;">
+			<div class="iaq-folder-header">
+				<div class="iaq-folder-header-left">
+					<span class="iaq-folder-chevron">
+						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+					</span>
+					<span class="iaq-folder-icon">
+						<svg width="22" height="22" viewBox="0 0 24 24" fill="#15803d" stroke="#15803d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+					</span>
+					<h3 class="iaq-folder-title">
+						<?php echo esc_html( $fallback_title ); ?>
+					</h3>
+				</div>
+				<div class="iaq-folder-header-right">
+					<span class="iaq-folder-pct-pill">
+						<?php echo esc_html( $tot_pct ); ?>% <?php esc_html_e( 'Complete', 'indianagri-quiz-engine' ); ?>
+					</span>
+				</div>
+			</div>
+			<div class="iaq-folder-body">
+				<?php foreach ( $flat_quizzes as $pq ) : ?>
+					<?php include IAQ_PLUGIN_DIR . 'templates/frontend/practice-set-card.php'; ?>
+				<?php endforeach; ?>
+			</div>
+		</div>
+	<?php endif;
+};
 ?>
 
 <div class="iaq-practice-module-wrap" id="iaq-practice-sets-engine">
@@ -798,9 +890,15 @@ $page_url = function( $subview = '', $params = array() ) {
 
 		<!-- Practice Sets List -->
 		<div class="iaq-ps-section-header">
-			<h3><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:6px;"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg> <?php esc_html_e( 'Available Practice Sets', 'indianagri-quiz-engine' ); ?></h3>
-			<span class="iaq-card-help"><?php esc_html_e( 'Numbered in sequence according to chapter progression.', 'indianagri-quiz-engine' ); ?></span>
+			<h3><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:6px;"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg> <?php esc_html_e( 'Book Practice Sets', 'indianagri-quiz-engine' ); ?></h3>
+			<span class="iaq-card-help"><?php esc_html_e( 'Sequential drills organized by Main Titles with detailed explanations.', 'indianagri-quiz-engine' ); ?></span>
 		</div>
+
+		<?php
+		$book_hierarchy = isset( $grouped_hierarchy ) && ! empty( $grouped_hierarchy )
+			? $grouped_hierarchy
+			: ( $book ? IAQ_Practice_Sets::get_book_grouped_hierarchy( $book->id, 'published', $user_id ) : array() );
+		?>
 
 		<?php if ( empty( $quizzes ) ) : ?>
 			<div class="iaq-ps-empty-state">
@@ -813,40 +911,9 @@ $page_url = function( $subview = '', $params = array() ) {
 			</div>
 		<?php else : ?>
 			<?php
-			$completed_count = 0;
-			foreach ( $quizzes as $p_item ) {
-				if ( 'completed' === ( $p_item->attempt_status ?? '' ) ) {
-					$completed_count++;
-				}
-			}
-			$tot_pct = count( $quizzes ) > 0 ? round( ( $completed_count / count( $quizzes ) ) * 100 ) : 0;
-			$folder_title = ! empty( $book->title ) ? $book->title : __( 'Available Practice Sets', 'indianagri-quiz-engine' );
+			$book_fallback = ! empty( $book->title ) ? $book->title : __( 'Practice Sets', 'indianagri-quiz-engine' );
+			$render_ps_folder_hierarchy( $book_hierarchy, $quizzes, $book_fallback );
 			?>
-			<div class="iaq-folder-card" style="margin-top:16px;">
-				<div class="iaq-folder-header">
-					<div class="iaq-folder-header-left">
-						<span class="iaq-folder-chevron">
-							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-						</span>
-						<span class="iaq-folder-icon">
-							<svg width="22" height="22" viewBox="0 0 24 24" fill="#15803d" stroke="#15803d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-						</span>
-						<h3 class="iaq-folder-title">
-							<?php echo esc_html( $folder_title ); ?>
-						</h3>
-					</div>
-					<div class="iaq-folder-header-right">
-						<span class="iaq-folder-pct-pill">
-							<?php echo esc_html( $tot_pct ); ?>% <?php esc_html_e( 'Complete', 'indianagri-quiz-engine' ); ?>
-						</span>
-					</div>
-				</div>
-				<div class="iaq-folder-body">
-					<?php foreach ( $quizzes as $pq ) : ?>
-						<?php include IAQ_PLUGIN_DIR . 'templates/frontend/practice-set-card.php'; ?>
-					<?php endforeach; ?>
-				</div>
-			</div>
 		<?php endif; ?>
 
 	<?php
@@ -941,9 +1008,22 @@ $page_url = function( $subview = '', $params = array() ) {
 		</div>
 
 		<div class="iaq-ps-section-header">
-			<h3><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:6px;"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg> <?php esc_html_e( 'Subject Practice Sets (Sequential Drills & Reference Books)', 'indianagri-quiz-engine' ); ?></h3>
-			<span class="iaq-card-help"><?php esc_html_e( 'Access all chapter practice sets from reference books and subject-wise drills.', 'indianagri-quiz-engine' ); ?></span>
+			<h3><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:6px;"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg> <?php esc_html_e( 'Subject Practice Sets', 'indianagri-quiz-engine' ); ?></h3>
+			<span class="iaq-card-help"><?php esc_html_e( 'Sequential drills organized by Main Titles with detailed explanations.', 'indianagri-quiz-engine' ); ?></span>
 		</div>
+
+		<?php
+		$subj_filters_fallback = array(
+			'search'         => isset( $_GET['ps_search'] ) ? sanitize_text_field( wp_unslash( $_GET['ps_search'] ) ) : '',
+			'book_id'        => isset( $_GET['ps_book'] ) ? sanitize_text_field( wp_unslash( $_GET['ps_book'] ) ) : '',
+			'topic_id'       => isset( $_GET['ps_topic'] ) ? absint( $_GET['ps_topic'] ) : 0,
+			'access_type'    => isset( $_GET['ps_access'] ) ? sanitize_key( $_GET['ps_access'] ) : '',
+			'attempt_status' => isset( $_GET['ps_status'] ) ? sanitize_key( $_GET['ps_status'] ) : '',
+		);
+		$subject_hierarchy = isset( $grouped_hierarchy ) && ! empty( $grouped_hierarchy )
+			? $grouped_hierarchy
+			: ( $subject ? IAQ_Practice_Sets::get_subject_grouped_hierarchy( $subject->id, 'published', $user_id, $subj_filters_fallback ) : array() );
+		?>
 
 		<div class="iaq-ps-filter-bar iaq-ps-subject-filters" style="margin-bottom:20px;">
 			<form method="get" action="<?php echo esc_url( $page_url( 'subject', array( 'subject_id' => $subject->id ) ) ); ?>" class="iaq-ps-search-form" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
@@ -995,40 +1075,9 @@ $page_url = function( $subview = '', $params = array() ) {
 			</div>
 		<?php else : ?>
 			<?php
-			$completed_count = 0;
-			foreach ( $quizzes as $p_item ) {
-				if ( 'completed' === ( $p_item->attempt_status ?? '' ) ) {
-					$completed_count++;
-				}
-			}
-			$tot_pct = count( $quizzes ) > 0 ? round( ( $completed_count / count( $quizzes ) ) * 100 ) : 0;
-			$folder_title = ! empty( $book->title ) ? $book->title : __( 'Available Practice Sets', 'indianagri-quiz-engine' );
+			$subj_fallback = ! empty( $subject->name ) ? $subject->name : __( 'Practice Sets', 'indianagri-quiz-engine' );
+			$render_ps_folder_hierarchy( $subject_hierarchy, $quizzes, $subj_fallback );
 			?>
-			<div class="iaq-folder-card" style="margin-top:16px;">
-				<div class="iaq-folder-header">
-					<div class="iaq-folder-header-left">
-						<span class="iaq-folder-chevron">
-							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-						</span>
-						<span class="iaq-folder-icon">
-							<svg width="22" height="22" viewBox="0 0 24 24" fill="#15803d" stroke="#15803d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-						</span>
-						<h3 class="iaq-folder-title">
-							<?php echo esc_html( $folder_title ); ?>
-						</h3>
-					</div>
-					<div class="iaq-folder-header-right">
-						<span class="iaq-folder-pct-pill">
-							<?php echo esc_html( $tot_pct ); ?>% <?php esc_html_e( 'Complete', 'indianagri-quiz-engine' ); ?>
-						</span>
-					</div>
-				</div>
-				<div class="iaq-folder-body">
-					<?php foreach ( $quizzes as $pq ) : ?>
-						<?php include IAQ_PLUGIN_DIR . 'templates/frontend/practice-set-card.php'; ?>
-					<?php endforeach; ?>
-				</div>
-			</div>
 		<?php endif; ?>
 
 	<?php
@@ -1225,15 +1274,6 @@ $page_url = function( $subview = '', $params = array() ) {
 		$grouped_hierarchy = isset( $grouped_hierarchy ) && ! empty( $grouped_hierarchy )
 			? $grouped_hierarchy
 			: ( ( $exam && $subject ) ? IAQ_Practice_Sets::get_exam_subject_grouped_hierarchy( $exam->id, $subject->id, 'published', $user_id ) : array() );
-
-		// Check if any main titles are actually defined (group id > 0)
-		$has_main_titles = false;
-		foreach ( $grouped_hierarchy as $grp ) {
-			if ( ! empty( $grp['id'] ) ) {
-				$has_main_titles = true;
-				break;
-			}
-		}
 		?>
 
 		<?php if ( empty( $quizzes ) ) : ?>
@@ -1245,82 +1285,11 @@ $page_url = function( $subview = '', $params = array() ) {
 					&larr; <?php printf( esc_html__( 'Back to %s Subjects', 'indianagri-quiz-engine' ), esc_html( $exam->code ) ); ?>
 				</a>
 			</div>
-		<?php elseif ( $has_main_titles ) : ?>
-			<div class="iaq-ps-hierarchy-container" style="display:flex;flex-direction:column;gap:18px;margin-top:16px;">
-				<?php foreach ( $grouped_hierarchy as $group ) : ?>
-					<?php
-					if ( empty( $group['practice_sets'] ) ) continue;
-					$completed_in_grp = 0;
-					foreach ( $group['practice_sets'] as $p_item ) {
-						if ( 'completed' === ( $p_item->attempt_status ?? '' ) ) {
-							$completed_in_grp++;
-						}
-					}
-					$grp_pct = count( $group['practice_sets'] ) > 0 ? round( ( $completed_in_grp / count( $group['practice_sets'] ) ) * 100 ) : 0;
-					?>
-					<div class="iaq-folder-card iaq-ps-main-title-section">
-						<div class="iaq-folder-header">
-							<div class="iaq-folder-header-left">
-								<span class="iaq-folder-chevron">
-									<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-								</span>
-								<span class="iaq-folder-icon">
-									<svg width="22" height="22" viewBox="0 0 24 24" fill="#15803d" stroke="#15803d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-								</span>
-								<h3 class="iaq-folder-title">
-									<?php echo esc_html( $group['title'] ); ?>
-								</h3>
-							</div>
-							<div class="iaq-folder-header-right">
-								<span class="iaq-folder-pct-pill">
-									<?php echo esc_html( $grp_pct ); ?>% <?php esc_html_e( 'Complete', 'indianagri-quiz-engine' ); ?>
-								</span>
-							</div>
-						</div>
-						<div class="iaq-folder-body">
-							<?php foreach ( $group['practice_sets'] as $pq ) : ?>
-								<?php include IAQ_PLUGIN_DIR . 'templates/frontend/practice-set-card.php'; ?>
-							<?php endforeach; ?>
-						</div>
-					</div>
-				<?php endforeach; ?>
-			</div>
 		<?php else : ?>
 			<?php
-			$completed_count = 0;
-			foreach ( $quizzes as $p_item ) {
-				if ( 'completed' === ( $p_item->attempt_status ?? '' ) ) {
-					$completed_count++;
-				}
-			}
-			$tot_pct = count( $quizzes ) > 0 ? round( ( $completed_count / count( $quizzes ) ) * 100 ) : 0;
-			$folder_title = ! empty( $subject->name ) ? $subject->name : __( 'Practice Sets', 'indianagri-quiz-engine' );
+			$exam_subj_fallback = ! empty( $subject->name ) ? $subject->name : __( 'Practice Sets', 'indianagri-quiz-engine' );
+			$render_ps_folder_hierarchy( $grouped_hierarchy, $quizzes, $exam_subj_fallback );
 			?>
-			<div class="iaq-folder-card iaq-ps-main-title-section" style="margin-top:16px;">
-				<div class="iaq-folder-header">
-					<div class="iaq-folder-header-left">
-						<span class="iaq-folder-chevron">
-							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-						</span>
-						<span class="iaq-folder-icon">
-							<svg width="22" height="22" viewBox="0 0 24 24" fill="#15803d" stroke="#15803d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-						</span>
-						<h3 class="iaq-folder-title">
-							<?php echo esc_html( $folder_title ); ?>
-						</h3>
-					</div>
-					<div class="iaq-folder-header-right">
-						<span class="iaq-folder-pct-pill">
-							<?php echo esc_html( $tot_pct ); ?>% <?php esc_html_e( 'Complete', 'indianagri-quiz-engine' ); ?>
-						</span>
-					</div>
-				</div>
-				<div class="iaq-folder-body">
-					<?php foreach ( $quizzes as $pq ) : ?>
-						<?php include IAQ_PLUGIN_DIR . 'templates/frontend/practice-set-card.php'; ?>
-					<?php endforeach; ?>
-				</div>
-			</div>
 		<?php endif; ?>
 
 	<?php endif; ?>

@@ -308,6 +308,22 @@ function esc_js( $str ) {
 	return addcslashes( (string) $str, "\\'\"&\n\r<>" );
 }
 
+function selected( $selected, $current = true, $display = true ) {
+	$res = ( (string) $selected === (string) $current ) ? " selected='selected'" : '';
+	if ( $display ) {
+		echo $res;
+	}
+	return $res;
+}
+
+function checked( $checked, $current = true, $display = true ) {
+	$res = ( (string) $checked === (string) $current ) ? " checked='checked'" : '';
+	if ( $display ) {
+		echo $res;
+	}
+	return $res;
+}
+
 function wp_rand( $min = 0, $max = 0 ) {
 	return mt_rand( (int) $min, (int) $max );
 }
@@ -1574,10 +1590,17 @@ class Mock_WPDB {
 					$status_match = $sm[1];
 				}
 				$not_archived = ( strpos( $query, "q.status != 'archived'" ) !== false );
+				$filter_title_id = null;
+				if ( preg_match( "/bq\.main_title_id = (\d+)/", $query, $tm ) ) {
+					$filter_title_id = (int) $tm[1];
+				}
 
 				$list = array();
 				foreach ( $this->tables[ $this->prefix . 'iaq_book_quizzes' ] as $bq ) {
 					if ( (int) $bq->book_id === $book_id ) {
+						$mid = isset( $bq->main_title_id ) ? (int) $bq->main_title_id : 0;
+						if ( null !== $filter_title_id && $mid !== $filter_title_id ) continue;
+
 						$qid = (int) $bq->quiz_id;
 						if ( isset( $this->tables[ $this->prefix . 'iaq_quizzes' ][ $qid ] ) ) {
 							$qz = clone $this->tables[ $this->prefix . 'iaq_quizzes' ][ $qid ];
@@ -1585,12 +1608,22 @@ class Mock_WPDB {
 							if ( $not_archived && isset( $qz->status ) && 'archived' === $qz->status ) continue;
 							$qz->book_sort_order    = (int) $bq->sort_order;
 							$qz->book_quiz_rel_id   = (int) $bq->id;
+							$qz->main_title_id      = $mid;
+							$qz->main_title_name    = '';
+							$qz->main_title_order   = 999999;
+							if ( $mid > 0 && isset( $this->tables[ $this->prefix . 'iaq_exam_subject_titles' ][ $mid ] ) ) {
+								$qz->main_title_name  = $this->tables[ $this->prefix . 'iaq_exam_subject_titles' ][ $mid ]->title;
+								$qz->main_title_order = (int) $this->tables[ $this->prefix . 'iaq_exam_subject_titles' ][ $mid ]->display_order;
+							}
 							$qz->subject_name       = ( ! empty( $qz->subject_id ) && isset( $this->tables[ $this->prefix . 'iaq_subjects' ][ $qz->subject_id ] ) ) ? $this->tables[ $this->prefix . 'iaq_subjects' ][ $qz->subject_id ]->name : '';
 							$list[] = $qz;
 						}
 					}
 				}
 				usort( $list, function( $a, $b ) {
+					$to_a = isset( $a->main_title_order ) ? (int) $a->main_title_order : 999999;
+					$to_b = isset( $b->main_title_order ) ? (int) $b->main_title_order : 999999;
+					if ( $to_a !== $to_b ) return $to_a <=> $to_b;
 					if ( $a->book_sort_order !== $b->book_sort_order ) return $a->book_sort_order <=> $b->book_sort_order;
 					return (int) $a->id <=> (int) $b->id;
 				} );
@@ -1606,6 +1639,10 @@ class Mock_WPDB {
 				$status_match = $st_m[1];
 			}
 			$not_archived = ( strpos( $query, "q.status != 'archived'" ) !== false );
+			$filter_subj_title_id = null;
+			if ( preg_match( "/q\.subject_main_title_id = (\d+)/", $query, $mtm ) ) {
+				$filter_subj_title_id = (int) $mtm[1];
+			}
 			$list = array();
 
 			// Book filter handling
@@ -1617,6 +1654,10 @@ class Mock_WPDB {
 
 			foreach ( $this->tables[ $this->prefix . 'iaq_quizzes' ] as $qz ) {
 				if ( 'practice' !== $qz->quiz_type ) continue;
+				$qz_mt = isset( $qz->subject_main_title_id ) ? (int) $qz->subject_main_title_id : 0;
+				if ( null !== $filter_subj_title_id && $qz_mt !== $filter_subj_title_id ) {
+					continue;
+				}
 
 				// Check if quiz belongs to this subject directly or through a book
 				$is_direct_subject = ( isset( $qz->subject_id ) && (int) $qz->subject_id === $sid );
@@ -1652,8 +1693,15 @@ class Mock_WPDB {
 				}
 
 				$clone = clone $qz;
-				$clone->subject_name = ( ! empty( $clone->subject_id ) && isset( $this->tables[ $this->prefix . 'iaq_subjects' ][ $clone->subject_id ] ) ) ? $this->tables[ $this->prefix . 'iaq_subjects' ][ $clone->subject_id ]->name : '';
-				$clone->topic_name   = ( ! empty( $clone->topic_id ) && isset( $this->tables[ $this->prefix . 'iaq_topics' ][ $clone->topic_id ] ) ) ? $this->tables[ $this->prefix . 'iaq_topics' ][ $clone->topic_id ]->name : '';
+				$clone->subject_name     = ( ! empty( $clone->subject_id ) && isset( $this->tables[ $this->prefix . 'iaq_subjects' ][ $clone->subject_id ] ) ) ? $this->tables[ $this->prefix . 'iaq_subjects' ][ $clone->subject_id ]->name : '';
+				$clone->topic_name       = ( ! empty( $clone->topic_id ) && isset( $this->tables[ $this->prefix . 'iaq_topics' ][ $clone->topic_id ] ) ) ? $this->tables[ $this->prefix . 'iaq_topics' ][ $clone->topic_id ]->name : '';
+				$clone->main_title_id    = $qz_mt;
+				$clone->main_title_name  = '';
+				$clone->main_title_order = 999999;
+				if ( $qz_mt > 0 && isset( $this->tables[ $this->prefix . 'iaq_exam_subject_titles' ][ $qz_mt ] ) ) {
+					$clone->main_title_name  = $this->tables[ $this->prefix . 'iaq_exam_subject_titles' ][ $qz_mt ]->title;
+					$clone->main_title_order = (int) $this->tables[ $this->prefix . 'iaq_exam_subject_titles' ][ $qz_mt ]->display_order;
+				}
 				if ( $matched_book ) {
 					$clone->book_id     = (int) $matched_book->id;
 					$clone->book_title  = $matched_book->title;
@@ -1667,6 +1715,9 @@ class Mock_WPDB {
 				$list[] = $clone;
 			}
 			usort( $list, function( $a, $b ) {
+				$to_a = isset( $a->main_title_order ) ? (int) $a->main_title_order : 999999;
+				$to_b = isset( $b->main_title_order ) ? (int) $b->main_title_order : 999999;
+				if ( $to_a !== $to_b ) return $to_a <=> $to_b;
 				$oa = isset( $a->display_order ) ? (int) $a->display_order : 0;
 				$ob = isset( $b->display_order ) ? (int) $b->display_order : 0;
 				if ( $oa !== $ob ) return $oa <=> $ob;
@@ -1721,18 +1772,36 @@ class Mock_WPDB {
 			}
 		}
 
-		// Exam Subject Titles query
+		// Scoped Main Titles query (Exam+Subject, Book, or Subject)
 		if ( strpos( $query, $this->prefix . 'iaq_exam_subject_titles' ) !== false && strpos( $query, 'COUNT(' ) !== false ) {
-			$eid_filter = preg_match( "/(?:t\.exam_id = |exam_id = )(\d+)/", $query, $em ) ? (int) $em[1] : 0;
-			$sid_filter = preg_match( "/(?:t\.subject_id = |subject_id = )(\d+)/", $query, $sm ) ? (int) $sm[1] : 0;
+			$eid_filter  = preg_match( "/(?:t\.exam_id = |exam_id = )(\d+)/", $query, $em ) ? (int) $em[1] : null;
+			$sid_filter  = preg_match( "/(?:t\.subject_id = |subject_id = )(\d+)/", $query, $sm ) ? (int) $sm[1] : null;
+			$bid_filter  = preg_match( "/(?:t\.book_id = |book_id = )(\d+)/", $query, $bm ) ? (int) $bm[1] : null;
 			$list = array();
 			if ( isset( $this->tables[ $this->prefix . 'iaq_exam_subject_titles' ] ) ) {
 				foreach ( $this->tables[ $this->prefix . 'iaq_exam_subject_titles' ] as $t ) {
-					if ( $eid_filter > 0 && (int) $t->exam_id !== $eid_filter ) continue;
-					if ( $sid_filter > 0 && (int) $t->subject_id !== $sid_filter ) continue;
-					$clone = clone $t;
+					$t_eid = isset( $t->exam_id ) ? (int) $t->exam_id : 0;
+					$t_sid = isset( $t->subject_id ) ? (int) $t->subject_id : 0;
+					$t_bid = isset( $t->book_id ) ? (int) $t->book_id : 0;
+					if ( null !== $eid_filter && $t_eid !== $eid_filter ) continue;
+					if ( null !== $sid_filter && $t_sid !== $sid_filter ) continue;
+					if ( null !== $bid_filter && $t_bid !== $bid_filter ) continue;
+
+					$clone  = clone $t;
 					$ps_cnt = 0;
-					if ( isset( $this->tables[ $this->prefix . 'iaq_exam_subject_quizzes' ] ) ) {
+					if ( $t_bid > 0 && isset( $this->tables[ $this->prefix . 'iaq_book_quizzes' ] ) ) {
+						foreach ( $this->tables[ $this->prefix . 'iaq_book_quizzes' ] as $bq ) {
+							if ( isset( $bq->main_title_id ) && (int) $bq->main_title_id === (int) $t->id ) {
+								$ps_cnt++;
+							}
+						}
+					} elseif ( 0 === $t_eid && 0 === $t_bid && $t_sid > 0 && isset( $this->tables[ $this->prefix . 'iaq_quizzes' ] ) ) {
+						foreach ( $this->tables[ $this->prefix . 'iaq_quizzes' ] as $qz ) {
+							if ( isset( $qz->subject_main_title_id ) && (int) $qz->subject_main_title_id === (int) $t->id && 'practice' === $qz->quiz_type && 'archived' !== $qz->status ) {
+								$ps_cnt++;
+							}
+						}
+					} elseif ( isset( $this->tables[ $this->prefix . 'iaq_exam_subject_quizzes' ] ) ) {
 						foreach ( $this->tables[ $this->prefix . 'iaq_exam_subject_quizzes' ] as $esq ) {
 							if ( isset( $esq->main_title_id ) && (int) $esq->main_title_id === (int) $t->id ) {
 								$ps_cnt++;

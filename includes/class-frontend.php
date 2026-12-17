@@ -401,7 +401,8 @@ class IAQ_Frontend {
 		$exams         = array();
 		$exam          = null;
 		$exam_subjects = array();
-		$quizzes       = array();
+		$quizzes           = array();
+		$grouped_hierarchy = array();
 
 		switch ( $view ) {
 			case 'books':
@@ -418,7 +419,8 @@ class IAQ_Frontend {
 					$search = isset( $_GET['ps_search'] ) ? sanitize_text_field( wp_unslash( $_GET['ps_search'] ) ) : '';
 					$books  = IAQ_Practice_Sets::get_books( array( 'status' => 'published', 'search' => $search ) );
 				} else {
-					$quizzes = IAQ_Practice_Sets::get_book_quizzes( $book->id, 'published', $user_id );
+					$quizzes           = IAQ_Practice_Sets::get_book_quizzes( $book->id, 'published', $user_id );
+					$grouped_hierarchy = IAQ_Practice_Sets::get_book_grouped_hierarchy( $book->id, 'published', $user_id );
 				}
 				break;
 
@@ -437,7 +439,8 @@ class IAQ_Frontend {
 					'access_type'    => isset( $_GET['ps_access'] ) ? sanitize_key( $_GET['ps_access'] ) : '',
 					'attempt_status' => isset( $_GET['ps_status'] ) ? sanitize_key( $_GET['ps_status'] ) : '',
 				);
-				$quizzes = $subject ? IAQ_Practice_Sets::get_subject_quizzes( $subject->id, 'published', $user_id, $filters ) : array();
+				$quizzes           = $subject ? IAQ_Practice_Sets::get_subject_quizzes( $subject->id, 'published', $user_id, $filters ) : array();
+				$grouped_hierarchy = $subject ? IAQ_Practice_Sets::get_subject_grouped_hierarchy( $subject->id, 'published', $user_id, $filters ) : array();
 				break;
 
 			case 'exams':

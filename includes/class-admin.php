@@ -763,22 +763,71 @@ class IAQ_Admin {
 		// 28. Assign Quiz to Book.
 		if ( isset( $_POST['iaq_assign_book_quiz'] ) ) {
 			check_admin_referer( 'iaq_assign_book_quiz_nonce' );
-			$b_id  = absint( $_POST['book_id'] );
-			$q_id  = absint( $_POST['quiz_id'] );
-			$order = isset( $_POST['sort_order'] ) ? intval( $_POST['sort_order'] ) : 0;
-			IAQ_Practice_Sets::assign_quiz_to_book( $b_id, $q_id, $order );
+			$b_id          = absint( $_POST['book_id'] );
+			$q_id          = absint( $_POST['quiz_id'] );
+			$order         = isset( $_POST['sort_order'] ) ? intval( $_POST['sort_order'] ) : 0;
+			$main_title_id = isset( $_POST['main_title_id'] ) ? absint( $_POST['main_title_id'] ) : 0;
+			IAQ_Practice_Sets::assign_quiz_to_book( $b_id, $q_id, $order, $main_title_id );
 			wp_safe_redirect( add_query_arg( array( 'page' => 'iaq-books', 'action' => 'manage_sets', 'book_id' => $b_id, 'message' => 'quiz_assigned_to_book' ), admin_url( 'admin.php' ) ) );
+			exit;
+		}
+
+		// 28a-1. Save Main Title for Book.
+		if ( isset( $_POST['iaq_save_book_main_title'] ) ) {
+			check_admin_referer( 'iaq_save_book_main_title_nonce' );
+			$b_id = absint( $_POST['book_id'] );
+			$res  = IAQ_Practice_Sets::save_book_main_title( $_POST );
+			if ( is_wp_error( $res ) ) {
+				$this->add_notice( 'error', $res->get_error_message() );
+			}
+			wp_safe_redirect( add_query_arg( array( 'page' => 'iaq-books', 'action' => 'manage_sets', 'book_id' => $b_id, 'message' => 'main_title_saved' ), admin_url( 'admin.php' ) ) );
+			exit;
+		}
+
+		// 28a-2. Delete Main Title from Book.
+		if ( isset( $_GET['iaq_action'] ) && 'delete_book_main_title' === $_GET['iaq_action'] && isset( $_GET['title_id'] ) && isset( $_GET['book_id'] ) ) {
+			$t_id = absint( $_GET['title_id'] );
+			$b_id = absint( $_GET['book_id'] );
+			check_admin_referer( 'iaq_delete_book_main_title_' . $t_id );
+			IAQ_Practice_Sets::delete_book_main_title( $t_id );
+			wp_safe_redirect( add_query_arg( array( 'page' => 'iaq-books', 'action' => 'manage_sets', 'book_id' => $b_id, 'message' => 'main_title_deleted' ), admin_url( 'admin.php' ) ) );
+			exit;
+		}
+
+		// 28a-3. Move Book Practice Set to another Main Title.
+		if ( isset( $_POST['iaq_move_book_practice_set_main_title'] ) ) {
+			check_admin_referer( 'iaq_move_book_practice_set_main_title_nonce' );
+			$b_id          = absint( $_POST['book_id'] );
+			$q_id          = absint( $_POST['quiz_id'] );
+			$main_title_id = isset( $_POST['main_title_id'] ) ? absint( $_POST['main_title_id'] ) : 0;
+			$sort_order    = isset( $_POST['sort_order'] ) ? intval( $_POST['sort_order'] ) : 0;
+			IAQ_Practice_Sets::assign_quiz_to_book( $b_id, $q_id, $sort_order, $main_title_id );
+			wp_safe_redirect( add_query_arg( array( 'page' => 'iaq-books', 'action' => 'manage_sets', 'book_id' => $b_id, 'message' => 'practice_set_moved' ), admin_url( 'admin.php' ) ) );
 			exit;
 		}
 
 		// 28b. Create Practice Set for Book (with optional Bulk CSV Import).
 		if ( isset( $_POST['iaq_create_book_practice_set'] ) ) {
 			check_admin_referer( 'iaq_create_book_practice_set_nonce' );
-			$b_id       = absint( $_POST['book_id'] );
-			$book       = IAQ_Practice_Sets::get_book( $b_id );
-			$sort_order = isset( $_POST['sort_order'] ) ? max( 1, intval( $_POST['sort_order'] ) ) : 1;
-			$set_title  = ! empty( $_POST['set_title'] ) ? sanitize_text_field( wp_unslash( $_POST['set_title'] ) ) : sprintf( __( 'Practice Set %d', 'indianagri-quiz-engine' ), $sort_order );
-			$subject_id = ! empty( $_POST['subject_id'] ) ? absint( $_POST['subject_id'] ) : ( $book ? (int) $book->subject_id : 0 );
+			$b_id          = absint( $_POST['book_id'] );
+			$book          = IAQ_Practice_Sets::get_book( $b_id );
+			$sort_order    = isset( $_POST['sort_order'] ) ? max( 1, intval( $_POST['sort_order'] ) ) : 1;
+			$set_title     = ! empty( $_POST['set_title'] ) ? sanitize_text_field( wp_unslash( $_POST['set_title'] ) ) : sprintf( __( 'Practice Set %d', 'indianagri-quiz-engine' ), $sort_order );
+			$subject_id    = ! empty( $_POST['subject_id'] ) ? absint( $_POST['subject_id'] ) : ( $book ? (int) $book->subject_id : 0 );
+			$main_title_id = isset( $_POST['main_title_id'] ) ? absint( $_POST['main_title_id'] ) : 0;
+
+			if ( ! empty( $_POST['new_main_title_inline'] ) ) {
+				$inline_title = sanitize_text_field( wp_unslash( $_POST['new_main_title_inline'] ) );
+				$new_tid      = IAQ_Practice_Sets::save_book_main_title(
+					array(
+						'book_id' => $b_id,
+						'title'   => $inline_title,
+					)
+				);
+				if ( ! is_wp_error( $new_tid ) && $new_tid > 0 ) {
+					$main_title_id = (int) $new_tid;
+				}
+			}
 
 			// Save Quiz
 			$quiz_data = array(
@@ -804,8 +853,8 @@ class IAQ_Admin {
 			if ( is_wp_error( $quiz_id ) ) {
 				$this->add_notice( 'error', $quiz_id->get_error_message() );
 			} else {
-				// Attach quiz to this book.
-				IAQ_Practice_Sets::assign_quiz_to_book( $b_id, $quiz_id, $sort_order );
+				// Attach quiz to this book (with optional Main Title).
+				IAQ_Practice_Sets::assign_quiz_to_book( $b_id, $quiz_id, $sort_order, $main_title_id );
 
 				// Check if bulk CSV or JSON was uploaded.
 				$imported_count = 0;
@@ -931,31 +980,92 @@ class IAQ_Admin {
 			}
 		}
 
+		// 28d-1. Save Main Title for Subject.
+		if ( isset( $_POST['iaq_save_subject_main_title'] ) ) {
+			check_admin_referer( 'iaq_save_subject_main_title_nonce' );
+			$s_id = absint( $_POST['subject_id'] );
+			$res  = IAQ_Practice_Sets::save_subject_main_title( $_POST );
+			if ( is_wp_error( $res ) ) {
+				$this->add_notice( 'error', $res->get_error_message() );
+			}
+			wp_safe_redirect( add_query_arg( array( 'page' => 'iaq-subjects-topics', 'subject_id' => $s_id, 'message' => 'main_title_saved' ), admin_url( 'admin.php' ) ) );
+			exit;
+		}
+
+		// 28d-2. Delete Main Title from Subject.
+		if ( isset( $_GET['iaq_action'] ) && 'delete_subject_main_title' === $_GET['iaq_action'] && isset( $_GET['title_id'] ) && isset( $_GET['subject_id'] ) ) {
+			$t_id = absint( $_GET['title_id'] );
+			$s_id = absint( $_GET['subject_id'] );
+			check_admin_referer( 'iaq_delete_subject_main_title_' . $t_id );
+			IAQ_Practice_Sets::delete_subject_main_title( $t_id );
+			wp_safe_redirect( add_query_arg( array( 'page' => 'iaq-subjects-topics', 'subject_id' => $s_id, 'message' => 'main_title_deleted' ), admin_url( 'admin.php' ) ) );
+			exit;
+		}
+
+		// 28d-3. Assign Existing Quiz to Subject Main Title.
+		if ( isset( $_POST['iaq_assign_subject_main_title_quiz'] ) ) {
+			check_admin_referer( 'iaq_assign_subject_main_title_quiz_nonce' );
+			$s_id          = absint( $_POST['subject_id'] );
+			$q_id          = absint( $_POST['quiz_id'] );
+			$main_title_id = isset( $_POST['main_title_id'] ) ? absint( $_POST['main_title_id'] ) : 0;
+			$sort_order    = isset( $_POST['sort_order'] ) ? intval( $_POST['sort_order'] ) : 0;
+			IAQ_Practice_Sets::assign_quiz_to_subject_main_title( $s_id, $q_id, $sort_order, $main_title_id );
+			wp_safe_redirect( add_query_arg( array( 'page' => 'iaq-subjects-topics', 'subject_id' => $s_id, 'message' => 'practice_set_moved' ), admin_url( 'admin.php' ) ) );
+			exit;
+		}
+
+		// 28d-4. Move Subject Practice Set to another Main Title.
+		if ( isset( $_POST['iaq_move_subject_practice_set_main_title'] ) ) {
+			check_admin_referer( 'iaq_move_subject_practice_set_main_title_nonce' );
+			$s_id          = absint( $_POST['subject_id'] );
+			$q_id          = absint( $_POST['quiz_id'] );
+			$main_title_id = isset( $_POST['main_title_id'] ) ? absint( $_POST['main_title_id'] ) : 0;
+			$sort_order    = isset( $_POST['sort_order'] ) ? intval( $_POST['sort_order'] ) : 0;
+			IAQ_Practice_Sets::assign_quiz_to_subject_main_title( $s_id, $q_id, $sort_order, $main_title_id );
+			wp_safe_redirect( add_query_arg( array( 'page' => 'iaq-subjects-topics', 'subject_id' => $s_id, 'message' => 'practice_set_moved' ), admin_url( 'admin.php' ) ) );
+			exit;
+		}
+
 		// 28d. Create Practice Set for Subject (with optional Bulk CSV/JSON Import).
 		if ( isset( $_POST['iaq_create_subject_practice_set'] ) ) {
 			check_admin_referer( 'iaq_create_subject_practice_set_nonce' );
-			$s_id       = absint( $_POST['subject_id'] );
-			$t_id       = isset( $_POST['topic_id'] ) ? absint( $_POST['topic_id'] ) : 0;
-			$subject    = IAQ_Question_Bank::get_subject( $s_id );
-			$sort_order = isset( $_POST['sort_order'] ) ? max( 1, intval( $_POST['sort_order'] ) ) : 1;
-			$set_title  = ! empty( $_POST['set_title'] ) ? sanitize_text_field( wp_unslash( $_POST['set_title'] ) ) : sprintf( __( '%s - Practice Set %d', 'indianagri-quiz-engine' ), ( $subject ? $subject->name : 'Practice Set' ), $sort_order );
+			$s_id          = absint( $_POST['subject_id'] );
+			$t_id          = isset( $_POST['topic_id'] ) ? absint( $_POST['topic_id'] ) : 0;
+			$subject       = IAQ_Question_Bank::get_subject( $s_id );
+			$sort_order    = isset( $_POST['sort_order'] ) ? max( 1, intval( $_POST['sort_order'] ) ) : 1;
+			$set_title     = ! empty( $_POST['set_title'] ) ? sanitize_text_field( wp_unslash( $_POST['set_title'] ) ) : sprintf( __( '%s - Practice Set %d', 'indianagri-quiz-engine' ), ( $subject ? $subject->name : 'Practice Set' ), $sort_order );
+			$main_title_id = isset( $_POST['main_title_id'] ) ? absint( $_POST['main_title_id'] ) : 0;
+
+			if ( ! empty( $_POST['new_main_title_inline'] ) ) {
+				$inline_title = sanitize_text_field( wp_unslash( $_POST['new_main_title_inline'] ) );
+				$new_tid      = IAQ_Practice_Sets::save_subject_main_title(
+					array(
+						'subject_id' => $s_id,
+						'title'      => $inline_title,
+					)
+				);
+				if ( ! is_wp_error( $new_tid ) && $new_tid > 0 ) {
+					$main_title_id = (int) $new_tid;
+				}
+			}
 
 			$quiz_data = array(
-				'title'             => $set_title,
-				'slug'              => sanitize_title( ( $subject ? $subject->slug . '-' : '' ) . $set_title ),
-				'quiz_type'         => 'practice',
-				'subject_id'        => $s_id,
-				'topic_id'          => $t_id,
-				'duration_minutes'  => isset( $_POST['duration_minutes'] ) ? absint( $_POST['duration_minutes'] ) : 20,
-				'correct_marks'     => isset( $_POST['correct_marks'] ) ? floatval( $_POST['correct_marks'] ) : 1.00,
-				'negative_marks'    => isset( $_POST['negative_marks'] ) ? floatval( $_POST['negative_marks'] ) : 0.25,
-				'pass_percentage'   => isset( $_POST['pass_percentage'] ) ? floatval( $_POST['pass_percentage'] ) : 50.00,
-				'show_answers_mode' => 'immediate',
-				'status'            => 'published',
-				'access_type'       => isset( $_POST['access_type'] ) && in_array( sanitize_text_field( $_POST['access_type'] ), array( 'free', 'paid' ), true ) ? sanitize_text_field( $_POST['access_type'] ) : 'paid',
-				'shuffle_questions' => 1,
-				'shuffle_options'   => 1,
-				'display_order'     => $sort_order,
+				'title'                 => $set_title,
+				'slug'                  => sanitize_title( ( $subject ? $subject->slug . '-' : '' ) . $set_title ),
+				'quiz_type'             => 'practice',
+				'subject_id'            => $s_id,
+				'topic_id'              => $t_id,
+				'subject_main_title_id' => $main_title_id,
+				'duration_minutes'      => isset( $_POST['duration_minutes'] ) ? absint( $_POST['duration_minutes'] ) : 20,
+				'correct_marks'         => isset( $_POST['correct_marks'] ) ? floatval( $_POST['correct_marks'] ) : 1.00,
+				'negative_marks'        => isset( $_POST['negative_marks'] ) ? floatval( $_POST['negative_marks'] ) : 0.25,
+				'pass_percentage'       => isset( $_POST['pass_percentage'] ) ? floatval( $_POST['pass_percentage'] ) : 50.00,
+				'show_answers_mode'     => 'immediate',
+				'status'                => 'published',
+				'access_type'           => isset( $_POST['access_type'] ) && in_array( sanitize_text_field( $_POST['access_type'] ), array( 'free', 'paid' ), true ) ? sanitize_text_field( $_POST['access_type'] ) : 'paid',
+				'shuffle_questions'     => 1,
+				'shuffle_options'       => 1,
+				'display_order'         => $sort_order,
 			);
 
 			$quiz_id = IAQ_Quiz_Builder::save_quiz( $quiz_data );

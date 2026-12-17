@@ -498,6 +498,14 @@ class IAQ_Quiz_Builder {
 			'%s', // status
 		);
 
+		if ( isset( $data['subject_main_title_id'] ) ) {
+			$payload['subject_main_title_id'] = absint( $data['subject_main_title_id'] );
+			$formats[]                        = '%d';
+		} elseif ( 0 === $id ) {
+			$payload['subject_main_title_id'] = 0;
+			$formats[]                        = '%d';
+		}
+
 		$target_id = 0;
 		if ( $id > 0 ) {
 			$payload['updated_at'] = current_time( 'mysql' );

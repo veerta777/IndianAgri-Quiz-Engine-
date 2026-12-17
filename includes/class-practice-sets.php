@@ -308,12 +308,13 @@ class IAQ_Practice_Sets {
 	 * @param int    $user_id Optional student user ID for attempt status enrichment.
 	 * @return array
 	 */
-	public static function get_book_quizzes( $book_id, $status = 'published', $user_id = 0 ) {
+	public static function get_book_quizzes( $book_id, $status = 'published', $user_id = 0, $main_title_id = null ) {
 		global $wpdb;
 
 		$table_book_quizzes = IAQ_Database::get_table_name( 'book_quizzes' );
 		$table_quizzes      = IAQ_Database::get_table_name( 'quizzes' );
 		$table_subjects     = IAQ_Database::get_table_name( 'subjects' );
+		$table_titles       = IAQ_Database::get_table_name( 'exam_subject_titles' );
 		$table_attempts     = IAQ_Database::get_table_name( 'quiz_attempts' );
 
 		$book_id = absint( $book_id );
@@ -321,8 +322,13 @@ class IAQ_Practice_Sets {
 			return array();
 		}
 
-		$where = array( 'bq.book_id = %d' );
+		$where  = array( 'bq.book_id = %d' );
 		$values = array( $book_id );
+
+		if ( null !== $main_title_id ) {
+			$where[]  = 'bq.main_title_id = %d';
+			$values[] = absint( $main_title_id );
+		}
 
 		if ( ! empty( $status ) ) {
 			$where[]  = 'q.status = %s';
@@ -337,16 +343,20 @@ class IAQ_Practice_Sets {
 			SELECT q.*,
 				bq.sort_order AS book_sort_order,
 				bq.id AS book_quiz_rel_id,
+				bq.main_title_id AS main_title_id,
+				COALESCE(t.title, '') AS main_title_name,
+				COALESCE(t.display_order, 999999) AS main_title_order,
 				s.name AS subject_name
 			FROM {$table_book_quizzes} bq
 			INNER JOIN {$table_quizzes} q ON bq.quiz_id = q.id
 			LEFT JOIN {$table_subjects} s ON q.subject_id = s.id
+			LEFT JOIN {$table_titles} t ON bq.main_title_id = t.id
 			WHERE {$where_clause}
-			ORDER BY bq.sort_order ASC, q.id ASC
+			ORDER BY main_title_order ASC, bq.sort_order ASC, q.id ASC
 		";
 
 		$rows = $wpdb->get_results( $wpdb->prepare( $query, $values ) );
-		if ( empty( $rows ) ) {
+		if ( empty( $rows ) && null === $main_title_id ) {
 			// Dynamic fallback: look up book and match published quizzes by author / title keywords
 			$book = self::get_book( $book_id );
 			if ( $book ) {
@@ -451,12 +461,13 @@ class IAQ_Practice_Sets {
 	 * @param int $sort_order Display order within book.
 	 * @return bool
 	 */
-	public static function assign_quiz_to_book( $book_id, $quiz_id, $sort_order = 0 ) {
+	public static function assign_quiz_to_book( $book_id, $quiz_id, $sort_order = 0, $main_title_id = 0 ) {
 		global $wpdb;
 
 		$table_book_quizzes = IAQ_Database::get_table_name( 'book_quizzes' );
-		$book_id = absint( $book_id );
-		$quiz_id = absint( $quiz_id );
+		$book_id            = absint( $book_id );
+		$quiz_id            = absint( $quiz_id );
+		$main_title_id      = absint( $main_title_id );
 
 		if ( ! $book_id || ! $quiz_id ) {
 			return false;
@@ -472,11 +483,17 @@ class IAQ_Practice_Sets {
 		);
 
 		if ( $existing_id ) {
+			$update_data   = array( 'sort_order' => intval( $sort_order ) );
+			$update_format = array( '%d' );
+			if ( $main_title_id >= 0 ) {
+				$update_data['main_title_id'] = $main_title_id;
+				$update_format[]              = '%d';
+			}
 			$wpdb->update(
 				$table_book_quizzes,
-				array( 'sort_order' => intval( $sort_order ) ),
+				$update_data,
 				array( 'id' => $existing_id ),
-				array( '%d' ),
+				$update_format,
 				array( '%d' )
 			);
 			return true;
@@ -496,15 +513,126 @@ class IAQ_Practice_Sets {
 		$wpdb->insert(
 			$table_book_quizzes,
 			array(
-				'book_id'    => $book_id,
-				'quiz_id'    => $quiz_id,
-				'sort_order' => intval( $sort_order ),
-				'created_at' => current_time( 'mysql' ),
+				'book_id'       => $book_id,
+				'main_title_id' => $main_title_id,
+				'quiz_id'       => $quiz_id,
+				'sort_order'    => intval( $sort_order ),
+				'created_at'    => current_time( 'mysql' ),
 			),
-			array( '%d', '%d', '%d', '%s' )
+			array( '%d', '%d', '%d', '%d', '%s' )
 		);
 
 		return true;
+	}
+
+	/**
+	 * Get all Main Titles for a specific Book.
+	 *
+	 * @param int    $book_id Book ID.
+	 * @param string $status  Status filter ('active', 'inactive', or '' for all).
+	 * @return array
+	 */
+	public static function get_book_main_titles( $book_id, $status = 'active' ) {
+		global $wpdb;
+
+		$table_titles = IAQ_Database::get_table_name( 'exam_subject_titles' );
+		$table_bq     = IAQ_Database::get_table_name( 'book_quizzes' );
+		$book_id      = absint( $book_id );
+
+		if ( ! $book_id || empty( $table_titles ) ) {
+			return array();
+		}
+
+		$status_clause = ! empty( $status ) ? $wpdb->prepare( 'AND t.status = %s', $status ) : '';
+
+		$query = $wpdb->prepare(
+			"SELECT t.*,
+				COUNT(DISTINCT bq.quiz_id) AS practice_set_count
+			FROM {$table_titles} t
+			LEFT JOIN {$table_bq} bq ON t.id = bq.main_title_id AND bq.book_id = t.book_id
+			WHERE t.book_id = %d AND t.exam_id = 0 AND t.subject_id = 0 {$status_clause}
+			GROUP BY t.id
+			ORDER BY t.display_order ASC, t.id ASC",
+			$book_id
+		);
+
+		$results = $wpdb->get_results( $query );
+		return $results ? $results : array();
+	}
+
+	/**
+	 * Get single Book Main Title by ID.
+	 *
+	 * @param int $title_id Main Title ID.
+	 * @return object|null
+	 */
+	public static function get_book_main_title( $title_id ) {
+		return self::get_exam_subject_main_title( $title_id );
+	}
+
+	/**
+	 * Create or update a Main Title for a Book.
+	 *
+	 * @param array $data Form data array (requires book_id, title).
+	 * @return int|WP_Error Title ID or WP_Error.
+	 */
+	public static function save_book_main_title( array $data ) {
+		$book_id = isset( $data['book_id'] ) ? absint( $data['book_id'] ) : 0;
+		$title   = isset( $data['title'] ) ? sanitize_text_field( wp_unslash( $data['title'] ) ) : '';
+
+		if ( ! $book_id || empty( $title ) ) {
+			return new WP_Error( 'missing_fields', __( 'Book and Main Title are required.', 'indianagri-quiz-engine' ) );
+		}
+
+		return self::save_scoped_main_title( 0, 0, $book_id, $data );
+	}
+
+	/**
+	 * Delete a Book Main Title and unlink associated practice sets.
+	 *
+	 * @param int $title_id Main Title ID.
+	 * @return bool
+	 */
+	public static function delete_book_main_title( $title_id ) {
+		global $wpdb;
+		$table_titles = IAQ_Database::get_table_name( 'exam_subject_titles' );
+		$table_bq     = IAQ_Database::get_table_name( 'book_quizzes' );
+		$title_id     = absint( $title_id );
+
+		if ( ! $title_id || empty( $table_titles ) ) {
+			return false;
+		}
+
+		$wpdb->update(
+			$table_bq,
+			array( 'main_title_id' => 0 ),
+			array( 'main_title_id' => $title_id ),
+			array( '%d' ),
+			array( '%d' )
+		);
+
+		$wpdb->delete( $table_titles, array( 'id' => $title_id ), array( '%d' ) );
+		return true;
+	}
+
+	/**
+	 * Get full grouped hierarchy for a Book: Book -> Main Titles -> Practice Sets.
+	 *
+	 * @param int    $book_id Book ID.
+	 * @param string $status  Quiz status ('published' or '').
+	 * @param int    $user_id User ID for attempt tracking.
+	 * @return array
+	 */
+	public static function get_book_grouped_hierarchy( $book_id, $status = 'published', $user_id = 0 ) {
+		$book_id = absint( $book_id );
+		if ( ! $book_id ) {
+			return array();
+		}
+
+		$main_titles = self::get_book_main_titles( $book_id, 'active' );
+		$all_quizzes = self::get_book_quizzes( $book_id, $status, $user_id );
+
+		return self::build_grouped_hierarchy( $main_titles, $all_quizzes );
 	}
 
 	/**
@@ -645,6 +773,7 @@ class IAQ_Practice_Sets {
 		$table_attempts     = IAQ_Database::get_table_name( 'quiz_attempts' );
 		$table_book_quizzes = IAQ_Database::get_table_name( 'book_quizzes' );
 		$table_books        = IAQ_Database::get_table_name( 'books' );
+		$table_titles       = IAQ_Database::get_table_name( 'exam_subject_titles' );
 
 		$subject_id = absint( $subject_id );
 		if ( ! $subject_id ) {
@@ -656,6 +785,11 @@ class IAQ_Practice_Sets {
 			"q.quiz_type = 'practice'",
 		);
 		$values = array( $subject_id, $subject_id );
+
+		if ( isset( $filters['main_title_id'] ) && '' !== $filters['main_title_id'] && null !== $filters['main_title_id'] ) {
+			$where[]  = 'q.subject_main_title_id = %d';
+			$values[] = absint( $filters['main_title_id'] );
+		}
 
 		if ( ! empty( $status ) ) {
 			$where[]  = 'q.status = %s';
@@ -699,15 +833,19 @@ class IAQ_Practice_Sets {
 				t.name AS topic_name,
 				b.id AS book_id,
 				b.title AS book_title,
-				b.author AS book_author
+				b.author AS book_author,
+				q.subject_main_title_id AS main_title_id,
+				COALESCE(mt.title, '') AS main_title_name,
+				COALESCE(mt.display_order, 999999) AS main_title_order
 			FROM {$table_quizzes} q
 			LEFT JOIN {$table_subjects} s ON q.subject_id = s.id
 			LEFT JOIN {$table_topics} t ON q.topic_id = t.id
 			LEFT JOIN {$table_book_quizzes} bq ON q.id = bq.quiz_id
 			LEFT JOIN {$table_books} b ON bq.book_id = b.id
+			LEFT JOIN {$table_titles} mt ON q.subject_main_title_id = mt.id
 			WHERE {$where_clause}
 			GROUP BY q.id
-			ORDER BY (CASE WHEN b.title IS NOT NULL THEN 0 ELSE 1 END) ASC, q.display_order ASC, q.id ASC
+			ORDER BY main_title_order ASC, (CASE WHEN b.title IS NOT NULL THEN 0 ELSE 1 END) ASC, q.display_order ASC, q.id ASC
 		";
 
 		$rows = $wpdb->get_results( $wpdb->prepare( $query, $values ) );
@@ -773,6 +911,164 @@ class IAQ_Practice_Sets {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Get all Main Titles for a specific Subject.
+	 *
+	 * @param int    $subject_id Subject ID.
+	 * @param string $status     Status filter ('active', 'inactive', or '' for all).
+	 * @return array
+	 */
+	public static function get_subject_main_titles( $subject_id, $status = 'active' ) {
+		global $wpdb;
+
+		$table_titles  = IAQ_Database::get_table_name( 'exam_subject_titles' );
+		$table_quizzes = IAQ_Database::get_table_name( 'quizzes' );
+		$subject_id    = absint( $subject_id );
+
+		if ( ! $subject_id || empty( $table_titles ) ) {
+			return array();
+		}
+
+		$status_clause = ! empty( $status ) ? $wpdb->prepare( 'AND t.status = %s', $status ) : '';
+
+		$query = $wpdb->prepare(
+			"SELECT t.*,
+				COUNT(DISTINCT q.id) AS practice_set_count
+			FROM {$table_titles} t
+			LEFT JOIN {$table_quizzes} q ON t.id = q.subject_main_title_id AND q.quiz_type = 'practice' AND q.status != 'archived'
+			WHERE t.subject_id = %d AND t.exam_id = 0 AND t.book_id = 0 {$status_clause}
+			GROUP BY t.id
+			ORDER BY t.display_order ASC, t.id ASC",
+			$subject_id
+		);
+
+		$results = $wpdb->get_results( $query );
+		return $results ? $results : array();
+	}
+
+	/**
+	 * Get single Subject Main Title by ID.
+	 *
+	 * @param int $title_id Main Title ID.
+	 * @return object|null
+	 */
+	public static function get_subject_main_title( $title_id ) {
+		return self::get_exam_subject_main_title( $title_id );
+	}
+
+	/**
+	 * Create or update a Main Title for a Subject.
+	 *
+	 * @param array $data Form data array (requires subject_id, title).
+	 * @return int|WP_Error Title ID or WP_Error.
+	 */
+	public static function save_subject_main_title( array $data ) {
+		$subject_id = isset( $data['subject_id'] ) ? absint( $data['subject_id'] ) : 0;
+		$title      = isset( $data['title'] ) ? sanitize_text_field( wp_unslash( $data['title'] ) ) : '';
+
+		if ( ! $subject_id || empty( $title ) ) {
+			return new WP_Error( 'missing_fields', __( 'Subject and Main Title are required.', 'indianagri-quiz-engine' ) );
+		}
+
+		return self::save_scoped_main_title( 0, $subject_id, 0, $data );
+	}
+
+	/**
+	 * Delete a Subject Main Title and unlink associated practice sets.
+	 *
+	 * @param int $title_id Main Title ID.
+	 * @return bool
+	 */
+	public static function delete_subject_main_title( $title_id ) {
+		global $wpdb;
+		$table_titles  = IAQ_Database::get_table_name( 'exam_subject_titles' );
+		$table_quizzes = IAQ_Database::get_table_name( 'quizzes' );
+		$title_id      = absint( $title_id );
+
+		if ( ! $title_id || empty( $table_titles ) ) {
+			return false;
+		}
+
+		$wpdb->update(
+			$table_quizzes,
+			array( 'subject_main_title_id' => 0 ),
+			array( 'subject_main_title_id' => $title_id ),
+			array( '%d' ),
+			array( '%d' )
+		);
+
+		$wpdb->delete( $table_titles, array( 'id' => $title_id ), array( '%d' ) );
+		return true;
+	}
+
+	/**
+	 * Assign or move a practice set quiz to a Subject Main Title.
+	 *
+	 * @param int $subject_id    Subject ID.
+	 * @param int $quiz_id       Quiz ID.
+	 * @param int $sort_order    Display order within subject.
+	 * @param int $main_title_id Subject Main Title ID (0 for unassigned/general).
+	 * @return bool
+	 */
+	public static function assign_quiz_to_subject_main_title( $subject_id, $quiz_id, $sort_order = 0, $main_title_id = 0 ) {
+		global $wpdb;
+		$table_quizzes = IAQ_Database::get_table_name( 'quizzes' );
+		$subject_id    = absint( $subject_id );
+		$quiz_id       = absint( $quiz_id );
+		$main_title_id = absint( $main_title_id );
+
+		if ( ! $subject_id || ! $quiz_id ) {
+			return false;
+		}
+
+		$update_data   = array(
+			'subject_main_title_id' => $main_title_id,
+			'subject_id'            => $subject_id,
+			'updated_at'            => current_time( 'mysql' ),
+		);
+		$update_format = array( '%d', '%d', '%s' );
+
+		if ( $sort_order > 0 ) {
+			$update_data['display_order'] = intval( $sort_order );
+			$update_format[]              = '%d';
+		}
+
+		$wpdb->update(
+			$table_quizzes,
+			$update_data,
+			array( 'id' => $quiz_id ),
+			$update_format,
+			array( '%d' )
+		);
+
+		if ( class_exists( 'IAQ_Quiz_Builder' ) ) {
+			IAQ_Quiz_Builder::clear_quiz_cache( $quiz_id );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Get full grouped hierarchy for a Subject: Subject -> Main Titles -> Practice Sets.
+	 *
+	 * @param int    $subject_id Subject ID.
+	 * @param string $status     Quiz status ('published' or '').
+	 * @param int    $user_id    User ID for attempt tracking.
+	 * @param array  $filters    Optional filters array.
+	 * @return array
+	 */
+	public static function get_subject_grouped_hierarchy( $subject_id, $status = 'published', $user_id = 0, $filters = array() ) {
+		$subject_id = absint( $subject_id );
+		if ( ! $subject_id ) {
+			return array();
+		}
+
+		$main_titles = self::get_subject_main_titles( $subject_id, 'active' );
+		$all_quizzes = self::get_subject_quizzes( $subject_id, $status, $user_id, $filters );
+
+		return self::build_grouped_hierarchy( $main_titles, $all_quizzes );
 	}
 
 
@@ -1235,7 +1531,7 @@ class IAQ_Practice_Sets {
 				COUNT(DISTINCT esq.quiz_id) AS practice_set_count
 			FROM {$table_titles} t
 			LEFT JOIN {$table_esq} esq ON t.id = esq.main_title_id AND esq.exam_id = t.exam_id AND esq.subject_id = t.subject_id
-			WHERE t.exam_id = %d AND t.subject_id = %d {$status_clause}
+			WHERE t.exam_id = %d AND t.subject_id = %d AND t.book_id = 0 {$status_clause}
 			GROUP BY t.id
 			ORDER BY t.display_order ASC, t.id ASC",
 			$exam_id,
@@ -1271,9 +1567,6 @@ class IAQ_Practice_Sets {
 	 * @return int|WP_Error Title ID or WP_Error.
 	 */
 	public static function save_exam_subject_main_title( array $data ) {
-		global $wpdb;
-		$table_titles = IAQ_Database::get_table_name( 'exam_subject_titles' );
-
 		$exam_id    = isset( $data['exam_id'] ) ? absint( $data['exam_id'] ) : 0;
 		$subject_id = isset( $data['subject_id'] ) ? absint( $data['subject_id'] ) : 0;
 		$title      = isset( $data['title'] ) ? sanitize_text_field( wp_unslash( $data['title'] ) ) : '';
@@ -1282,6 +1575,23 @@ class IAQ_Practice_Sets {
 			return new WP_Error( 'missing_fields', __( 'Examination, Subject, and Main Title are required.', 'indianagri-quiz-engine' ) );
 		}
 
+		return self::save_scoped_main_title( $exam_id, $subject_id, 0, $data );
+	}
+
+	/**
+	 * Shared helper to insert/update a scoped Main Title (exam+subject, book, or subject).
+	 *
+	 * @param int   $exam_id    Examination ID (0 if book/subject scope).
+	 * @param int   $subject_id Subject ID (0 if book scope).
+	 * @param int   $book_id    Book ID (0 if exam+subject/subject scope).
+	 * @param array $data       Input payload.
+	 * @return int Title ID.
+	 */
+	private static function save_scoped_main_title( $exam_id, $subject_id, $book_id, array $data ) {
+		global $wpdb;
+		$table_titles = IAQ_Database::get_table_name( 'exam_subject_titles' );
+
+		$title         = isset( $data['title'] ) ? sanitize_text_field( wp_unslash( $data['title'] ) ) : '';
 		$id            = isset( $data['id'] ) ? absint( $data['id'] ) : 0;
 		$slug          = ! empty( $data['slug'] ) ? sanitize_title( $data['slug'] ) : sanitize_title( $title );
 		$description   = isset( $data['description'] ) ? sanitize_textarea_field( wp_unslash( $data['description'] ) ) : '';
@@ -1291,9 +1601,10 @@ class IAQ_Practice_Sets {
 		if ( $display_order <= 0 && ! $id ) {
 			$max_order = (int) $wpdb->get_var(
 				$wpdb->prepare(
-					"SELECT MAX(display_order) FROM {$table_titles} WHERE exam_id = %d AND subject_id = %d",
+					"SELECT MAX(display_order) FROM {$table_titles} WHERE exam_id = %d AND subject_id = %d AND book_id = %d",
 					$exam_id,
-					$subject_id
+					$subject_id,
+					$book_id
 				)
 			);
 			$display_order = $max_order + 1;
@@ -1302,6 +1613,7 @@ class IAQ_Practice_Sets {
 		$fields = array(
 			'exam_id'       => $exam_id,
 			'subject_id'    => $subject_id,
+			'book_id'       => $book_id,
 			'title'         => $title,
 			'slug'          => $slug,
 			'description'   => $description,
@@ -1310,12 +1622,12 @@ class IAQ_Practice_Sets {
 		);
 
 		if ( $id > 0 ) {
-			$wpdb->update( $table_titles, $fields, array( 'id' => $id ), array( '%d', '%d', '%s', '%s', '%s', '%d', '%s' ), array( '%d' ) );
+			$wpdb->update( $table_titles, $fields, array( 'id' => $id ), array( '%d', '%d', '%d', '%s', '%s', '%s', '%d', '%s' ), array( '%d' ) );
 			return $id;
 		}
 
 		$fields['created_at'] = current_time( 'mysql' );
-		$wpdb->insert( $table_titles, $fields, array( '%d', '%d', '%s', '%s', '%s', '%d', '%s', '%s' ) );
+		$wpdb->insert( $table_titles, $fields, array( '%d', '%d', '%d', '%s', '%s', '%s', '%d', '%s', '%s' ) );
 		return (int) $wpdb->insert_id;
 	}
 
@@ -1368,7 +1680,18 @@ class IAQ_Practice_Sets {
 		$main_titles = self::get_exam_subject_main_titles( $exam_id, $subject_id, 'active' );
 		$all_quizzes = self::get_exam_subject_quizzes( $exam_id, $subject_id, $status, $user_id );
 
-		$grouped = array();
+		return self::build_grouped_hierarchy( $main_titles, $all_quizzes );
+	}
+
+	/**
+	 * Shared helper: distribute quizzes into Main Titles folders and renumber per group.
+	 *
+	 * @param array $main_titles Array of Main Title objects.
+	 * @param array $all_quizzes Array of quiz objects.
+	 * @return array
+	 */
+	private static function build_grouped_hierarchy( array $main_titles, array $all_quizzes ) {
+		$grouped    = array();
 		$unassigned = array();
 
 		// Index titles

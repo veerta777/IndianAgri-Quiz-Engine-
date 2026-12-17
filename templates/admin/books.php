@@ -20,20 +20,25 @@ $exams    = IAQ_Examinations::get_examinations();
 
 // If managing practice sets for a specific book:
 if ( 'manage_sets' === $action && $book_id ) :
-	$book             = IAQ_Practice_Sets::get_book( $book_id );
-	$assigned_quizzes = IAQ_Practice_Sets::get_book_quizzes( $book_id, '' ); // Get all statuses for admin
-	$all_quizzes      = IAQ_Quiz_Builder::get_quizzes( array( 'per_page' => 200, 'orderby' => 'title', 'order' => 'ASC' ) );
-
-	// Filter out quizzes already assigned
-	$assigned_ids = array_map( function( $q ) { return (int) $q->id; }, $assigned_quizzes );
+	$book              = IAQ_Practice_Sets::get_book( $book_id );
+	$assigned_quizzes  = IAQ_Practice_Sets::get_book_quizzes( $book_id, '' ); // Get all statuses for admin
+	$main_titles       = IAQ_Practice_Sets::get_book_main_titles( $book_id, '' );
+	$grouped_hierarchy = IAQ_Practice_Sets::get_book_grouped_hierarchy( $book_id, '' );
+	$all_quizzes       = IAQ_Quiz_Builder::get_quizzes( array( 'per_page' => 200, 'orderby' => 'title', 'order' => 'ASC' ) );
+	$assigned_ids      = array_map( function( $q ) { return (int) $q->id; }, $assigned_quizzes );
+	$target_title_id   = isset( $_GET['title_id'] ) ? absint( $_GET['title_id'] ) : 0;
+	$edit_title_id     = isset( $_GET['edit_title_id'] ) ? absint( $_GET['edit_title_id'] ) : 0;
+	$editing_title     = $edit_title_id ? IAQ_Practice_Sets::get_book_main_title( $edit_title_id ) : null;
+	$next_set_number   = count( $assigned_quizzes ) + 1;
+	$next_title_order  = count( $main_titles ) + 1;
 	?>
 	<div class="wrap iaq-admin-wrap">
 		<div class="iaq-header-banner">
 			<div class="iaq-header-title">
-				<div class="iaq-header-badge"><?php esc_html_e( 'Practice by Book', 'indianagri-quiz-engine' ); ?></div>
+				<div class="iaq-header-badge"><?php esc_html_e( 'Practice by Book Hierarchy', 'indianagri-quiz-engine' ); ?></div>
 				<h1><?php printf( esc_html__( 'Manage Practice Sets: %s', 'indianagri-quiz-engine' ), esc_html( $book ? $book->title : '' ) ); ?></h1>
 				<p class="iaq-header-desc">
-					<?php esc_html_e( 'Assign existing quizzes, create new sets, and configure the display sequence (Practice Set 1, 2, 3...) for this book.', 'indianagri-quiz-engine' ); ?>
+					<?php esc_html_e( 'Organize book drills using the full hierarchy: Book → Main Titles (Chapters / Units) → Multiple Practice Sets → Questions.', 'indianagri-quiz-engine' ); ?>
 				</p>
 			</div>
 			<div class="iaq-header-actions" style="margin-top:12px;">
@@ -46,23 +51,86 @@ if ( 'manage_sets' === $action && $book_id ) :
 			</div>
 		</div>
 
-		<div class="iaq-two-col-layout" style="display:grid;grid-template-columns:360px 1fr;gap:24px;margin-top:20px;">
-		<?php $next_set_number = count( $assigned_quizzes ) + 1; ?>
 		<div class="iaq-two-col-layout" style="display:grid;grid-template-columns:380px 1fr;gap:24px;margin-top:20px;">
-			<!-- Form Column: Create Practice Set with Bulk Import -->
+			<!-- Form Column: Main Title + Create Practice Set with Bulk Import -->
 			<div class="iaq-form-column">
+				<!-- Card 0: Create or Edit Main Title -->
+				<div class="iaq-card" style="border: 2px solid <?php echo $editing_title ? '#ea580c' : '#0284c7'; ?>;margin-bottom:20px;">
+					<div class="iaq-card-header" style="background:<?php echo $editing_title ? '#fff7ed' : '#f0f9ff'; ?>;display:flex;justify-content:space-between;align-items:center;">
+						<h2 style="color:<?php echo $editing_title ? '#c2410c' : '#0369a1'; ?>;font-size:15px;margin:0;">
+							<span class="dashicons <?php echo $editing_title ? 'dashicons-edit' : 'dashicons-category'; ?>"></span>
+							<?php echo $editing_title ? esc_html__( '1. Edit / Rename Main Title', 'indianagri-quiz-engine' ) : esc_html__( '1. Add Main Title', 'indianagri-quiz-engine' ); ?>
+						</h2>
+						<span class="iaq-pill" style="background:<?php echo $editing_title ? '#ea580c' : '#0284c7'; ?>;color:#fff;font-size:10px;font-weight:700;text-transform:uppercase;">
+							<?php echo $editing_title ? esc_html__( 'Editing Title', 'indianagri-quiz-engine' ) : esc_html__( 'Step 1: Title', 'indianagri-quiz-engine' ); ?>
+						</span>
+					</div>
+					<div class="iaq-card-body">
+						<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=iaq-books&action=manage_sets&book_id=' . $book_id ) ); ?>">
+							<?php wp_nonce_field( 'iaq_save_book_main_title_nonce' ); ?>
+							<input type="hidden" name="book_id" value="<?php echo esc_attr( $book_id ); ?>">
+							<?php if ( $editing_title ) : ?>
+								<input type="hidden" name="id" value="<?php echo esc_attr( $editing_title->id ); ?>">
+							<?php endif; ?>
+
+							<div class="iaq-form-group">
+								<label for="book-main-title-name"><?php esc_html_e( 'Main Title Name', 'indianagri-quiz-engine' ); ?> <span class="iaq-required">*</span></label>
+								<input type="text" name="title" id="book-main-title-name" class="iaq-input iaq-full-width" placeholder="<?php esc_attr_e( 'e.g. Unit 1: General Agriculture', 'indianagri-quiz-engine' ); ?>" value="<?php echo esc_attr( $editing_title ? $editing_title->title : '' ); ?>" required>
+								<span class="iaq-card-help">
+									<?php echo $editing_title ? esc_html__( 'Renaming this title updates it immediately across the student portal.', 'indianagri-quiz-engine' ) : esc_html__( 'Chapter or unit folder under which practice sets will be grouped.', 'indianagri-quiz-engine' ); ?>
+								</span>
+							</div>
+
+							<div class="iaq-form-group">
+								<label for="book-main-title-order"><?php esc_html_e( 'Display Position / Order', 'indianagri-quiz-engine' ); ?></label>
+								<input type="number" min="1" name="display_order" id="book-main-title-order" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $editing_title ? $editing_title->display_order : $next_title_order ); ?>">
+							</div>
+
+							<div style="margin-top:14px;">
+								<button type="submit" name="iaq_save_book_main_title" class="iaq-btn iaq-full-width" style="background:<?php echo $editing_title ? '#ea580c' : '#0284c7'; ?>;color:#fff;font-weight:700;padding:8px 14px;">
+									<span class="dashicons <?php echo $editing_title ? 'dashicons-saved' : 'dashicons-plus-alt'; ?>"></span>
+									<?php echo $editing_title ? esc_html__( 'Save & Update Main Title', 'indianagri-quiz-engine' ) : esc_html__( '+ Create Main Title', 'indianagri-quiz-engine' ); ?>
+								</button>
+								<?php if ( $editing_title ) : ?>
+									<div style="margin-top:8px;text-align:center;">
+										<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-books&action=manage_sets&book_id=' . $book_id ) ); ?>" class="iaq-link" style="font-size:12px;color:#64748b;text-decoration:none;">
+											<?php esc_html_e( '← Cancel Editing / Create New Title', 'indianagri-quiz-engine' ); ?>
+										</a>
+									</div>
+								<?php endif; ?>
+							</div>
+						</form>
+					</div>
+				</div>
+
 				<!-- Card 1: 1-Click Create & Bulk Import -->
 				<div class="iaq-card" style="border: 2px solid #117E3A;">
 					<div class="iaq-card-header" style="background:#f0fdf4;display:flex;justify-content:space-between;align-items:center;">
 						<h2 style="color:#117E3A;font-size:15px;margin:0;">
-							<span class="dashicons dashicons-upload"></span> <?php printf( esc_html__( 'Create Practice Set %d & Import', 'indianagri-quiz-engine' ), $next_set_number ); ?>
+							<span class="dashicons dashicons-upload"></span> <?php printf( esc_html__( '2. Create Practice Set %d & Import', 'indianagri-quiz-engine' ), $next_set_number ); ?>
 						</h2>
-						<span class="iaq-pill" style="background:#117E3A;color:#fff;font-size:10px;font-weight:700;text-transform:uppercase;">1-Step Setup</span>
+						<span class="iaq-pill" style="background:#117E3A;color:#fff;font-size:10px;font-weight:700;text-transform:uppercase;">Step 2: Sets</span>
 					</div>
 					<div class="iaq-card-body">
 						<form method="post" enctype="multipart/form-data" action="<?php echo esc_url( admin_url( 'admin.php?page=iaq-books&action=manage_sets&book_id=' . $book_id ) ); ?>">
 							<?php wp_nonce_field( 'iaq_create_book_practice_set_nonce' ); ?>
 							<input type="hidden" name="book_id" value="<?php echo esc_attr( $book_id ); ?>">
+
+							<div class="iaq-form-group">
+								<label for="new-book-main-title"><?php esc_html_e( 'Select Main Title (Unit)', 'indianagri-quiz-engine' ); ?></label>
+								<select name="main_title_id" id="new-book-main-title" class="iaq-select iaq-full-width">
+									<option value="0"><?php esc_html_e( '— General (No Main Title) —', 'indianagri-quiz-engine' ); ?></option>
+									<?php foreach ( $main_titles as $mt ) : ?>
+										<option value="<?php echo esc_attr( $mt->id ); ?>" <?php selected( $target_title_id, $mt->id ); ?>>
+											<?php echo esc_html( $mt->title ); ?> (<?php echo esc_html( $mt->practice_set_count ); ?> Sets)
+										</option>
+									<?php endforeach; ?>
+								</select>
+							</div>
+
+							<div class="iaq-form-group" style="margin-top:-6px;">
+								<input type="text" name="new_main_title_inline" placeholder="<?php esc_attr_e( 'Or type new Main Title directly here...', 'indianagri-quiz-engine' ); ?>" class="iaq-input iaq-full-width" style="font-size:12px;">
+							</div>
 
 							<div class="iaq-form-group">
 								<label for="new-set-title"><?php esc_html_e( 'Practice Set Title', 'indianagri-quiz-engine' ); ?> <span class="iaq-required">*</span></label>
@@ -150,15 +218,25 @@ if ( 'manage_sets' === $action && $book_id ) :
 							<input type="hidden" name="book_id" value="<?php echo esc_attr( $book_id ); ?>">
 
 							<div class="iaq-form-group">
+								<label for="attach-book-main-title"><?php esc_html_e( 'Assign Under Main Title', 'indianagri-quiz-engine' ); ?></label>
+								<select name="main_title_id" id="attach-book-main-title" class="iaq-select iaq-full-width">
+									<option value="0"><?php esc_html_e( '— General (No Main Title) —', 'indianagri-quiz-engine' ); ?></option>
+									<?php foreach ( $main_titles as $mt ) : ?>
+										<option value="<?php echo esc_attr( $mt->id ); ?>" <?php selected( $target_title_id, $mt->id ); ?>>
+											<?php echo esc_html( $mt->title ); ?>
+										</option>
+									<?php endforeach; ?>
+								</select>
+							</div>
+
+							<div class="iaq-form-group">
 								<label for="assign-quiz-id"><?php esc_html_e( 'Select Quiz / Practice Set', 'indianagri-quiz-engine' ); ?> <span class="iaq-required">*</span></label>
 								<select name="quiz_id" id="assign-quiz-id" class="iaq-select iaq-full-width" required>
 									<option value=""><?php esc_html_e( '— Select a Practice Set —', 'indianagri-quiz-engine' ); ?></option>
 									<?php foreach ( $all_quizzes as $q ) : ?>
-										<?php if ( ! in_array( (int) $q->id, $assigned_ids, true ) ) : ?>
-											<option value="<?php echo esc_attr( $q->id ); ?>">
-												#<?php echo esc_html( $q->id ); ?>: <?php echo esc_html( $q->title ); ?> (<?php echo esc_html( $q->total_questions ); ?> Qs)
-											</option>
-										<?php endif; ?>
+										<option value="<?php echo esc_attr( $q->id ); ?>">
+											#<?php echo esc_html( $q->id ); ?>: <?php echo esc_html( $q->title ); ?> (<?php echo esc_html( $q->total_questions ); ?> Qs)<?php echo in_array( (int) $q->id, $assigned_ids, true ) ? ' [' . esc_html__( 'Already Assigned - Reassign', 'indianagri-quiz-engine' ) . ']' : ''; ?>
+										</option>
 									<?php endforeach; ?>
 								</select>
 							</div>
@@ -204,81 +282,162 @@ if ( 'manage_sets' === $action && $book_id ) :
 				<div class="iaq-card">
 					<div class="iaq-card-header" style="display:flex;justify-content:space-between;align-items:center;">
 						<h2>
-							<span class="dashicons dashicons-list-view"></span>
-							<?php printf( esc_html__( 'Assigned Practice Sets (%d)', 'indianagri-quiz-engine' ), count( $assigned_quizzes ) ); ?>
+							<span class="dashicons dashicons-networking"></span>
+							<?php printf( esc_html__( 'Main Titles & Practice Sets Hierarchy (%1$d Titles, %2$d Sets)', 'indianagri-quiz-engine' ), count( $main_titles ), count( $assigned_quizzes ) ); ?>
 						</h2>
 					</div>
-					<div class="iaq-card-body" style="padding:0;">
-						<?php if ( empty( $assigned_quizzes ) ) : ?>
+					<div class="iaq-card-body" style="padding:16px;">
+						<?php if ( empty( $main_titles ) && empty( $assigned_quizzes ) ) : ?>
 							<div style="padding:40px;text-align:center;color:#64748b;">
 								<span class="dashicons dashicons-book" style="font-size:48px;width:48px;height:48px;color:#cbd5e1;margin-bottom:12px;"></span>
-								<h3 style="margin:0 0 8px 0;color:#334155;"><?php esc_html_e( 'No Practice Sets Assigned Yet', 'indianagri-quiz-engine' ); ?></h3>
-								<p style="margin:0;font-size:13px;"><?php esc_html_e( 'Use the "Create Practice Set 1 & Import" form on the left to set up your first set with questions in one step.', 'indianagri-quiz-engine' ); ?></p>
+								<h3 style="margin:0 0 8px 0;color:#334155;"><?php esc_html_e( 'No Main Titles or Practice Sets Assigned Yet', 'indianagri-quiz-engine' ); ?></h3>
+								<p style="margin:0;font-size:13px;"><?php esc_html_e( 'Use "1. Add Main Title" on the left to organize chapters/units, then create Practice Sets under each title.', 'indianagri-quiz-engine' ); ?></p>
 							</div>
 						<?php else : ?>
-							<table class="iaq-admin-table" style="width:100%;border-collapse:collapse;">
-								<thead>
-									<tr style="background:#f8fafc;border-bottom:1px solid #e2e8f0;text-align:left;">
-										<th style="padding:12px 16px;width:70px;"><?php esc_html_e( 'Display #', 'indianagri-quiz-engine' ); ?></th>
-										<th style="padding:12px 16px;"><?php esc_html_e( 'Practice Set Title', 'indianagri-quiz-engine' ); ?></th>
-										<th style="padding:12px 16px;width:90px;"><?php esc_html_e( 'Questions', 'indianagri-quiz-engine' ); ?></th>
-										<th style="padding:12px 16px;width:80px;"><?php esc_html_e( 'Marks', 'indianagri-quiz-engine' ); ?></th>
-										<th style="padding:12px 16px;width:90px;"><?php esc_html_e( 'Duration', 'indianagri-quiz-engine' ); ?></th>
-										<th style="padding:12px 16px;width:80px;"><?php esc_html_e( 'Status', 'indianagri-quiz-engine' ); ?></th>
-										<th style="padding:12px 16px;text-align:right;width:180px;"><?php esc_html_e( 'Actions', 'indianagri-quiz-engine' ); ?></th>
-									</tr>
-								</thead>
-								<tbody>
-									<?php foreach ( $assigned_quizzes as $pq ) : ?>
-										<tr style="border-bottom:1px solid #f1f5f9;">
-											<td style="padding:12px 16px;font-weight:700;color:#117E3A;">
-												<?php printf( esc_html__( 'Set %d', 'indianagri-quiz-engine' ), esc_html( $pq->practice_set_number ) ); ?>
-											</td>
-											<td style="padding:12px 16px;">
-												<strong><?php echo esc_html( $pq->title ); ?></strong>
-												<div style="font-size:11px;color:#64748b;margin-top:2px;">
-													Quiz ID: #<?php echo esc_html( $pq->id ); ?>
-													<?php if ( ! empty( $pq->subject_name ) ) : ?>
-														&bull; <?php echo esc_html( $pq->subject_name ); ?>
-													<?php endif; ?>
-													&bull; <?php echo 'paid' === $pq->access_type ? '<span style="color:#d97706;">Paid</span>' : '<span style="color:#117E3A;">Free</span>'; ?>
-												</div>
-											</td>
-											<td style="padding:12px 16px;color:#475569;font-weight:600;">
-												<?php echo esc_html( $pq->total_questions ); ?> Qs
-											</td>
-											<td style="padding:12px 16px;color:#475569;">
-												<?php echo esc_html( $pq->total_marks ); ?>
-											</td>
-											<td style="padding:12px 16px;color:#475569;">
-												<?php echo $pq->duration_minutes > 0 ? esc_html( $pq->duration_minutes ) . 'm' : esc_html__( 'Untimed', 'indianagri-quiz-engine' ); ?>
-											</td>
-											<td style="padding:12px 16px;">
-												<span class="iaq-status-badge iaq-status-<?php echo esc_attr( $pq->status ); ?>">
-													<?php echo esc_html( ucfirst( $pq->status ) ); ?>
-												</span>
-											</td>
-											<td style="padding:12px 16px;text-align:right;">
-												<button type="button" class="iaq-table-action iaq-btn-trigger-modal" data-quiz-id="<?php echo esc_attr( $pq->id ); ?>" data-quiz-title="<?php echo esc_attr( $pq->title ); ?>" title="<?php esc_attr_e( 'Bulk Import Questions into this Set', 'indianagri-quiz-engine' ); ?>" style="color:#117E3A;background:none;border:none;cursor:pointer;">
-													<span class="dashicons dashicons-upload"></span>
-												</button>
-												<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-quizzes&action=manage_questions&id=' . $pq->id ) ); ?>" class="iaq-table-action" title="<?php esc_attr_e( 'Manage & View Questions', 'indianagri-quiz-engine' ); ?>">
-													<span class="dashicons dashicons-list-view"></span>
-												</a>
-												<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-quizzes&action=edit&id=' . $pq->id ) ); ?>" class="iaq-table-action" title="<?php esc_attr_e( 'Edit Quiz Settings', 'indianagri-quiz-engine' ); ?>">
+							<?php foreach ( $grouped_hierarchy as $group ) : ?>
+								<div class="iaq-main-title-block" style="border:1px solid #e2e8f0;border-radius:8px;margin-bottom:20px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.04);">
+									<div class="iaq-main-title-header" style="background:#f8fafc;padding:12px 16px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;">
+										<div style="display:flex;align-items:center;gap:10px;">
+											<span class="dashicons dashicons-portfolio" style="color:#0284c7;font-size:20px;width:20px;height:20px;"></span>
+											<h3 style="margin:0;font-size:15px;color:#0f172a;font-weight:700;">
+												<?php echo esc_html( $group['title'] ); ?>
+											</h3>
+											<span class="iaq-pill" style="background:#e0f2fe;color:#0369a1;font-size:11px;font-weight:700;">
+												<?php printf( esc_html__( '%d Practice Sets', 'indianagri-quiz-engine' ), count( $group['practice_sets'] ) ); ?>
+											</span>
+										</div>
+										<div style="display:flex;align-items:center;gap:8px;">
+											<?php if ( ! empty( $group['id'] ) ) : ?>
+												<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-books&action=manage_sets&book_id=' . $book_id . '&edit_title_id=' . $group['id'] ) ); ?>" class="iaq-table-action" style="color:#0284c7;" title="<?php esc_attr_e( 'Edit / Rename this Main Title', 'indianagri-quiz-engine' ); ?>">
 													<span class="dashicons dashicons-edit"></span>
 												</a>
-												<a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin.php?page=iaq-books&action=manage_sets&book_id=' . $book_id . '&iaq_action=remove_book_quiz&quiz_id=' . $pq->id ), 'iaq_remove_book_quiz_' . $book_id . '_' . $pq->id ) ); ?>" class="iaq-table-action iaq-action-delete" title="<?php esc_attr_e( 'Detach from this book', 'indianagri-quiz-engine' ); ?>" onclick="return confirm('<?php esc_attr_e( 'Are you sure you want to remove this practice set from this book? The quiz and its questions will remain in the system.', 'indianagri-quiz-engine' ); ?>');">
-													<span class="dashicons dashicons-no-alt"></span>
+												<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-books&action=manage_sets&book_id=' . $book_id . '&title_id=' . $group['id'] ) ); ?>" class="iaq-btn iaq-btn-outline" style="padding:3px 8px;font-size:11px;" title="<?php esc_attr_e( 'Preselect this Main Title to add sets', 'indianagri-quiz-engine' ); ?>">
+													<span class="dashicons dashicons-plus-alt" style="font-size:12px;vertical-align:middle;"></span> <?php esc_html_e( '+ Add Set', 'indianagri-quiz-engine' ); ?>
 												</a>
-											</td>
-										</tr>
-									<?php endforeach; ?>
-								</tbody>
-							</table>
+												<a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin.php?page=iaq-books&action=manage_sets&book_id=' . $book_id . '&iaq_action=delete_book_main_title&title_id=' . $group['id'] ), 'iaq_delete_book_main_title_' . $group['id'] ) ); ?>" class="iaq-table-action iaq-action-delete" title="<?php esc_attr_e( 'Delete this Main Title (quizzes remain preserved)', 'indianagri-quiz-engine' ); ?>" onclick="return confirm('<?php esc_attr_e( 'Are you sure you want to delete this Main Title? Any practice sets under it will remain in the system.', 'indianagri-quiz-engine' ); ?>');">
+													<span class="dashicons dashicons-trash"></span>
+												</a>
+											<?php endif; ?>
+										</div>
+									</div>
+
+									<?php if ( empty( $group['practice_sets'] ) ) : ?>
+										<div style="padding:20px;text-align:center;color:#64748b;font-size:13px;">
+											<?php esc_html_e( 'No practice sets attached to this Main Title yet. Use the form on the left to add sets.', 'indianagri-quiz-engine' ); ?>
+										</div>
+									<?php else : ?>
+										<table class="iaq-admin-table" style="width:100%;border-collapse:collapse;">
+											<thead>
+												<tr style="background:#ffffff;border-bottom:1px solid #e2e8f0;text-align:left;font-size:12px;color:#64748b;">
+													<th style="padding:10px 14px;width:75px;"><?php esc_html_e( 'Set #', 'indianagri-quiz-engine' ); ?></th>
+													<th style="padding:10px 14px;"><?php esc_html_e( 'Practice Set Title', 'indianagri-quiz-engine' ); ?></th>
+													<th style="padding:10px 14px;width:80px;"><?php esc_html_e( 'Questions', 'indianagri-quiz-engine' ); ?></th>
+													<th style="padding:10px 14px;width:70px;"><?php esc_html_e( 'Marks', 'indianagri-quiz-engine' ); ?></th>
+													<th style="padding:10px 14px;width:80px;"><?php esc_html_e( 'Duration', 'indianagri-quiz-engine' ); ?></th>
+													<th style="padding:10px 14px;width:75px;"><?php esc_html_e( 'Status', 'indianagri-quiz-engine' ); ?></th>
+													<th style="padding:10px 14px;text-align:right;width:170px;"><?php esc_html_e( 'Actions', 'indianagri-quiz-engine' ); ?></th>
+												</tr>
+											</thead>
+											<tbody>
+												<?php foreach ( $group['practice_sets'] as $pq ) : ?>
+													<tr style="border-bottom:1px solid #f1f5f9;">
+														<td style="padding:10px 14px;font-weight:700;color:#117E3A;">
+															<?php printf( esc_html__( 'Set %d', 'indianagri-quiz-engine' ), esc_html( $pq->practice_set_number ) ); ?>
+														</td>
+														<td style="padding:10px 14px;">
+															<strong><?php echo esc_html( $pq->title ); ?></strong>
+															<div style="font-size:11px;color:#64748b;margin-top:2px;">
+																Quiz ID: #<?php echo esc_html( $pq->id ); ?>
+																<?php if ( ! empty( $pq->subject_name ) ) : ?>
+																	&bull; <?php echo esc_html( $pq->subject_name ); ?>
+																<?php endif; ?>
+																&bull; <?php echo 'paid' === $pq->access_type ? '<span style="color:#d97706;">Paid</span>' : '<span style="color:#117E3A;">Free</span>'; ?>
+															</div>
+														</td>
+														<td style="padding:10px 14px;color:#475569;font-weight:600;"><?php echo esc_html( $pq->total_questions ); ?> Qs</td>
+														<td style="padding:10px 14px;color:#475569;"><?php echo esc_html( $pq->total_marks ); ?></td>
+														<td style="padding:10px 14px;color:#475569;">
+															<?php echo $pq->duration_minutes > 0 ? esc_html( $pq->duration_minutes ) . 'm' : esc_html__( 'Untimed', 'indianagri-quiz-engine' ); ?>
+														</td>
+														<td style="padding:10px 14px;">
+															<span class="iaq-status-badge iaq-status-<?php echo esc_attr( $pq->status ); ?>">
+																<?php echo esc_html( ucfirst( $pq->status ) ); ?>
+															</span>
+														</td>
+														<td style="padding:10px 14px;text-align:right;">
+															<button type="button" class="iaq-table-action iaq-btn-trigger-move-modal" data-quiz-id="<?php echo esc_attr( $pq->id ); ?>" data-quiz-title="<?php echo esc_attr( $pq->title ); ?>" data-current-title-id="<?php echo esc_attr( isset( $pq->main_title_id ) ? $pq->main_title_id : 0 ); ?>" data-sort-order="<?php echo esc_attr( isset( $pq->book_sort_order ) ? $pq->book_sort_order : 1 ); ?>" title="<?php esc_attr_e( 'Change / Move to Another Main Title', 'indianagri-quiz-engine' ); ?>" style="color:#0284c7;background:none;border:none;cursor:pointer;">
+																<span class="dashicons dashicons-randomize"></span>
+															</button>
+															<button type="button" class="iaq-table-action iaq-btn-trigger-modal" data-quiz-id="<?php echo esc_attr( $pq->id ); ?>" data-quiz-title="<?php echo esc_attr( $pq->title ); ?>" title="<?php esc_attr_e( 'Bulk Import Questions into this Set', 'indianagri-quiz-engine' ); ?>" style="color:#117E3A;background:none;border:none;cursor:pointer;">
+																<span class="dashicons dashicons-upload"></span>
+															</button>
+															<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-quizzes&action=manage_questions&id=' . $pq->id ) ); ?>" class="iaq-table-action" title="<?php esc_attr_e( 'Manage & View Questions', 'indianagri-quiz-engine' ); ?>">
+																<span class="dashicons dashicons-list-view"></span>
+															</a>
+															<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-quizzes&action=edit&id=' . $pq->id ) ); ?>" class="iaq-table-action" title="<?php esc_attr_e( 'Edit Quiz Settings', 'indianagri-quiz-engine' ); ?>">
+																<span class="dashicons dashicons-edit"></span>
+															</a>
+															<a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin.php?page=iaq-books&action=manage_sets&book_id=' . $book_id . '&iaq_action=remove_book_quiz&quiz_id=' . $pq->id ), 'iaq_remove_book_quiz_' . $book_id . '_' . $pq->id ) ); ?>" class="iaq-table-action iaq-action-delete" title="<?php esc_attr_e( 'Detach from this book', 'indianagri-quiz-engine' ); ?>" onclick="return confirm('<?php esc_attr_e( 'Are you sure you want to remove this practice set from this book? The quiz and its questions will remain in the system.', 'indianagri-quiz-engine' ); ?>');">
+																<span class="dashicons dashicons-no-alt"></span>
+															</a>
+														</td>
+													</tr>
+												<?php endforeach; ?>
+											</tbody>
+										</table>
+									<?php endif; ?>
+								</div>
+							<?php endforeach; ?>
 						<?php endif; ?>
 					</div>
 				</div>
+			</div>
+		</div>
+
+		<!-- Modal: Move Book Practice Set to Another Main Title -->
+		<div id="iaq-move-set-modal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(15,23,42,0.6);z-index:99999;align-items:center;justify-content:center;">
+			<div style="background:#fff;border-radius:8px;max-width:500px;width:90%;box-shadow:0 10px 25px rgba(0,0,0,0.2);overflow:hidden;">
+				<div style="padding:16px 20px;background:#f8fafc;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;">
+					<h3 style="margin:0;font-size:16px;color:#0f172a;display:flex;align-items:center;gap:8px;">
+						<span class="dashicons dashicons-randomize" style="color:#0284c7;"></span>
+						<span><?php esc_html_e( 'Move Practice Set to Another Main Title', 'indianagri-quiz-engine' ); ?></span>
+					</h3>
+					<button type="button" onclick="document.getElementById('iaq-move-set-modal').style.display='none';" style="background:none;border:none;cursor:pointer;color:#64748b;font-size:20px;">&times;</button>
+				</div>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=iaq-books&action=manage_sets&book_id=' . $book_id ) ); ?>" style="padding:20px;">
+					<?php wp_nonce_field( 'iaq_move_book_practice_set_main_title_nonce' ); ?>
+					<input type="hidden" name="book_id" value="<?php echo esc_attr( $book_id ); ?>">
+					<input type="hidden" name="quiz_id" id="iaq-move-quiz-id" value="0">
+
+					<div style="margin-bottom:16px;background:#f0f9ff;padding:12px;border:1px solid #bae6fd;border-radius:6px;">
+						<div style="font-size:11px;color:#0369a1;font-weight:700;text-transform:uppercase;"><?php esc_html_e( 'Selected Practice Set', 'indianagri-quiz-engine' ); ?></div>
+						<div id="iaq-move-quiz-title" style="font-size:14px;font-weight:700;color:#0f172a;margin-top:4px;"></div>
+					</div>
+
+					<div class="iaq-form-group" style="margin-bottom:14px;">
+						<label for="iaq-move-target-title" style="display:block;font-weight:600;margin-bottom:6px;font-size:13px;"><?php esc_html_e( 'Select Target Main Title (Unit)', 'indianagri-quiz-engine' ); ?> <span class="iaq-required">*</span></label>
+						<select name="main_title_id" id="iaq-move-target-title" class="iaq-select iaq-full-width" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;">
+							<option value="0"><?php esc_html_e( '— General (No Main Title) —', 'indianagri-quiz-engine' ); ?></option>
+							<?php foreach ( $main_titles as $mt ) : ?>
+								<option value="<?php echo esc_attr( $mt->id ); ?>">
+									<?php echo esc_html( $mt->title ); ?> (<?php echo esc_html( $mt->practice_set_count ); ?> Sets)
+								</option>
+							<?php endforeach; ?>
+						</select>
+					</div>
+
+					<div class="iaq-form-group" style="margin-bottom:16px;">
+						<label for="iaq-move-sort-order" style="display:block;font-weight:600;margin-bottom:6px;font-size:13px;"><?php esc_html_e( 'Display Position / Sort Order', 'indianagri-quiz-engine' ); ?></label>
+						<input type="number" min="1" name="sort_order" id="iaq-move-sort-order" class="iaq-input iaq-full-width" style="width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px;" value="1">
+					</div>
+
+					<div style="display:flex;justify-content:flex-end;gap:10px;">
+						<button type="button" class="iaq-btn iaq-btn-outline" onclick="document.getElementById('iaq-move-set-modal').style.display='none';"><?php esc_html_e( 'Cancel', 'indianagri-quiz-engine' ); ?></button>
+						<button type="submit" name="iaq_move_book_practice_set_main_title" class="iaq-btn iaq-btn-primary" style="background:#0284c7;">
+							<span class="dashicons dashicons-randomize"></span> <?php esc_html_e( 'Move Practice Set', 'indianagri-quiz-engine' ); ?>
+						</button>
+					</div>
+				</form>
 			</div>
 		</div>
 
@@ -330,6 +489,27 @@ if ( 'manage_sets' === $action && $book_id ) :
 					modalQuizId.value = qid;
 					modalTitle.textContent = 'Import Questions to: ' + title;
 					modal.style.display = 'flex';
+				});
+			});
+
+			var moveTriggers      = document.querySelectorAll('.iaq-btn-trigger-move-modal');
+			var moveModal         = document.getElementById('iaq-move-set-modal');
+			var moveQuizIdInput   = document.getElementById('iaq-move-quiz-id');
+			var moveQuizTitleEl   = document.getElementById('iaq-move-quiz-title');
+			var moveTargetSelect  = document.getElementById('iaq-move-target-title');
+			var moveSortOrderInput = document.getElementById('iaq-move-sort-order');
+
+			moveTriggers.forEach(function(btn) {
+				btn.addEventListener('click', function() {
+					var qid        = this.getAttribute('data-quiz-id');
+					var title      = this.getAttribute('data-quiz-title');
+					var curTitleId = this.getAttribute('data-current-title-id');
+					var sortOrder  = this.getAttribute('data-sort-order');
+					if (moveQuizIdInput) moveQuizIdInput.value = qid;
+					if (moveQuizTitleEl) moveQuizTitleEl.textContent = title + ' (Quiz #' + qid + ')';
+					if (moveTargetSelect && curTitleId !== null) moveTargetSelect.value = curTitleId;
+					if (moveSortOrderInput && sortOrder) moveSortOrderInput.value = sortOrder;
+					if (moveModal) moveModal.style.display = 'flex';
 				});
 			});
 		});

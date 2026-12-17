@@ -167,6 +167,7 @@ CREATE TABLE {$table_quizzes} (
   quiz_type enum('practice','mock','previous_year') NOT NULL DEFAULT 'practice',
   subject_id bigint(20) unsigned DEFAULT NULL,
   topic_id bigint(20) unsigned DEFAULT NULL,
+  subject_main_title_id bigint(20) unsigned NOT NULL DEFAULT 0,
   exam_category varchar(100) NOT NULL DEFAULT 'General',
   total_questions int(11) NOT NULL DEFAULT 0,
   total_marks decimal(7,2) NOT NULL DEFAULT 0.00,
@@ -200,6 +201,7 @@ CREATE TABLE {$table_quizzes} (
   KEY idx_status (status),
   KEY idx_exam_cat (exam_category),
   KEY idx_subject_id (subject_id),
+  KEY idx_subj_main_title (subject_main_title_id),
   KEY idx_status_type (status, quiz_type)
 ) {$charset_collate};
 
@@ -379,12 +381,14 @@ CREATE TABLE {$table_books} (
 CREATE TABLE {$table_book_quizzes} (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
   book_id bigint(20) unsigned NOT NULL,
+  main_title_id bigint(20) unsigned NOT NULL DEFAULT 0,
   quiz_id bigint(20) unsigned NOT NULL,
   sort_order int(11) NOT NULL DEFAULT 0,
   created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY  (id),
   UNIQUE KEY uq_book_quiz (book_id,quiz_id),
   KEY idx_book_id (book_id),
+  KEY idx_main_title (main_title_id),
   KEY idx_quiz_id (quiz_id),
   KEY idx_sort_order (sort_order)
 ) {$charset_collate};
@@ -404,8 +408,9 @@ CREATE TABLE {$table_exam_subjects} (
 
 CREATE TABLE {$table_exam_subject_titles} (
   id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
-  exam_id bigint(20) unsigned NOT NULL,
-  subject_id bigint(20) unsigned NOT NULL,
+  exam_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  subject_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  book_id bigint(20) unsigned NOT NULL DEFAULT 0,
   title varchar(255) NOT NULL,
   slug varchar(191) DEFAULT NULL,
   description text DEFAULT NULL,
@@ -415,6 +420,7 @@ CREATE TABLE {$table_exam_subject_titles} (
   updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY  (id),
   KEY idx_exam_subj (exam_id,subject_id),
+  KEY idx_book_id (book_id),
   KEY idx_display_order (display_order),
   KEY idx_status (status)
 ) {$charset_collate};
@@ -539,12 +545,33 @@ CREATE TABLE {$table_mock_test_relations} (
 
 		dbDelta( $sql );
 
-		// Ensure main_title_id column exists on exam_subject_quizzes table
-		$table_esq = self::get_table_name( 'exam_subject_quizzes' );
+		// Ensure main_title_id column exists on exam_subject_quizzes and book_quizzes, book_id on exam_subject_titles, and subject_main_title_id on quizzes
+		$table_esq    = self::get_table_name( 'exam_subject_quizzes' );
+		$table_bq_col = self::get_table_name( 'book_quizzes' );
+		$table_titles = self::get_table_name( 'exam_subject_titles' );
+		$table_q_col  = self::get_table_name( 'quizzes' );
 		if ( ! empty( $table_esq ) ) {
 			$col_check = $wpdb->get_results( $wpdb->prepare( "SHOW COLUMNS FROM {$table_esq} LIKE %s", 'main_title_id' ) );
 			if ( empty( $col_check ) ) {
 				$wpdb->query( "ALTER TABLE {$table_esq} ADD COLUMN main_title_id bigint(20) unsigned NOT NULL DEFAULT 0 AFTER subject_id, ADD INDEX idx_main_title (main_title_id)" );
+			}
+		}
+		if ( ! empty( $table_bq_col ) ) {
+			$col_check = $wpdb->get_results( $wpdb->prepare( "SHOW COLUMNS FROM {$table_bq_col} LIKE %s", 'main_title_id' ) );
+			if ( empty( $col_check ) ) {
+				$wpdb->query( "ALTER TABLE {$table_bq_col} ADD COLUMN main_title_id bigint(20) unsigned NOT NULL DEFAULT 0 AFTER book_id, ADD INDEX idx_main_title (main_title_id)" );
+			}
+		}
+		if ( ! empty( $table_titles ) ) {
+			$col_check = $wpdb->get_results( $wpdb->prepare( "SHOW COLUMNS FROM {$table_titles} LIKE %s", 'book_id' ) );
+			if ( empty( $col_check ) ) {
+				$wpdb->query( "ALTER TABLE {$table_titles} ADD COLUMN book_id bigint(20) unsigned NOT NULL DEFAULT 0 AFTER subject_id, ADD INDEX idx_book_id (book_id)" );
+			}
+		}
+		if ( ! empty( $table_q_col ) ) {
+			$col_check = $wpdb->get_results( $wpdb->prepare( "SHOW COLUMNS FROM {$table_q_col} LIKE %s", 'subject_main_title_id' ) );
+			if ( empty( $col_check ) ) {
+				$wpdb->query( "ALTER TABLE {$table_q_col} ADD COLUMN subject_main_title_id bigint(20) unsigned NOT NULL DEFAULT 0 AFTER topic_id, ADD INDEX idx_subj_main_title (subject_main_title_id)" );
 			}
 		}
 
