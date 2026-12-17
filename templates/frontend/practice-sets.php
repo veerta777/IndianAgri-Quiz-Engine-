@@ -657,25 +657,9 @@ $render_ps_folder_hierarchy = function( $grouped_list, $flat_quizzes, $fallback_
 		</div>
 
 		<?php
-		// Ensure standard 3 books are always present even if database table is unseeded
+		// Ensure standard books fallback is present if database table is unseeded
 		if ( empty( $books ) ) {
 			$books = array(
-				(object) array(
-					'id'                  => 1,
-					'title'               => 'A Competitive Book of Agriculture',
-					'slug'                => 'competitive-book-of-agriculture',
-					'author'              => 'Nem Raj Sundha',
-					'description'         => 'Comprehensive handbook covering General Agriculture, Agronomy, Soil Science, Genetics and allied subjects for ICAR, JRF, and State PSCs.',
-					'cover_image_url'     => '',
-					'subject_id'          => 0,
-					'examination_id'      => 0,
-					'access_type'         => 'paid',
-					'display_order'       => 1,
-					'status'              => 'published',
-					'subject_name'        => null,
-					'examination_name'    => null,
-					'practice_sets_count' => 69,
-				),
 				(object) array(
 					'id'                  => 4,
 					'title'               => 'Instant Horticulture',
@@ -686,7 +670,7 @@ $render_ps_folder_hierarchy = function( $grouped_list, $flat_quizzes, $fallback_
 					'subject_id'          => 4,
 					'examination_id'      => 0,
 					'access_type'         => 'paid',
-					'display_order'       => 2,
+					'display_order'       => 1,
 					'status'              => 'published',
 					'subject_name'        => 'Horticulture',
 					'examination_name'    => null,
@@ -702,7 +686,7 @@ $render_ps_folder_hierarchy = function( $grouped_list, $flat_quizzes, $fallback_
 					'subject_id'          => 0,
 					'examination_id'      => 0,
 					'access_type'         => 'paid',
-					'display_order'       => 3,
+					'display_order'       => 2,
 					'status'              => 'published',
 					'subject_name'        => 'Mixed Subjects',
 					'examination_name'    => null,

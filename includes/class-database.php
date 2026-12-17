@@ -589,6 +589,32 @@ CREATE TABLE {$table_mock_test_relations} (
 		$wpdb->query( "UPDATE {$table_quizzes} SET shuffle_questions = 1 WHERE shuffle_questions = 0" );
 		$wpdb->query( "UPDATE {$table_quizzes} SET shuffle_options = 1 WHERE shuffle_options = 0" );
 
+		// Remove deprecated "A Competitive Book of Agriculture" default book entry on upgrade (preserving quizzes & questions).
+		if ( ! defined( 'IAQ_TESTING' ) && ! empty( $table_books ) ) {
+			$deprecated_book_ids = $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT id FROM {$table_books} WHERE slug = %s OR title = %s",
+					'competitive-book-of-agriculture',
+					'A Competitive Book of Agriculture'
+				)
+			);
+			if ( ! empty( $deprecated_book_ids ) ) {
+				foreach ( $deprecated_book_ids as $dep_bid ) {
+					$dep_bid = absint( $dep_bid );
+					if ( ! $dep_bid ) {
+						continue;
+					}
+					if ( ! empty( $table_bq ) ) {
+						$wpdb->delete( $table_bq, array( 'book_id' => $dep_bid ), array( '%d' ) );
+					}
+					if ( ! empty( $table_titles ) ) {
+						$wpdb->delete( $table_titles, array( 'book_id' => $dep_bid ), array( '%d' ) );
+					}
+					$wpdb->delete( $table_books, array( 'id' => $dep_bid ), array( '%d' ) );
+				}
+			}
+		}
+
 		update_option( 'iaq_db_version', IAQ_DB_VERSION );
 	}
 
@@ -809,21 +835,12 @@ CREATE TABLE {$table_mock_test_relations} (
 		if ( 0 === $existing_books ) {
 			$default_books = array(
 				array(
-					'title'           => 'A Competitive Book of Agriculture',
-					'slug'            => 'competitive-book-of-agriculture',
-					'author'          => 'Nem Raj Sundha',
-					'description'     => 'Comprehensive handbook covering General Agriculture, Agronomy, Soil Science, Genetics and allied subjects for ICAR, JRF, and State PSCs.',
-					'access_type'     => 'paid',
-					'display_order'   => 1,
-					'status'          => 'published',
-				),
-				array(
 					'title'           => 'Fundamentals of Agriculture (Vol 1 & 2)',
 					'slug'            => 'fundamentals-of-agriculture',
 					'author'          => 'Dr. Arun Katyayan',
 					'description'     => 'In-depth conceptual study reference for Agronomy, Soil Science, Agricultural Extension, and Crop Physiology.',
 					'access_type'     => 'paid',
-					'display_order'   => 2,
+					'display_order'   => 1,
 					'status'          => 'published',
 				),
 				array(
@@ -832,7 +849,7 @@ CREATE TABLE {$table_mock_test_relations} (
 					'author'          => 'Dr. D.K. Das',
 					'description'     => 'Specialized objective review handbook for Soil Physics, Soil Chemistry, Fertility and Nutrient Management.',
 					'access_type'     => 'paid',
-					'display_order'   => 3,
+					'display_order'   => 2,
 					'status'          => 'published',
 				),
 			);

@@ -429,11 +429,6 @@ class IAQ_Practice_Sets {
 		$title    = ! empty( $book->title ) ? strtolower( $book->title ) : '';
 		$author   = ! empty( $book->author ) ? strtolower( $book->author ) : '';
 
-		if ( strpos( $author, 'sunda' ) !== false || strpos( $title, 'competitive' ) !== false || strpos( $author, 'nem raj' ) !== false ) {
-			$keywords[] = 'NR Sunda';
-			$keywords[] = 'Nem Raj';
-			$keywords[] = 'Sunda';
-		}
 		if ( strpos( $author, 'kantwa' ) !== false || strpos( $title, 'objective' ) !== false ) {
 			$keywords[] = 'SR Kantwa';
 			$keywords[] = 'Kantwa';

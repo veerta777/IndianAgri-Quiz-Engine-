@@ -21,11 +21,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // Plugin constants.
 if ( ! defined( 'IAQ_VERSION' ) ) {
-	define( 'IAQ_VERSION', '3.4.2' );
+	define( 'IAQ_VERSION', '3.4.3' );
 }
 
 if ( ! defined( 'IAQ_DB_VERSION' ) ) {
-	define( 'IAQ_DB_VERSION', '1.6.2' );
+	define( 'IAQ_DB_VERSION', '1.6.3' );
 }
 
 if ( ! defined( 'IAQ_PLUGIN_DIR' ) ) {
