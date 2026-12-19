@@ -271,6 +271,11 @@ class IAQ_Admin {
 			? 'assets/js/admin.min.js'
 			: 'assets/js/admin.js';
 
+		// Enable WordPress Media Library picker on Books management screen.
+		if ( false !== strpos( $hook_suffix, 'iaq-books' ) && function_exists( 'wp_enqueue_media' ) ) {
+			wp_enqueue_media();
+		}
+
 		wp_enqueue_style(
 			'iaq-admin-styles',
 			IAQ_PLUGIN_URL . $admin_css,
@@ -746,12 +751,57 @@ class IAQ_Admin {
 		// 26. Save Book.
 		if ( isset( $_POST['iaq_save_book'] ) ) {
 			check_admin_referer( 'iaq_save_book_nonce' );
-			$res = IAQ_Practice_Sets::save_book( $_POST );
-			if ( is_wp_error( $res ) ) {
-				$this->add_notice( 'error', $res->get_error_message() );
+			$book_data    = $_POST;
+			$upload_error = '';
+
+			if ( ! empty( $_FILES['book_cover_file']['name'] ) && ! empty( $_FILES['book_cover_file']['tmp_name'] ) && is_uploaded_file( $_FILES['book_cover_file']['tmp_name'] ) ) {
+				if ( ! function_exists( 'wp_handle_upload' ) ) {
+					require_once ABSPATH . 'wp-admin/includes/file.php';
+				}
+				if ( ! function_exists( 'media_handle_upload' ) ) {
+					require_once ABSPATH . 'wp-admin/includes/media.php';
+				}
+				if ( ! function_exists( 'wp_generate_attachment_metadata' ) ) {
+					require_once ABSPATH . 'wp-admin/includes/image.php';
+				}
+
+				$allowed_mimes = array(
+					'jpg|jpeg|jpe' => 'image/jpeg',
+					'png'          => 'image/png',
+					'gif'          => 'image/gif',
+					'webp'         => 'image/webp',
+				);
+				$filetype = wp_check_filetype_and_ext(
+					$_FILES['book_cover_file']['tmp_name'],
+					sanitize_file_name( wp_unslash( $_FILES['book_cover_file']['name'] ) ),
+					$allowed_mimes
+				);
+
+				if ( empty( $filetype['type'] ) ) {
+					$upload_error = __( 'Invalid image format. Please upload a JPG, PNG, GIF, or WebP image.', 'indianagri-quiz-engine' );
+				} else {
+					$attachment_id = media_handle_upload( 'book_cover_file', 0 );
+					if ( is_wp_error( $attachment_id ) ) {
+						$upload_error = $attachment_id->get_error_message();
+					} else {
+						$uploaded_url = wp_get_attachment_url( $attachment_id );
+						if ( ! empty( $uploaded_url ) ) {
+							$book_data['cover_image_url'] = $uploaded_url;
+						}
+					}
+				}
+			}
+
+			if ( ! empty( $upload_error ) ) {
+				$this->add_notice( 'error', $upload_error );
 			} else {
-				wp_safe_redirect( add_query_arg( array( 'page' => 'iaq-books', 'message' => 'book_saved' ), admin_url( 'admin.php' ) ) );
-				exit;
+				$res = IAQ_Practice_Sets::save_book( $book_data );
+				if ( is_wp_error( $res ) ) {
+					$this->add_notice( 'error', $res->get_error_message() );
+				} else {
+					wp_safe_redirect( add_query_arg( array( 'page' => 'iaq-books', 'message' => 'book_saved' ), admin_url( 'admin.php' ) ) );
+					exit;
+				}
 			}
 		}
 

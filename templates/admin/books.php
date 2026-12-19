@@ -545,7 +545,7 @@ $books = IAQ_Practice_Sets::get_books( array( 'status' => '' ) );
 					</h2>
 				</div>
 				<div class="iaq-card-body">
-					<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=iaq-books' ) ); ?>">
+					<form method="post" enctype="multipart/form-data" action="<?php echo esc_url( admin_url( 'admin.php?page=iaq-books' ) ); ?>">
 						<?php wp_nonce_field( 'iaq_save_book_nonce' ); ?>
 						<?php if ( $edit_book ) : ?>
 							<input type="hidden" name="id" value="<?php echo esc_attr( $edit_book->id ); ?>">
@@ -566,10 +566,29 @@ $books = IAQ_Practice_Sets::get_books( array( 'status' => '' ) );
 							<input type="text" name="slug" id="book-slug" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $edit_book ? $edit_book->slug : '' ); ?>" placeholder="<?php esc_attr_e( 'e.g., nem-raj-sundha-agriculture', 'indianagri-quiz-engine' ); ?>">
 						</div>
 
+						<?php $current_cover = $edit_book && ! empty( $edit_book->cover_image_url ) ? $edit_book->cover_image_url : ''; ?>
 						<div class="iaq-form-group">
-							<label for="book-cover"><?php esc_html_e( 'Cover Image URL', 'indianagri-quiz-engine' ); ?></label>
-							<input type="url" name="cover_image_url" id="book-cover" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $edit_book ? $edit_book->cover_image_url : '' ); ?>" placeholder="https://example.com/images/book-cover.jpg">
-							<span class="iaq-card-help"><?php esc_html_e( 'Direct URL to book cover graphic. A handsome placeholder badge is rendered if blank.', 'indianagri-quiz-engine' ); ?></span>
+							<label for="book-cover-file"><?php esc_html_e( 'Book Cover Image', 'indianagri-quiz-engine' ); ?></label>
+							<input type="hidden" name="cover_image_url" id="book-cover" value="<?php echo esc_attr( $current_cover ); ?>">
+
+							<div style="display:flex;align-items:center;gap:12px;padding:10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;margin-bottom:8px;">
+								<div id="iaq-book-cover-preview-wrap" style="width:54px;height:70px;border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#ffffff;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+									<img id="iaq-book-cover-preview" src="<?php echo esc_url( $current_cover ); ?>" alt="" style="width:100%;height:100%;object-fit:cover;<?php echo empty( $current_cover ) ? 'display:none;' : ''; ?>">
+									<span id="iaq-book-cover-placeholder" class="dashicons dashicons-book-alt" style="font-size:26px;width:26px;height:26px;color:#94a3b8;<?php echo ! empty( $current_cover ) ? 'display:none;' : ''; ?>"></span>
+								</div>
+								<div style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:0;">
+									<div style="display:flex;gap:6px;flex-wrap:wrap;">
+										<button type="button" id="iaq-select-book-cover-btn" class="iaq-btn iaq-btn-outline" style="padding:5px 10px;font-size:12px;">
+											<span class="dashicons dashicons-format-image" style="font-size:14px;width:14px;height:14px;"></span> <?php esc_html_e( 'Select / Upload Image', 'indianagri-quiz-engine' ); ?>
+										</button>
+										<button type="button" id="iaq-remove-book-cover-btn" class="iaq-btn iaq-btn-outline" style="padding:5px 10px;font-size:12px;color:#dc2626;border-color:#fecaca;<?php echo empty( $current_cover ) ? 'display:none;' : ''; ?>">
+											<?php esc_html_e( 'Remove', 'indianagri-quiz-engine' ); ?>
+										</button>
+									</div>
+									<input type="file" name="book_cover_file" id="book-cover-file" accept="image/jpeg,image/png,image/gif,image/webp" style="font-size:11.5px;max-width:100%;">
+								</div>
+							</div>
+							<span class="iaq-card-help"><?php esc_html_e( 'Upload an image file or choose from WordPress Media Library (JPG, PNG, WebP).', 'indianagri-quiz-engine' ); ?></span>
 						</div>
 
 						<div class="iaq-form-group">
@@ -738,3 +757,76 @@ $books = IAQ_Practice_Sets::get_books( array( 'status' => '' ) );
 		</div>
 	</div>
 </div>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+	var urlInput   = document.getElementById('book-cover');
+	var fileInput  = document.getElementById('book-cover-file');
+	var previewImg = document.getElementById('iaq-book-cover-preview');
+	var placeholder = document.getElementById('iaq-book-cover-placeholder');
+	var selectBtn  = document.getElementById('iaq-select-book-cover-btn');
+	var removeBtn  = document.getElementById('iaq-remove-book-cover-btn');
+	var mediaFrame = null;
+
+	function showPreview(src) {
+		if (src) {
+			if (previewImg) { previewImg.src = src; previewImg.style.display = 'block'; }
+			if (placeholder) { placeholder.style.display = 'none'; }
+			if (removeBtn) { removeBtn.style.display = 'inline-flex'; }
+		} else {
+			if (previewImg) { previewImg.removeAttribute('src'); previewImg.style.display = 'none'; }
+			if (placeholder) { placeholder.style.display = 'inline-block'; }
+			if (removeBtn) { removeBtn.style.display = 'none'; }
+		}
+	}
+
+	if (selectBtn) {
+		selectBtn.addEventListener('click', function(e) {
+			e.preventDefault();
+			if (typeof wp !== 'undefined' && wp.media) {
+				if (mediaFrame) {
+					mediaFrame.open();
+					return;
+				}
+				mediaFrame = wp.media({
+					title: 'Select Book Cover Image',
+					button: { text: 'Use This Image' },
+					library: { type: 'image' },
+					multiple: false
+				});
+				mediaFrame.on('select', function() {
+					var attachment = mediaFrame.state().get('selection').first().toJSON();
+					if (attachment && attachment.url) {
+						if (urlInput) { urlInput.value = attachment.url; }
+						if (fileInput) { fileInput.value = ''; }
+						showPreview(attachment.url);
+					}
+				});
+				mediaFrame.open();
+			} else if (fileInput) {
+				fileInput.click();
+			}
+		});
+	}
+
+	if (fileInput) {
+		fileInput.addEventListener('change', function() {
+			if (this.files && this.files[0]) {
+				var reader = new FileReader();
+				reader.onload = function(ev) {
+					showPreview(ev.target.result);
+				};
+				reader.readAsDataURL(this.files[0]);
+			}
+		});
+	}
+
+	if (removeBtn) {
+		removeBtn.addEventListener('click', function(e) {
+			e.preventDefault();
+			if (urlInput) { urlInput.value = ''; }
+			if (fileInput) { fileInput.value = ''; }
+			showPreview('');
+		});
+	}
+});
+</script>

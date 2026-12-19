@@ -699,14 +699,14 @@ $render_ps_folder_hierarchy = function( $grouped_list, $flat_quizzes, $fallback_
 		<div class="iaq-ps-cards-grid iaq-ps-books-grid">
 			<?php foreach ( $books as $b ) :
 				$title_lower = strtolower( $b->title );
-				if ( false !== strpos( $title_lower, 'competitive' ) ) {
+				if ( ! empty( $b->cover_image_url ) ) {
+					$cover_img = $b->cover_image_url;
+				} elseif ( false !== strpos( $title_lower, 'competitive' ) ) {
 					$cover_img = $iaq_img_base . '/assets/images/book_competitive_agri.jpg';
 				} elseif ( false !== strpos( $title_lower, 'horticulture' ) ) {
 					$cover_img = $iaq_img_base . '/assets/images/book_instant_horticulture.jpg';
 				} elseif ( false !== strpos( $title_lower, 'objective' ) ) {
 					$cover_img = $iaq_img_base . '/assets/images/book_objective_agri.jpg';
-				} elseif ( ! empty( $b->cover_image_url ) ) {
-					$cover_img = $b->cover_image_url;
 				} else {
 					$cover_img = $iaq_img_base . '/assets/images/book_general_agri.jpg';
 				}
