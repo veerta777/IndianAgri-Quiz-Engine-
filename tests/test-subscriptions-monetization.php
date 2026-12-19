@@ -18,6 +18,7 @@ class Test_Subscriptions_Monetization {
 		self::test_woocommerce_order_processing_and_idempotency();
 		self::test_woocommerce_refund_revocation();
 		self::test_automatic_student_deactivation_on_expiry_and_reactivation();
+		self::test_subscription_analytics_and_remaining_time();
 
 		echo "Test_Subscriptions_Monetization: ALL PASS\n";
 	}
@@ -382,5 +383,34 @@ class Test_Subscriptions_Monetization {
 		}
 
 		echo "  [PASS] 5-Day Trial Plan at ₹9 positioned before Monthly All Access verified.\n";
+	}
+
+	private static function test_subscription_analytics_and_remaining_time() {
+		$now_ts  = function_exists( 'current_time' ) ? (int) current_time( 'timestamp' ) : time();
+		$soon    = date( 'Y-m-d H:i:s', $now_ts + ( 3 * 86400 ) + 7200 );
+		$long    = date( 'Y-m-d H:i:s', $now_ts + ( 45 * 86400 ) );
+		$expired = date( 'Y-m-d H:i:s', $now_ts - ( 2 * 86400 ) );
+
+		$r_soon = IAQ_Access_Control::format_remaining_time( $soon );
+		if ( $r_soon['is_expired'] || ! $r_soon['is_expiring_soon'] || false === strpos( $r_soon['label'], '3d' ) ) {
+			throw new Exception( 'Remaining time formatter mismatch for 3d expiring soon: ' . print_r( $r_soon, true ) );
+		}
+
+		$r_long = IAQ_Access_Control::format_remaining_time( $long );
+		if ( $r_long['is_expired'] || $r_long['is_expiring_soon'] || false === strpos( $r_long['label'], '1 mo' ) ) {
+			throw new Exception( 'Remaining time formatter mismatch for 45d remaining: ' . print_r( $r_long, true ) );
+		}
+
+		$r_exp = IAQ_Access_Control::format_remaining_time( $expired );
+		if ( ! $r_exp['is_expired'] || false === strpos( $r_exp['label'], 'Expired' ) ) {
+			throw new Exception( 'Remaining time formatter mismatch for expired: ' . print_r( $r_exp, true ) );
+		}
+
+		$analytics = IAQ_Access_Control::get_subscription_analytics();
+		if ( $analytics['active_students'] < 1 || $analytics['total_purchases'] < 1 || empty( $analytics['by_plan'] ) ) {
+			throw new Exception( 'Subscription analytics did not aggregate active students or plan breakdown: ' . print_r( $analytics, true ) );
+		}
+
+		echo "  [PASS] Subscription purchase analytics, plan breakdown, and remaining time countdown verified.\n";
 	}
 }

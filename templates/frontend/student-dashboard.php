@@ -88,12 +88,15 @@ $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_pla
 		$is_student_active       = $current_user ? IAQ_Access_Control::is_student_active( $current_user->ID ) : false;
 		$is_subscription_expired = ( $current_user && ! $is_student_active && 'expired' === get_user_meta( $current_user->ID, '_iaq_subscription_status', true ) );
 
+		$sub_remaining_label = '';
 		if ( $is_subscribed && ! empty( $subscriptions[0] ) ) {
-			$first_sub       = $subscriptions[0];
-			$sub_plan_name   = ! empty( $first_sub->plan_name ) ? $first_sub->plan_name : __( 'Premium All-Access', 'indianagri-quiz-engine' );
-			$expiry_ts       = strtotime( $first_sub->expiry_date );
-			$date_format     = function_exists( 'get_option' ) ? get_option( 'date_format', 'd M Y' ) : 'd M Y';
-			$sub_valid_until = function_exists( 'date_i18n' ) ? date_i18n( $date_format, $expiry_ts ) : date( 'd M Y', $expiry_ts );
+			$first_sub           = $subscriptions[0];
+			$sub_plan_name       = ! empty( $first_sub->plan_name_snapshot ) ? $first_sub->plan_name_snapshot : ( ! empty( $first_sub->plan_name ) ? $first_sub->plan_name : __( 'Premium All-Access', 'indianagri-quiz-engine' ) );
+			$expiry_ts           = strtotime( $first_sub->expiry_date );
+			$date_format         = function_exists( 'get_option' ) ? get_option( 'date_format', 'd M Y' ) : 'd M Y';
+			$sub_valid_until     = function_exists( 'date_i18n' ) ? date_i18n( $date_format, $expiry_ts ) : date( 'd M Y', $expiry_ts );
+			$rem_meta            = IAQ_Access_Control::format_remaining_time( $first_sub->expiry_date );
+			$sub_remaining_label = ! $rem_meta['is_expired'] ? $rem_meta['label'] : '';
 		}
 		$performance_trend = isset( $performance_trend ) ? $performance_trend : array();
 		?>
@@ -392,6 +395,9 @@ $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_pla
 										<?php esc_html_e( 'Status: Completed & Locked', 'indianagri-quiz-engine' ); ?>
 									<?php elseif ( $is_subscribed ) : ?>
 										<?php printf( esc_html__( 'Valid till: %s', 'indianagri-quiz-engine' ), esc_html( $sub_valid_until ) ); ?>
+										<?php if ( ! empty( $sub_remaining_label ) ) : ?>
+											<span style="display:inline-block;margin-left:6px;background:#dcfce7;color:#15803d;padding:1px 8px;border-radius:999px;font-size:11px;font-weight:700;"><?php echo esc_html( $sub_remaining_label ); ?></span>
+										<?php endif; ?>
 									<?php else : ?>
 										<?php esc_html_e( 'Unlock comprehensive mocks & answers', 'indianagri-quiz-engine' ); ?>
 									<?php endif; ?>
@@ -2236,7 +2242,12 @@ $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_pla
 
 							<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:16px 20px;">
 								<div style="font-size:11px;color:#64748b;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:4px;"><?php esc_html_e( 'Access Expiry', 'indianagri-quiz-engine' ); ?></div>
-								<div style="font-size:15px;font-weight:700;color:#0f172a;"><?php echo esc_html( $sub_valid_until ); ?></div>
+								<div style="font-size:15px;font-weight:700;color:#0f172a;">
+									<?php echo esc_html( $sub_valid_until ); ?>
+									<?php if ( ! empty( $sub_remaining_label ) ) : ?>
+										<div style="font-size:12px;color:#16a34a;font-weight:600;margin-top:2px;"><?php echo esc_html( $sub_remaining_label ); ?></div>
+									<?php endif; ?>
+								</div>
 							</div>
 
 							<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;padding:16px 20px;">

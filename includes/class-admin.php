@@ -723,7 +723,10 @@ class IAQ_Admin {
 			$plan_id   = absint( $_POST['plan_id'] );
 			$order_ref = ! empty( $_POST['order_ref'] ) ? sanitize_text_field( wp_unslash( $_POST['order_ref'] ) ) : 'MANUAL-ADMIN-GRANT';
 
-			$res = IAQ_Access_Control::grant_subscription( $user_id, $plan_id, $order_ref );
+			$wc_order_id = is_numeric( $order_ref ) ? absint( $order_ref ) : null;
+			$notes       = is_numeric( $order_ref ) ? sprintf( __( 'Manual admin grant (WC Order #%d)', 'indianagri-quiz-engine' ), $wc_order_id ) : $order_ref;
+
+			$res = IAQ_Access_Control::grant_subscription( $user_id, $plan_id, $wc_order_id, $notes );
 			if ( is_wp_error( $res ) ) {
 				$this->add_notice( 'error', $res->get_error_message() );
 			} else {

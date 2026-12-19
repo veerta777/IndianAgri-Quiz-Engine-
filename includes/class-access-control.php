@@ -1307,4 +1307,168 @@ class IAQ_Access_Control {
 			}
 		}
 	}
+
+	/**
+	 * Format human-readable remaining time until a subscription's expiry date.
+	 *
+	 * @param string $expiry_date MySQL datetime string.
+	 * @return array{is_expired:bool,is_expiring_soon:bool,seconds_left:int,label:string}
+	 */
+	public static function format_remaining_time( $expiry_date ) {
+		if ( empty( $expiry_date ) ) {
+			return array(
+				'is_expired'       => true,
+				'is_expiring_soon' => false,
+				'seconds_left'     => 0,
+				'label'            => __( 'N/A', 'indianagri-quiz-engine' ),
+			);
+		}
+
+		$now_ts    = function_exists( 'current_time' ) ? (int) current_time( 'timestamp' ) : time();
+		$expiry_ts = strtotime( $expiry_date );
+
+		if ( false === $expiry_ts ) {
+			return array(
+				'is_expired'       => true,
+				'is_expiring_soon' => false,
+				'seconds_left'     => 0,
+				'label'            => __( 'Invalid Date', 'indianagri-quiz-engine' ),
+			);
+		}
+
+		$diff = $expiry_ts - $now_ts;
+		if ( $diff <= 0 ) {
+			$ago_days = (int) floor( abs( $diff ) / 86400 );
+			$ago_lbl  = ( $ago_days >= 1 )
+				? sprintf( _n( 'Expired %d day ago', 'Expired %d days ago', $ago_days, 'indianagri-quiz-engine' ), $ago_days )
+				: __( 'Expired today', 'indianagri-quiz-engine' );
+
+			return array(
+				'is_expired'       => true,
+				'is_expiring_soon' => false,
+				'seconds_left'     => 0,
+				'label'            => $ago_lbl,
+			);
+		}
+
+		$days_total = (int) floor( $diff / 86400 );
+		$hours      = (int) floor( ( $diff % 86400 ) / 3600 );
+		$mins       = (int) floor( ( $diff % 3600 ) / 60 );
+
+		if ( $days_total >= 30 ) {
+			$months    = (int) floor( $days_total / 30 );
+			$rem_days  = $days_total % 30;
+			$label     = ( $rem_days > 0 )
+				? sprintf( __( '%1$d mo, %2$d d left', 'indianagri-quiz-engine' ), $months, $rem_days )
+				: sprintf( _n( '%d month left', '%d months left', $months, 'indianagri-quiz-engine' ), $months );
+		} elseif ( $days_total >= 1 ) {
+			$label = ( $hours > 0 )
+				? sprintf( __( '%1$dd %2$dh left', 'indianagri-quiz-engine' ), $days_total, $hours )
+				: sprintf( _n( '%d day left', '%d days left', $days_total, 'indianagri-quiz-engine' ), $days_total );
+		} elseif ( $hours >= 1 ) {
+			$label = sprintf( __( '%1$dh %2$dm left', 'indianagri-quiz-engine' ), $hours, $mins );
+		} else {
+			$label = sprintf( _n( '%d min left', '%d mins left', max( 1, $mins ), 'indianagri-quiz-engine' ), max( 1, $mins ) );
+		}
+
+		return array(
+			'is_expired'       => false,
+			'is_expiring_soon' => ( $diff <= ( 7 * 86400 ) ),
+			'seconds_left'     => $diff,
+			'label'            => $label,
+		);
+	}
+
+	/**
+	 * Compute subscription purchase counts, active students, expiring soon, and plan-wise totals.
+	 *
+	 * @return array
+	 */
+	public static function get_subscription_analytics() {
+		global $wpdb;
+		$table_subs = IAQ_Database::get_table_name( 'user_subscriptions' );
+		$now        = current_time( 'mysql' );
+		$now_ts     = function_exists( 'current_time' ) ? (int) current_time( 'timestamp' ) : time();
+		$soon_ts    = $now_ts + ( 7 * 86400 );
+		$soon_mysql = date( 'Y-m-d H:i:s', $soon_ts );
+
+		$summary = array(
+			'active_students'     => 0,
+			'active_records'      => 0,
+			'total_purchases'     => 0,
+			'paid_wc_purchases'   => 0,
+			'expiring_soon_count' => 0,
+			'total_revenue'       => 0.0,
+			'by_plan'             => array(),
+		);
+
+		$rows = $wpdb->get_results( "SELECT id, user_id, plan_id, plan_name_snapshot, price_snapshot, access_type_snapshot, start_date, expiry_date, wc_order_id, status FROM {$table_subs} ORDER BY id DESC" );
+		if ( empty( $rows ) ) {
+			return $summary;
+		}
+
+		$active_uids = array();
+		$plan_stats  = array();
+
+		foreach ( $rows as $r ) {
+			$pid        = (int) $r->plan_id;
+			$plan_label = ! empty( $r->plan_name_snapshot ) ? $r->plan_name_snapshot : ( ! empty( $r->plan_name ) ? $r->plan_name : sprintf( __( 'Plan #%d', 'indianagri-quiz-engine' ), $pid ) );
+			$price      = isset( $r->price_snapshot ) ? (float) $r->price_snapshot : ( isset( $r->amount_paid ) ? (float) $r->amount_paid : 0.0 );
+			$scope      = ! empty( $r->access_type_snapshot ) ? $r->access_type_snapshot : ( ! empty( $r->access_scope ) ? $r->access_scope : 'all_access' );
+			$exp_ts     = ! empty( $r->expiry_date ) ? strtotime( $r->expiry_date ) : 0;
+			$is_act     = ( 'active' === $r->status && $exp_ts >= $now_ts );
+
+			if ( ! isset( $plan_stats[ $pid ] ) ) {
+				$plan_stats[ $pid ] = array(
+					'plan_id'         => $pid,
+					'plan_name'       => $plan_label,
+					'access_type'     => $scope,
+					'active_uids'     => array(),
+					'active_students' => 0,
+					'total_purchases' => 0,
+					'revenue'         => 0.0,
+				);
+			}
+
+			if ( ! in_array( $r->status, array( 'cancelled', 'refunded', 'revoked' ), true ) ) {
+				$summary['total_purchases']++;
+				$plan_stats[ $pid ]['total_purchases']++;
+				$summary['total_revenue']            += $price;
+				$plan_stats[ $pid ]['revenue']       += $price;
+				if ( ! empty( $r->wc_order_id ) && (int) $r->wc_order_id > 0 ) {
+					$summary['paid_wc_purchases']++;
+				}
+			}
+
+			if ( $is_act ) {
+				$summary['active_records']++;
+				$active_uids[ (int) $r->user_id ]               = true;
+				$plan_stats[ $pid ]['active_uids'][ (int) $r->user_id ] = true;
+				if ( $r->expiry_date <= $soon_mysql ) {
+					$summary['expiring_soon_count']++;
+				}
+			}
+		}
+
+		$summary['active_students'] = count( $active_uids );
+
+		foreach ( $plan_stats as &$ps ) {
+			$ps['active_students'] = count( $ps['active_uids'] );
+			unset( $ps['active_uids'] );
+		}
+		unset( $ps );
+
+		usort(
+			$plan_stats,
+			function( $a, $b ) {
+				if ( $a['active_students'] !== $b['active_students'] ) {
+					return $b['active_students'] <=> $a['active_students'];
+				}
+				return $b['total_purchases'] <=> $a['total_purchases'];
+			}
+		);
+
+		$summary['by_plan'] = $plan_stats;
+		return $summary;
+	}
 }
