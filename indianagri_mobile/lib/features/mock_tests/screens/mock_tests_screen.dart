@@ -6,12 +6,14 @@ import '../../../core/constants/app_styles.dart';
 import '../../../core/utils/safe_parse.dart';
 import '../../../core/widgets/language_toggle.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../pyq/screens/pyq_screen.dart';
 import '../../quiz_cbt/screens/cbt_exam_screen.dart';
 import '../../quiz_cbt/screens/quiz_instructions_screen.dart';
 import '../../subscriptions/screens/subscription_plans_screen.dart';
 
 class MockTestsScreen extends StatefulWidget {
-  const MockTestsScreen({super.key});
+  final int initialTab;
+  const MockTestsScreen({super.key, this.initialTab = 0});
 
   @override
   State<MockTestsScreen> createState() => _MockTestsScreenState();
@@ -57,17 +59,37 @@ class _MockTestsScreenState extends State<MockTestsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Mock Test Series', style: TextStyle(fontWeight: FontWeight.bold)),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 14.0),
-            child: LanguageToggle(),
+    return DefaultTabController(
+      length: 2,
+      initialIndex: widget.initialTab.clamp(0, 1),
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Mock Tests & PYQ', style: TextStyle(fontWeight: FontWeight.bold)),
+          actions: const [
+            Padding(
+              padding: EdgeInsets.only(right: 14.0),
+              child: LanguageToggle(),
+            ),
+          ],
+          bottom: const TabBar(
+            labelColor: AppColors.primary,
+            unselectedLabelColor: AppColors.textSecondaryLight,
+            indicatorColor: AppColors.primary,
+            indicatorWeight: 3,
+            labelStyle: TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+            tabs: [
+              Tab(icon: Icon(Icons.assignment, size: 19), text: 'Mock Tests'),
+              Tab(icon: Icon(Icons.history_edu, size: 19), text: 'PYQ Papers'),
+            ],
           ),
-        ],
+        ),
+        body: TabBarView(
+          children: [
+            _buildBody(),
+            const PyqBodyView(),
+          ],
+        ),
       ),
-      body: _buildBody(),
     );
   }
 

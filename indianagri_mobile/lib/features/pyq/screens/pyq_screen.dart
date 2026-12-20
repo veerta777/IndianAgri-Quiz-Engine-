@@ -10,14 +10,34 @@ import '../../quiz_cbt/screens/cbt_exam_screen.dart';
 import '../../quiz_cbt/screens/quiz_instructions_screen.dart';
 import '../../subscriptions/screens/subscription_plans_screen.dart';
 
-class PyqScreen extends StatefulWidget {
+class PyqScreen extends StatelessWidget {
   const PyqScreen({super.key});
 
   @override
-  State<PyqScreen> createState() => _PyqScreenState();
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Previous Year Papers (PYQ)', style: TextStyle(fontWeight: FontWeight.bold)),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 14.0),
+            child: LanguageToggle(),
+          ),
+        ],
+      ),
+      body: const PyqBodyView(),
+    );
+  }
 }
 
-class _PyqScreenState extends State<PyqScreen> {
+class PyqBodyView extends StatefulWidget {
+  const PyqBodyView({super.key});
+
+  @override
+  State<PyqBodyView> createState() => _PyqBodyViewState();
+}
+
+class _PyqBodyViewState extends State<PyqBodyView> {
   bool _isLoading = true;
   String? _errorMessage;
   List<dynamic> _categories = [];
@@ -97,18 +117,7 @@ class _PyqScreenState extends State<PyqScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Previous Year Papers (PYQ)', style: TextStyle(fontWeight: FontWeight.bold)),
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 14.0),
-            child: LanguageToggle(),
-          ),
-        ],
-      ),
-      body: _buildBody(),
-    );
+    return _buildBody();
   }
 
   Widget _buildBody() {

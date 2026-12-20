@@ -165,7 +165,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           NavigationDestination(
             icon: Icon(Icons.assignment_outlined),
             selectedIcon: Icon(Icons.assignment),
-            label: 'Mocks',
+            label: 'Mocks & PYQ',
           ),
           NavigationDestination(
             icon: Icon(Icons.psychology_outlined),
@@ -793,6 +793,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          _buildToolCard(
+            title: 'Previous Year Papers (PYQ)',
+            description: 'Browse official past examination papers filtered by exam category and year.',
+            icon: Icons.history_edu,
+            color: const Color(0xFF7C3AED),
+            onTap: () {
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const PyqScreen()));
+            },
+          ),
+          const SizedBox(height: 12),
           _buildToolCard(
             title: 'Wrong Question Notebook',
             description: 'Inspect mistakes from past attempts and launch instant retry drills.',
