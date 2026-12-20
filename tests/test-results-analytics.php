@@ -231,6 +231,10 @@ class Test_Results_Analytics {
 		assert( strpos( $html, 'iaq-subject-analytics-card' ) !== false, 'Subject analytics table should be included in shortcode output' );
 		assert( strpos( $html, 'iaq-solution-card' ) !== false, 'Question solutions should be included in shortcode output' );
 		assert( strpos( $html, 'is-negative-deduction' ) !== false, 'Negative deduction badge should be rendered on scorecard' );
+		assert( strpos( $html, 'Score Percentage' ) !== false && strpos( $html, 'Attempted Accuracy' ) !== false, 'View Result must distinguish Score Percentage from Attempted Accuracy' );
+		assert( strpos( $html, 'iaq-bd-bar-fill' ) !== false && strpos( $html, 'Tap to view' ) !== false, 'Question Breakdown must render visual progress bars and clickable filter triggers' );
+		assert( strpos( $html, 'Share on WhatsApp' ) !== false && strpos( $html, 'Share on Telegram' ) !== false, 'Share buttons for WhatsApp and Telegram must be present' );
+		assert( strpos( $html, 'Review Detailed Solutions &amp; Explanations' ) !== false || strpos( $html, 'Review Detailed Solutions & Explanations' ) !== false, 'Review Detailed Solutions action button must be present' );
 		echo "  [PASS] Shortcode [iaq_quiz_results id=\"...\"] rendered complete scorecard & solutions portal\n";
 
 		echo "All Results & Analytics tests passed successfully!\n\n";

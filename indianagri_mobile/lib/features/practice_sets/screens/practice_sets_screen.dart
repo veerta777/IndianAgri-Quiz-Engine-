@@ -1192,10 +1192,25 @@ class _GenericSetsListScreenState extends State<GenericSetsListScreen> {
       if (res is List<dynamic>) {
         extractedSets = res;
       } else if (res is Map<String, dynamic>) {
-        if (res[widget.dataKey] is List<dynamic>) {
-          extractedSets = res[widget.dataKey];
-        } else if (res['sets'] is List<dynamic>) {
+        if (res['sets'] is List<dynamic> && (res['sets'] as List).isNotEmpty) {
           extractedSets = res['sets'];
+        } else if (res['chapters'] is List<dynamic> && (res['chapters'] as List).isNotEmpty) {
+          for (final ch in (res['chapters'] as List<dynamic>)) {
+            if (ch is Map && ch['quizzes'] is List) {
+              final chTitle = (ch['title'] ?? ch['main_title_name'] ?? '').toString();
+              for (final q in (ch['quizzes'] as List)) {
+                if (q is Map) {
+                  final copy = Map<String, dynamic>.from(q);
+                  if (chTitle.isNotEmpty && (copy['main_title_name'] ?? '').toString().isEmpty) {
+                    copy['main_title_name'] = chTitle;
+                  }
+                  extractedSets.add(copy);
+                }
+              }
+            }
+          }
+        } else if (res[widget.dataKey] is List<dynamic>) {
+          extractedSets = res[widget.dataKey];
         } else if (res['quizzes'] is List<dynamic>) {
           extractedSets = res['quizzes'];
         } else if (res['practice_sets'] is List<dynamic>) {
@@ -1346,6 +1361,8 @@ class _GenericSetsListScreenState extends State<GenericSetsListScreen> {
                                 spacing: 6,
                                 runSpacing: 4,
                                 children: [
+                                  if (item['main_title_name'] != null && item['main_title_name'].toString().isNotEmpty)
+                                    _buildMetaChip(Icons.folder_open_outlined, item['main_title_name'].toString(), const Color(0xFF08783F)),
                                   if (item['book_title'] != null && item['book_title'].toString().isNotEmpty)
                                     _buildMetaChip(Icons.menu_book, 'Book: ${item['book_title']}', const Color(0xFF0369A1)),
                                   _buildMetaChip(Icons.help_outline, '$totalQ Questions', AppColors.primary),
@@ -1394,7 +1411,7 @@ class _GenericSetsListScreenState extends State<GenericSetsListScreen> {
                             onPressed: () => _openQuiz(context, quizId, isLocked, rawTitle, setNumber),
                             icon: Icon(isLocked ? Icons.lock_open : Icons.play_arrow, size: 16),
                             label: Text(
-                              isLocked ? 'Unlock (50 Qs)' : 'Full Drill (50 Qs)',
+                              isLocked ? 'Unlock ($totalQ Qs)' : 'Full Drill ($totalQ Qs)',
                               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
                             ),
                             style: ElevatedButton.styleFrom(

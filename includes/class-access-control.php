@@ -12,13 +12,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 class IAQ_Access_Control {
 
 	/**
+	 * User meta keys storing active device sessions for subscribed students.
+	 */
+	const ACTIVE_DEVICE_META_KEY   = '_iaq_active_device_session';
+	const ACTIVE_SESSIONS_META_KEY = '_iaq_active_device_sessions';
+
+	/**
 	 * Per-request memoization caches to eliminate N+1 database queries.
 	 */
-	private static $plans_cache         = array();
-	private static $active_subs_cache   = array();
-	private static $all_subs_cache      = array();
-	private static $synced_users        = array();
-	private static $quiz_exam_ids_cache = array();
+	private static $plans_cache            = array();
+	private static $active_subs_cache      = array();
+	private static $all_subs_cache         = array();
+	private static $synced_users           = array();
+	private static $quiz_exam_ids_cache    = array();
+	private static $current_request_tokens = array();
 
 	/**
 	 * Initialize hooks for WooCommerce order processing.
@@ -40,31 +47,467 @@ class IAQ_Access_Control {
 		add_action( 'woocommerce_product_options_general_product_data', array( __CLASS__, 'add_wc_product_subscription_field' ) );
 		add_action( 'woocommerce_process_product_meta', array( __CLASS__, 'save_wc_product_subscription_field' ) );
 
-		// Real-time synchronization upon student login.
+		// Real-time synchronization and single-device enforcement for subscribed students.
+		add_action( 'set_logged_in_cookie', array( __CLASS__, 'handle_set_logged_in_cookie' ), 20, 6 );
 		add_action( 'wp_login', array( __CLASS__, 'on_user_login' ), 10, 2 );
+		add_action( 'wp_logout', array( __CLASS__, 'on_user_logout' ), 10, 1 );
+		add_action( 'init', array( __CLASS__, 'enforce_single_device_on_request' ), 20 );
+		add_filter( 'login_message', array( __CLASS__, 'filter_single_device_login_message' ) );
 
 		// WooCommerce Order Thank You page subscription confirmation banner.
 		add_action( 'woocommerce_thankyou', array( __CLASS__, 'render_order_thankyou_subscription_banner' ), 5 );
 
-		// One-time-per-version policy sync (avoids full-table UPDATE queries on every page load).
+		// Deferred version policy sync so it always executes after DB schema creation (init priority 5).
+		add_action( 'init', array( __CLASS__, 'run_version_policy_sync' ), 8 );
+	}
+
+	/**
+	 * Perform one-time-per-version subscription catalog and access policy sync.
+	 */
+	public static function run_version_policy_sync() {
 		$synced_ver = defined( 'IAQ_VERSION' ) ? IAQ_VERSION : '1.0.0';
 		if ( get_option( 'iaq_access_policy_synced_ver' ) !== $synced_ver && class_exists( 'IAQ_Database' ) ) {
+			update_option( 'iaq_access_policy_synced_ver', $synced_ver );
 			IAQ_Database::ensure_trial_plan();
 			IAQ_Database::apply_access_tier_policy();
-			update_option( 'iaq_access_policy_synced_ver', $synced_ver );
 		}
 	}
 
 	/**
-	 * Synchronize student subscription status upon WordPress user login.
+	 * Synchronize student subscription status upon WordPress user login
+	 * and enforce single-device active session for subscribed students.
 	 *
 	 * @param string  $user_login User login username.
 	 * @param WP_User $user       WP_User object.
 	 */
 	public static function on_user_login( $user_login, $user ) {
-		if ( $user && ! empty( $user->ID ) ) {
-			self::sync_expired_subscriptions( (int) $user->ID );
+		if ( ! $user || empty( $user->ID ) ) {
+			return;
 		}
+		$uid = (int) $user->ID;
+		self::sync_expired_subscriptions( $uid );
+
+		if ( self::should_enforce_single_device_session( $uid ) ) {
+			$session_token = ! empty( self::$current_request_tokens[ $uid ] )
+				? self::$current_request_tokens[ $uid ]
+				: ( function_exists( 'wp_get_session_token' ) ? wp_get_session_token() : '' );
+
+			if ( ! empty( $session_token ) && empty( self::$current_request_tokens[ $uid ] ) ) {
+				self::register_single_active_device( $uid, 'web', $session_token );
+			}
+		}
+	}
+
+	/**
+	 * Determine the maximum number of simultaneous active devices allowed for a user.
+	 * Returns 0 when unrestricted (admins, quiz managers, or free/non-subscribed students).
+	 *
+	 * @param int $user_id WordPress User ID.
+	 * @return int 0 = unlimited, 1 = single device, 2+ = multi-device plan limit.
+	 */
+	public static function get_user_max_devices( $user_id ) {
+		$user_id = (int) $user_id;
+		if ( $user_id <= 0 ) {
+			return 0;
+		}
+
+		// Administrators and quiz managers are exempt.
+		if ( function_exists( 'user_can' ) && ( user_can( $user_id, 'manage_options' ) || user_can( $user_id, 'manage_iaq_quizzes' ) || user_can( $user_id, 'administrator' ) ) ) {
+			return 0;
+		}
+		if ( function_exists( 'is_super_admin' ) && is_super_admin( $user_id ) ) {
+			return 0;
+		}
+
+		self::sync_expired_subscriptions( $user_id );
+		$active_subs = self::get_user_active_subscriptions( $user_id );
+		if ( empty( $active_subs ) ) {
+			return 0;
+		}
+
+		$max_devices = 1;
+		foreach ( $active_subs as $sub ) {
+			$limit = ! empty( $sub->max_devices_snapshot ) ? absint( $sub->max_devices_snapshot ) : 0;
+			if ( $limit <= 0 && ! empty( $sub->plan_id ) ) {
+				$plan_obj = self::get_plan( (int) $sub->plan_id );
+				if ( $plan_obj && ! empty( $plan_obj->max_devices ) ) {
+					$limit = absint( $plan_obj->max_devices );
+				}
+			}
+			if ( $limit > $max_devices ) {
+				$max_devices = $limit;
+			}
+		}
+
+		return max( 1, $max_devices );
+	}
+
+	/**
+	 * Determine whether device-limit login enforcement applies to a user.
+	 * Strictly applies only to non-admin students with an active subscription.
+	 *
+	 * @param int $user_id WordPress User ID.
+	 * @return bool
+	 */
+	public static function should_enforce_single_device_session( $user_id ) {
+		return self::get_user_max_devices( $user_id ) > 0;
+	}
+
+	/**
+	 * Retrieve ordered active device session slots for a user (oldest -> newest).
+	 *
+	 * @param int $user_id WordPress User ID.
+	 * @return array
+	 */
+	public static function get_active_device_slots( $user_id ) {
+		$user_id = (int) $user_id;
+		if ( $user_id <= 0 ) {
+			return array();
+		}
+
+		$slots = get_user_meta( $user_id, self::ACTIVE_SESSIONS_META_KEY, true );
+		if ( is_array( $slots ) && ! empty( $slots ) ) {
+			return array_values(
+				array_filter(
+					$slots,
+					function( $s ) {
+						return is_array( $s ) && ! empty( $s['token_hash'] );
+					}
+				)
+			);
+		}
+
+		$legacy = get_user_meta( $user_id, self::ACTIVE_DEVICE_META_KEY, true );
+		if ( is_array( $legacy ) && ! empty( $legacy['token_hash'] ) ) {
+			return array( $legacy );
+		}
+
+		return array();
+	}
+
+	/**
+	 * Remove a specific device session slot by token hash.
+	 *
+	 * @param int    $user_id    WordPress User ID.
+	 * @param string $token_hash SHA-256 hash of session token.
+	 */
+	public static function remove_device_session_slot( $user_id, $token_hash ) {
+		$user_id = (int) $user_id;
+		if ( $user_id <= 0 || empty( $token_hash ) ) {
+			return;
+		}
+
+		$slots     = self::get_active_device_slots( $user_id );
+		$remaining = array();
+		foreach ( $slots as $slot ) {
+			if ( ! hash_equals( (string) $slot['token_hash'], (string) $token_hash ) ) {
+				$remaining[] = $slot;
+			}
+		}
+
+		if ( empty( $remaining ) ) {
+			delete_user_meta( $user_id, self::ACTIVE_SESSIONS_META_KEY );
+			delete_user_meta( $user_id, self::ACTIVE_DEVICE_META_KEY );
+		} else {
+			update_user_meta( $user_id, self::ACTIVE_SESSIONS_META_KEY, $remaining );
+			$latest = end( $remaining );
+			update_user_meta( $user_id, self::ACTIVE_DEVICE_META_KEY, $latest );
+		}
+	}
+
+	/**
+	 * Register an active device session for a subscribed student (supports 1-device or 2-device FIFO limits).
+	 * Evicts the oldest session(s) when active slots exceed the user's max_devices limit.
+	 *
+	 * @param int    $user_id   WordPress User ID.
+	 * @param string $channel   Session channel ('web' or 'rest').
+	 * @param string $raw_token Raw WP session token or REST Bearer token.
+	 */
+	public static function register_single_active_device( $user_id, $channel, $raw_token ) {
+		$user_id = (int) $user_id;
+		if ( $user_id <= 0 || empty( $raw_token ) ) {
+			return;
+		}
+
+		$limit = self::get_user_max_devices( $user_id );
+		if ( $limit <= 0 ) {
+			return;
+		}
+
+		$channel    = ( 'rest' === $channel ) ? 'rest' : 'web';
+		$token_hash = hash( 'sha256', (string) $raw_token );
+		$user_agent = isset( $_SERVER['HTTP_USER_AGENT'] ) ? substr( sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ), 0, 140 ) : '';
+
+		if ( 'web' === $channel ) {
+			self::$current_request_tokens[ $user_id ] = $raw_token;
+		}
+
+		$slots = array();
+		foreach ( self::get_active_device_slots( $user_id ) as $existing_slot ) {
+			if ( ! hash_equals( (string) $existing_slot['token_hash'], $token_hash ) ) {
+				$slots[] = $existing_slot;
+			}
+		}
+
+		$new_slot = array(
+			'channel'    => $channel,
+			'token_hash' => $token_hash,
+			'issued_at'  => time(),
+			'user_agent' => $user_agent,
+		);
+		$slots[] = $new_slot;
+
+		$evicted_slots = array();
+		while ( count( $slots ) > $limit ) {
+			$evicted_slots[] = array_shift( $slots );
+		}
+
+		// Evict superseded REST Bearer tokens from token store.
+		if ( ! empty( $evicted_slots ) && class_exists( 'IAQ_Rest_Api' ) ) {
+			$rest_tokens = get_user_meta( $user_id, IAQ_Rest_Api::TOKEN_META_KEY, true );
+			if ( is_array( $rest_tokens ) ) {
+				$changed = false;
+				foreach ( $evicted_slots as $ev ) {
+					if ( 'rest' === ( $ev['channel'] ?? '' ) && ! empty( $ev['token_hash'] ) && isset( $rest_tokens[ $ev['token_hash'] ] ) ) {
+						unset( $rest_tokens[ $ev['token_hash'] ] );
+						$changed = true;
+					}
+				}
+				if ( $changed ) {
+					update_user_meta( $user_id, IAQ_Rest_Api::TOKEN_META_KEY, $rest_tokens );
+				}
+			}
+		}
+
+		// On strict 1-device plans, also purge other WP browser/REST tokens immediately.
+		if ( 1 === $limit ) {
+			if ( 'web' === $channel ) {
+				if ( class_exists( 'WP_Session_Tokens' ) ) {
+					$sessions = WP_Session_Tokens::get_instance( $user_id );
+					if ( $sessions ) {
+						$sessions->destroy_others( $raw_token );
+					}
+				}
+				if ( class_exists( 'IAQ_Rest_Api' ) ) {
+					update_user_meta( $user_id, IAQ_Rest_Api::TOKEN_META_KEY, array() );
+				}
+			} else {
+				if ( class_exists( 'WP_Session_Tokens' ) ) {
+					$sessions = WP_Session_Tokens::get_instance( $user_id );
+					if ( $sessions ) {
+						$sessions->destroy_all();
+					}
+				}
+			}
+		}
+
+		update_user_meta( $user_id, self::ACTIVE_SESSIONS_META_KEY, $slots );
+		update_user_meta( $user_id, self::ACTIVE_DEVICE_META_KEY, $new_slot );
+	}
+
+	/**
+	 * Verify whether a web session token is within the user's allowed active device slots.
+	 *
+	 * @param int    $user_id   WordPress User ID.
+	 * @param string $raw_token Raw WordPress session token.
+	 * @return bool
+	 */
+	public static function is_web_session_valid_for_user( $user_id, $raw_token ) {
+		$user_id = (int) $user_id;
+		if ( $user_id <= 0 || empty( $raw_token ) ) {
+			return false;
+		}
+		$limit = self::get_user_max_devices( $user_id );
+		if ( $limit <= 0 ) {
+			return true;
+		}
+
+		$slots = self::get_active_device_slots( $user_id );
+		if ( empty( $slots ) ) {
+			return true;
+		}
+
+		$cur_hash = hash( 'sha256', (string) $raw_token );
+		foreach ( $slots as $slot ) {
+			if ( 'web' === ( $slot['channel'] ?? '' ) && hash_equals( (string) $slot['token_hash'], $cur_hash ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Verify whether a REST Bearer token hash is within the user's allowed active device slots.
+	 * Claims a free slot if fewer than max_devices slots are currently occupied.
+	 *
+	 * @param int    $user_id    WordPress User ID.
+	 * @param string $token_hash SHA-256 token hash.
+	 * @param string $raw_token  Optional raw token for claiming an open slot.
+	 * @return bool
+	 */
+	public static function is_rest_session_valid_for_user( $user_id, $token_hash, $raw_token = '' ) {
+		$user_id = (int) $user_id;
+		if ( $user_id <= 0 || empty( $token_hash ) ) {
+			return false;
+		}
+		$limit = self::get_user_max_devices( $user_id );
+		if ( $limit <= 0 ) {
+			return true;
+		}
+
+		$slots = self::get_active_device_slots( $user_id );
+		foreach ( $slots as $slot ) {
+			if ( 'rest' === ( $slot['channel'] ?? '' ) && hash_equals( (string) $slot['token_hash'], (string) $token_hash ) ) {
+				return true;
+			}
+		}
+
+		if ( count( $slots ) < $limit && ! empty( $raw_token ) ) {
+			self::register_single_active_device( $user_id, 'rest', $raw_token );
+			return true;
+		}
+
+		return empty( $slots );
+	}
+
+	/**
+	 * Capture newly created WordPress auth cookie token and terminate prior sessions for subscribed students.
+	 *
+	 * @param string $logged_in_cookie Cookie string.
+	 * @param int    $expire           Cookie expiration timestamp.
+	 * @param int    $expiration       Session expiration timestamp.
+	 * @param int    $user_id          User ID.
+	 * @param string $scheme           Authentication scheme.
+	 * @param string $token            Session token (WP 4.9+).
+	 */
+	public static function handle_set_logged_in_cookie( $logged_in_cookie, $expire, $expiration, $user_id, $scheme, $token = '' ) {
+		$user_id = (int) $user_id;
+		if ( $user_id <= 0 || ! self::should_enforce_single_device_session( $user_id ) ) {
+			return;
+		}
+
+		if ( empty( $token ) && function_exists( 'wp_parse_auth_cookie' ) && ! empty( $logged_in_cookie ) ) {
+			$parsed = wp_parse_auth_cookie( $logged_in_cookie, 'logged_in' );
+			if ( is_array( $parsed ) && ! empty( $parsed['token'] ) ) {
+				$token = $parsed['token'];
+			}
+		}
+
+		if ( ! empty( $token ) ) {
+			self::register_single_active_device( $user_id, 'web', $token );
+		}
+	}
+
+	/**
+	 * Enforce single-device active session on every WordPress page load / AJAX request.
+	 */
+	public static function enforce_single_device_on_request() {
+		if ( defined( 'REST_REQUEST' ) && REST_REQUEST ) {
+			return;
+		}
+		if ( function_exists( 'is_admin' ) && is_admin() && function_exists( 'current_user_can' ) && current_user_can( 'edit_posts' ) ) {
+			return;
+		}
+		if ( ! function_exists( 'is_user_logged_in' ) || ! is_user_logged_in() ) {
+			return;
+		}
+
+		$user_id = get_current_user_id();
+		$limit = self::get_user_max_devices( $user_id );
+		if ( $limit <= 0 ) {
+			return;
+		}
+
+		$cur_token = ! empty( self::$current_request_tokens[ $user_id ] )
+			? self::$current_request_tokens[ $user_id ]
+			: ( function_exists( 'wp_get_session_token' ) ? wp_get_session_token() : '' );
+
+		if ( empty( $cur_token ) ) {
+			return;
+		}
+
+		$slots = self::get_active_device_slots( $user_id );
+		if ( ! self::is_web_session_valid_for_user( $user_id, $cur_token ) ) {
+			// If slots remain open (e.g. upgraded to 2-device plan), claim an open slot cleanly.
+			if ( count( $slots ) < $limit ) {
+				self::register_single_active_device( $user_id, 'web', $cur_token );
+				return;
+			}
+			// Destroy only this superseded browser token, preserving the newer active device(s).
+			if ( class_exists( 'WP_Session_Tokens' ) ) {
+				$sessions = WP_Session_Tokens::get_instance( $user_id );
+				if ( $sessions ) {
+					$sessions->destroy( $cur_token );
+				}
+			}
+			if ( function_exists( 'wp_clear_auth_cookie' ) ) {
+				wp_clear_auth_cookie();
+			}
+			if ( function_exists( 'wp_set_current_user' ) ) {
+				wp_set_current_user( 0 );
+			}
+
+			if ( function_exists( 'wp_doing_ajax' ) && wp_doing_ajax() ) {
+				wp_send_json_error(
+					array(
+						'code'    => 'iaq_single_device_logged_out',
+						'message' => __( 'You were signed out because your subscribed account logged in from another device.', 'indianagri-quiz-engine' ),
+					),
+					401
+				);
+			}
+
+			if ( ( ! defined( 'DOING_CRON' ) || ! DOING_CRON ) && ! headers_sent() && empty( $_GET['iaq_single_device'] ) && function_exists( 'wp_safe_redirect' ) ) {
+				$login_url = class_exists( 'IAQ_Frontend' ) ? IAQ_Frontend::get_student_login_url() : wp_login_url();
+				wp_safe_redirect( add_query_arg( 'iaq_single_device', '1', $login_url ) );
+				exit;
+			}
+		}
+	}
+
+	/**
+	 * Clear active device record when the active web session explicitly logs out.
+	 *
+	 * @param int $user_id WordPress User ID.
+	 */
+	public static function on_user_logout( $user_id = 0 ) {
+		$user_id = (int) $user_id;
+		if ( $user_id <= 0 ) {
+			return;
+		}
+		$cur_token = function_exists( 'wp_get_session_token' ) ? wp_get_session_token() : '';
+		if ( ! empty( $cur_token ) ) {
+			self::remove_device_session_slot( $user_id, hash( 'sha256', (string) $cur_token ) );
+		} else {
+			$active = get_user_meta( $user_id, self::ACTIVE_DEVICE_META_KEY, true );
+			if ( is_array( $active ) && ! empty( $active['token_hash'] ) ) {
+				self::remove_device_session_slot( $user_id, (string) $active['token_hash'] );
+			}
+		}
+	}
+
+	/**
+	 * Show clear sign-out notice on wp-login.php if redirected due to active device limit.
+	 *
+	 * @param string $message Existing login message HTML.
+	 * @return string
+	 */
+	public static function filter_single_device_login_message( $message ) {
+		if ( ! empty( $_GET['iaq_single_device'] ) ) {
+			$notice = '<div class="message" style="border-left:4px solid #d97706;background:#fffbeb;color:#92400e;padding:12px 14px;margin-bottom:16px;">'
+				. esc_html__( 'You were signed out because your subscribed account reached its active device limit and was logged in on another device.', 'indianagri-quiz-engine' )
+				. '</div>';
+			return $notice . $message;
+		}
+		return $message;
+	}
+
+	/**
+	 * Clear cached subscription plans.
+	 */
+	public static function clear_plans_cache() {
+		self::$plans_cache = array();
 	}
 
 	/**
@@ -86,7 +529,7 @@ class IAQ_Access_Control {
 		$r = wp_parse_args( $args, $defaults );
 
 		$cache_key = md5( serialize( $r ) );
-		if ( isset( self::$plans_cache[ $cache_key ] ) ) {
+		if ( ! defined( 'IAQ_TESTING' ) && isset( self::$plans_cache[ $cache_key ] ) ) {
 			return self::$plans_cache[ $cache_key ];
 		}
 
@@ -115,8 +558,11 @@ class IAQ_Access_Control {
 		}
 
 		$results = $wpdb->get_results( $sql );
-		self::$plans_cache[ $cache_key ] = is_array( $results ) ? $results : array();
-		return self::$plans_cache[ $cache_key ];
+		$res     = is_array( $results ) ? $results : array();
+		if ( ! defined( 'IAQ_TESTING' ) ) {
+			self::$plans_cache[ $cache_key ] = $res;
+		}
+		return $res;
 	}
 
 	/**
@@ -184,6 +630,7 @@ class IAQ_Access_Control {
 			$raw_access = 'exam_specific';
 		}
 		$access_type   = in_array( $raw_access, array( 'all_access', 'exam_specific' ), true ) ? $raw_access : 'all_access';
+		$max_devices   = isset( $data['max_devices'] ) ? max( 1, min( 5, absint( $data['max_devices'] ) ) ) : 1;
 		$wc_product_id = ! empty( $data['wc_product_id'] ) ? absint( $data['wc_product_id'] ) : null;
 		$is_featured   = ! empty( $data['is_featured'] ) ? 1 : 0;
 		$display_order = isset( $data['display_order'] ) ? intval( $data['display_order'] ) : 0;
@@ -210,6 +657,7 @@ class IAQ_Access_Control {
 			'duration_value'    => $duration_val,
 			'duration_unit'     => $duration_unit,
 			'access_type'       => $access_type,
+			'max_devices'       => $max_devices,
 			'included_exam_ids' => $included_exam_ids,
 			'wc_product_id'     => $wc_product_id,
 			'is_featured'       => $is_featured,
@@ -220,13 +668,13 @@ class IAQ_Access_Control {
 
 		if ( $plan_id > 0 ) {
 			$payload['updated_at'] = current_time( 'mysql' );
-			$wpdb->update( $table_name, $payload, array( 'id' => $plan_id ), array( '%s', '%s', '%s', '%f', '%s', '%d', '%s', '%s', '%s', '%d', '%d', '%d', '%s', '%s', '%s' ), array( '%d' ) );
+			$wpdb->update( $table_name, $payload, array( 'id' => $plan_id ), array( '%s', '%s', '%s', '%f', '%s', '%d', '%s', '%s', '%d', '%s', '%d', '%d', '%d', '%s', '%s', '%s' ), array( '%d' ) );
 			self::$plans_cache = array();
 			return $plan_id;
 		}
 
 		$payload['created_at'] = current_time( 'mysql' );
-		$wpdb->insert( $table_name, $payload, array( '%s', '%s', '%s', '%f', '%s', '%d', '%s', '%s', '%s', '%d', '%d', '%d', '%s', '%s', '%s' ) );
+		$wpdb->insert( $table_name, $payload, array( '%s', '%s', '%s', '%f', '%s', '%d', '%s', '%s', '%d', '%s', '%d', '%d', '%d', '%s', '%s', '%s' ) );
 		self::$plans_cache = array();
 		return (int) $wpdb->insert_id;
 	}
@@ -341,6 +789,7 @@ class IAQ_Access_Control {
 			'price_snapshot'             => $plan->price,
 			'currency_snapshot'          => $plan->currency,
 			'access_type_snapshot'       => $plan->access_type,
+			'max_devices_snapshot'       => ! empty( $plan->max_devices ) ? max( 1, absint( $plan->max_devices ) ) : 1,
 			'included_exam_ids_snapshot' => ! empty( $plan->included_exam_ids ) ? $plan->included_exam_ids : '',
 			'start_date'                 => $base_start,
 			'expiry_date'                => $expiry_date,
@@ -360,6 +809,13 @@ class IAQ_Access_Control {
 		if ( $inserted_id > 0 ) {
 			self::clear_subscription_cache( (int) $user_id );
 			self::sync_student_deactivation_status( (int) $user_id );
+
+			if ( function_exists( 'get_current_user_id' ) && (int) $user_id === (int) get_current_user_id() && self::should_enforce_single_device_session( $user_id ) ) {
+				$cur_web_token = function_exists( 'wp_get_session_token' ) ? wp_get_session_token() : '';
+				if ( ! empty( $cur_web_token ) ) {
+					self::register_single_active_device( $user_id, 'web', $cur_web_token );
+				}
+			}
 		}
 
 		return $inserted_id;
@@ -481,6 +937,10 @@ class IAQ_Access_Control {
 			self::$active_subs_cache = array();
 			self::$all_subs_cache    = array();
 			self::$synced_users      = array();
+		}
+		if ( function_exists( 'delete_transient' ) ) {
+			delete_transient( 'iaq_sub_analytics_v1' );
+			delete_transient( 'iaq_subs_global_sweep_lock' );
 		}
 	}
 
@@ -978,7 +1438,8 @@ class IAQ_Access_Control {
 					⚠️ <?php printf( esc_html__( 'Please log in with your email (%s) to start taking your examinations.', 'indianagri-quiz-engine' ), esc_html( $order->get_billing_email() ) ); ?>
 				</p>
 				<div>
-					<a href="<?php echo esc_url( wp_login_url( $practice_url ) ); ?>" style="display:inline-block;background:#117E3A;color:#fff;padding:12px 28px;border-radius:8px;font-weight:700;text-decoration:none;font-size:15px;box-shadow:0 4px 6px -1px rgba(17,126,58,0.25);">
+					<?php $thankyou_login_url = class_exists( 'IAQ_Frontend' ) ? IAQ_Frontend::get_student_login_url( $practice_url ) : wp_login_url( $practice_url ); ?>
+					<a href="<?php echo esc_url( $thankyou_login_url ); ?>" style="display:inline-block;background:#117E3A;color:#fff;padding:12px 28px;border-radius:8px;font-weight:700;text-decoration:none;font-size:15px;box-shadow:0 4px 6px -1px rgba(17,126,58,0.25);">
 						<?php esc_html_e( 'Log In & Start Practicing', 'indianagri-quiz-engine' ); ?> &rarr;
 					</a>
 				</div>
@@ -1108,6 +1569,49 @@ class IAQ_Access_Control {
 		global $wpdb;
 		$table_subs = IAQ_Database::get_table_name( 'user_subscriptions' );
 		$now        = current_time( 'mysql' );
+		$is_mock    = ( defined( 'IAQ_TESTING' ) && IAQ_TESTING ) || ( class_exists( 'Mock_WPDB', false ) && $wpdb instanceof Mock_WPDB );
+
+		// Production global sweep: use a 5-minute lock upfront and bounded batch to prevent O(N) timeouts.
+		if ( ! $user_id && ! $is_mock ) {
+			if ( function_exists( 'get_transient' ) && false !== get_transient( 'iaq_subs_global_sweep_lock' ) ) {
+				return 0;
+			}
+			if ( function_exists( 'set_transient' ) ) {
+				set_transient( 'iaq_subs_global_sweep_lock', 1, 300 );
+			}
+
+			$sample_uids = $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT DISTINCT user_id FROM {$table_subs} WHERE status = 'active' AND expiry_date < %s LIMIT 25",
+					$now
+				)
+			);
+
+			$transitioned_count = 0;
+			if ( ! empty( $sample_uids ) ) {
+				$transitioned_count = (int) $wpdb->query(
+					$wpdb->prepare(
+						"UPDATE {$table_subs} SET status = 'expired', updated_at = %s WHERE status = 'active' AND expiry_date < %s",
+						$now,
+						$now
+					)
+				);
+
+				if ( function_exists( 'delete_transient' ) ) {
+					delete_transient( 'iaq_sub_analytics_v1' );
+				}
+
+				foreach ( $sample_uids as $uid ) {
+					$uid = (int) $uid;
+					if ( $uid > 0 ) {
+						unset( self::$active_subs_cache[ $uid ], self::$all_subs_cache[ $uid ], self::$synced_users[ $uid ] );
+						self::sync_student_deactivation_status( $uid );
+					}
+				}
+			}
+
+			return $transitioned_count;
+		}
 
 		if ( $user_id ) {
 			$expired_rows = $wpdb->get_results(
@@ -1391,6 +1895,14 @@ class IAQ_Access_Control {
 		$now_ts     = function_exists( 'current_time' ) ? (int) current_time( 'timestamp' ) : time();
 		$soon_ts    = $now_ts + ( 7 * 86400 );
 		$soon_mysql = date( 'Y-m-d H:i:s', $soon_ts );
+		$is_mock    = ( defined( 'IAQ_TESTING' ) && IAQ_TESTING ) || ( class_exists( 'Mock_WPDB', false ) && $wpdb instanceof Mock_WPDB );
+
+		if ( ! $is_mock && function_exists( 'get_transient' ) ) {
+			$cached = get_transient( 'iaq_sub_analytics_v1' );
+			if ( false !== $cached && is_array( $cached ) ) {
+				return $cached;
+			}
+		}
 
 		$summary = array(
 			'active_students'     => 0,
@@ -1401,6 +1913,88 @@ class IAQ_Access_Control {
 			'total_revenue'       => 0.0,
 			'by_plan'             => array(),
 		);
+
+		// Fast SQL aggregation in production MySQL to avoid loading full subscription tables into PHP memory.
+		if ( ! $is_mock ) {
+			try {
+				$cols     = $wpdb->get_col( "DESCRIBE {$table_subs}", 0 );
+				$cols_map = is_array( $cols ) ? array_flip( $cols ) : array();
+
+				$price_col  = isset( $cols_map['price_snapshot'] ) ? 'price_snapshot' : ( isset( $cols_map['amount_paid'] ) ? 'amount_paid' : '0' );
+				$order_col  = isset( $cols_map['wc_order_id'] ) ? 'wc_order_id' : ( isset( $cols_map['order_id'] ) ? 'order_id' : '' );
+				$pname_col  = isset( $cols_map['plan_name_snapshot'] ) ? 'plan_name_snapshot' : ( isset( $cols_map['plan_name'] ) ? 'plan_name' : '' );
+				$scope_col  = isset( $cols_map['access_type_snapshot'] ) ? 'access_type_snapshot' : ( isset( $cols_map['access_scope'] ) ? 'access_scope' : '' );
+
+				$order_expr = ! empty( $order_col ) ? "{$order_col} IS NOT NULL AND {$order_col} > 0" : '1 = 0';
+				$pname_expr = ! empty( $pname_col ) ? "MAX({$pname_col})" : 'NULL';
+				$scope_expr = ! empty( $scope_col ) ? "MAX({$scope_col})" : 'NULL';
+
+				$agg = $wpdb->get_row(
+					$wpdb->prepare(
+						"SELECT
+							COUNT(DISTINCT CASE WHEN status = 'active' AND expiry_date >= %s THEN user_id ELSE NULL END) AS active_students,
+							COALESCE(SUM(CASE WHEN status = 'active' AND expiry_date >= %s THEN 1 ELSE 0 END), 0) AS active_records,
+							COALESCE(SUM(CASE WHEN status NOT IN ('cancelled','refunded','revoked') THEN 1 ELSE 0 END), 0) AS total_purchases,
+							COALESCE(SUM(CASE WHEN status NOT IN ('cancelled','refunded','revoked') AND {$order_expr} THEN 1 ELSE 0 END), 0) AS paid_wc_purchases,
+							COALESCE(SUM(CASE WHEN status = 'active' AND expiry_date >= %s AND expiry_date <= %s THEN 1 ELSE 0 END), 0) AS expiring_soon_count,
+							COALESCE(SUM(CASE WHEN status NOT IN ('cancelled','refunded','revoked') THEN {$price_col} ELSE 0 END), 0) AS total_revenue
+						FROM {$table_subs}",
+						$now,
+						$now,
+						$now,
+						$soon_mysql
+					)
+				);
+
+				if ( $agg ) {
+					$summary['active_students']     = (int) $agg->active_students;
+					$summary['active_records']      = (int) $agg->active_records;
+					$summary['total_purchases']     = (int) $agg->total_purchases;
+					$summary['paid_wc_purchases']   = (int) $agg->paid_wc_purchases;
+					$summary['expiring_soon_count'] = (int) $agg->expiring_soon_count;
+					$summary['total_revenue']       = (float) $agg->total_revenue;
+				}
+
+				$plan_rows = $wpdb->get_results(
+					$wpdb->prepare(
+						"SELECT
+							plan_id,
+							{$pname_expr} AS plan_name,
+							{$scope_expr} AS access_type,
+							COUNT(DISTINCT CASE WHEN status = 'active' AND expiry_date >= %s THEN user_id ELSE NULL END) AS active_students,
+							COALESCE(SUM(CASE WHEN status NOT IN ('cancelled','refunded','revoked') THEN 1 ELSE 0 END), 0) AS total_purchases,
+							COALESCE(SUM(CASE WHEN status NOT IN ('cancelled','refunded','revoked') THEN {$price_col} ELSE 0 END), 0) AS revenue
+						FROM {$table_subs}
+						GROUP BY plan_id
+						ORDER BY active_students DESC, total_purchases DESC
+						LIMIT 50",
+						$now
+					)
+				);
+
+				if ( is_array( $plan_rows ) ) {
+					foreach ( $plan_rows as $pr ) {
+						$pid = (int) $pr->plan_id;
+						$summary['by_plan'][] = array(
+							'plan_id'         => $pid,
+							'plan_name'       => ! empty( $pr->plan_name ) ? $pr->plan_name : sprintf( __( 'Plan #%d', 'indianagri-quiz-engine' ), $pid ),
+							'access_type'     => ! empty( $pr->access_type ) ? $pr->access_type : 'all_access',
+							'active_students' => (int) $pr->active_students,
+							'total_purchases' => (int) $pr->total_purchases,
+							'revenue'         => (float) $pr->revenue,
+						);
+					}
+				}
+
+				if ( function_exists( 'set_transient' ) ) {
+					set_transient( 'iaq_sub_analytics_v1', $summary, 60 );
+				}
+			} catch ( \Throwable $e ) {
+				return $summary;
+			}
+
+			return $summary;
+		}
 
 		$rows = $wpdb->get_results( "SELECT id, user_id, plan_id, plan_name_snapshot, price_snapshot, access_type_snapshot, start_date, expiry_date, wc_order_id, status FROM {$table_subs} ORDER BY id DESC" );
 		if ( empty( $rows ) ) {

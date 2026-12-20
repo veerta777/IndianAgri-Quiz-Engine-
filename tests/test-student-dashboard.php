@@ -194,6 +194,9 @@ class Test_Student_Dashboard {
 		assert( strpos( $new_dashboard_html, 'No examination attempts found' ) !== false, 'Clean empty state rendered for attempt history' );
 		assert( strpos( $new_dashboard_html, '2026-10-11 07:34:40' ) === false, 'Zero fake sample dates rendered for new student' );
 		assert( strpos( $new_dashboard_html, 'No test attempts recorded yet' ) !== false, 'Clean empty state rendered for performance trend chart' );
+		assert( strpos( $new_dashboard_html, 'iaq-continue-learning-card' ) === false, 'Continue Learning must be hidden when no unfinished practice exists' );
+		assert( preg_match( '/class="iaq-hero-unified-card">\s*<div/', $new_dashboard_html ) === 1, 'Hero unified card has direct div child with zero wpautop comments' );
+		assert( preg_match( '/class="iaq-pathways-grid[^"]*">\s*<div/', $new_dashboard_html ) === 1, 'Pathways 3-column grid has direct div child with zero wpautop comments' );
 		echo "  [PASS] Empty states graceful handling and zero fake statistics verified\n";
 
 		// 9. Verify Guest Gate Protection When Not Logged In

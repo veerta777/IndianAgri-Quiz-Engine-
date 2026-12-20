@@ -326,63 +326,130 @@ class Test_Subscriptions_Monetization {
 	}
 
 	private static function test_trial_plan_at_rs_9_before_monthly() {
-		// Ensure default plans including trial plan are seeded
+		global $wpdb;
+		// Seed a legacy yearly plan and legacy 7-day ₹9 single-device plan to verify cleanup removes/archives both.
+		$table_plans = IAQ_Database::get_table_name( 'subscription_plans' );
+		$wpdb->insert(
+			$table_plans,
+			array(
+				'name'           => 'Yearly All Access',
+				'slug'           => 'yearly-all-access',
+				'price'          => 499.00,
+				'currency'       => 'INR',
+				'duration_value' => 1,
+				'duration_unit'  => 'years',
+				'access_type'    => 'all_access',
+				'max_devices'    => 1,
+				'status'         => 'active',
+			)
+		);
+
 		IAQ_Database::seed_default_data();
 		IAQ_Database::ensure_trial_plan();
 
-		$trial_plan = IAQ_Access_Control::get_plan_by_code( '5-day-trial-pass' );
-		if ( ! $trial_plan ) {
-			throw new Exception( 'Could not find 5-day trial pass plan in database.' );
-		}
-
-		if ( (float) $trial_plan->price !== 9.00 ) {
-			throw new Exception( 'Trial plan price must be 9.00, got: ' . $trial_plan->price );
-		}
-
-		if ( (int) $trial_plan->duration_value !== 5 || 'days' !== $trial_plan->duration_unit ) {
-			throw new Exception( 'Trial plan duration must be 5 days, got: ' . $trial_plan->duration_value . ' ' . $trial_plan->duration_unit );
-		}
-
-		if ( 'all_access' !== $trial_plan->access_type ) {
-			throw new Exception( 'Trial plan must provide all_access scope.' );
-		}
-
-		// Verify it appears before Monthly All Access in ordering
-		$plans = IAQ_Access_Control::get_plans( array( 'status' => 'active' ) );
-		$trial_index   = -1;
-		$monthly_index = -1;
-		foreach ( $plans as $idx => $p ) {
-			if ( '5-day-trial-pass' === $p->slug ) {
-				$trial_index = $idx;
-			} elseif ( 'monthly-all-access' === $p->slug ) {
-				$monthly_index = $idx;
+		$active_plans = IAQ_Access_Control::get_plans( array( 'status' => 'active' ) );
+		foreach ( $active_plans as $ap ) {
+			if ( in_array( $ap->slug, array( '7-day-trial-pass', 'yearly-all-access' ), true ) || 'years' === $ap->duration_unit ) {
+				throw new Exception( 'Removed Single-Device 7-day trial or Yearly plan must NOT remain active: ' . $ap->slug );
 			}
 		}
 
-		if ( $trial_index < 0 || $monthly_index < 0 || $trial_index >= $monthly_index ) {
-			throw new Exception( "Trial plan must appear before Monthly All Access. Trial index: {$trial_index}, Monthly index: {$monthly_index}" );
+		$trial_1d     = IAQ_Access_Control::get_plan_by_code( '5-day-trial-pass' );
+		$monthly_1d   = IAQ_Access_Control::get_plan_by_code( 'monthly-all-access' );
+		$quarterly_1d = IAQ_Access_Control::get_plan_by_code( 'quarterly-all-access' );
+		$six_mo_1d    = IAQ_Access_Control::get_plan_by_code( 'six-month-all-access' );
+		if ( ! $trial_1d || 9.00 !== (float) $trial_1d->price || 5 !== (int) $trial_1d->duration_value || 'days' !== $trial_1d->duration_unit || 1 !== (int) $trial_1d->max_devices || 'active' !== $trial_1d->status ) {
+			throw new Exception( 'Single-device 5-day trial pass (₹9 / 5 days / 1 device) missing or misconfigured.' );
+		}
+		if ( ! $monthly_1d || 39.00 !== (float) $monthly_1d->price || 1 !== (int) $monthly_1d->max_devices ) {
+			throw new Exception( 'Single-device monthly plan (₹39 / 1 month / 1 device) missing or misconfigured.' );
+		}
+		if ( ! $quarterly_1d || 129.00 !== (float) $quarterly_1d->price || ! $six_mo_1d || 249.00 !== (float) $six_mo_1d->price ) {
+			throw new Exception( 'Single-device quarterly (₹129) or six-month (₹249) plan price mismatch.' );
+		}
+
+		$trial_2d     = IAQ_Access_Control::get_plan_by_code( '7-day-trial-pass-2d' );
+		$monthly_2d   = IAQ_Access_Control::get_plan_by_code( 'monthly-all-access-2d' );
+		$quarterly_2d = IAQ_Access_Control::get_plan_by_code( 'quarterly-all-access-2d' );
+		$six_mo_2d    = IAQ_Access_Control::get_plan_by_code( 'six-month-all-access-2d' );
+		if ( ! $trial_2d || 15.00 !== (float) $trial_2d->price || 7 !== (int) $trial_2d->duration_value || 'days' !== $trial_2d->duration_unit || 2 !== (int) $trial_2d->max_devices ) {
+			throw new Exception( '2-Device 7-day trial pass (₹15 / 7 days / 2 devices) missing or misconfigured.' );
+		}
+		if ( ! $monthly_2d || 49.00 !== (float) $monthly_2d->price || 2 !== (int) $monthly_2d->max_devices ) {
+			throw new Exception( '2-Device monthly plan (₹49 / 1 month / 2 devices) missing or misconfigured.' );
+		}
+		if ( ! $quarterly_2d || 149.00 !== (float) $quarterly_2d->price || ! $six_mo_2d || 279.00 !== (float) $six_mo_2d->price ) {
+			throw new Exception( '2-Device quarterly (₹149) or six-month (₹279) plan missing or misconfigured.' );
+		}
+
+		// Verify 5-Day Trial Pass (Single Device) & 7-Day Trial Pass (2 Devices) appear before their Monthly plans
+		$trial_1d_index   = -1;
+		$monthly_1d_index = -1;
+		$trial_2d_index   = -1;
+		$monthly_2d_index = -1;
+		foreach ( $active_plans as $idx => $p ) {
+			if ( '5-day-trial-pass' === $p->slug ) {
+				$trial_1d_index = $idx;
+			} elseif ( 'monthly-all-access' === $p->slug ) {
+				$monthly_1d_index = $idx;
+			} elseif ( '7-day-trial-pass-2d' === $p->slug ) {
+				$trial_2d_index = $idx;
+			} elseif ( 'monthly-all-access-2d' === $p->slug ) {
+				$monthly_2d_index = $idx;
+			}
+		}
+
+		if ( $trial_1d_index < 0 || $monthly_1d_index < 0 || $trial_1d_index >= $monthly_1d_index ) {
+			throw new Exception( "Single-Device 5-Day Trial plan must appear before Monthly All Access. Trial index: {$trial_1d_index}, Monthly index: {$monthly_1d_index}" );
+		}
+		if ( $trial_2d_index < 0 || $monthly_2d_index < 0 || $trial_2d_index >= $monthly_2d_index ) {
+			throw new Exception( "2-Device 7-Day Trial plan must appear before 2-Device Monthly All Access. Trial index: {$trial_2d_index}, Monthly index: {$monthly_2d_index}" );
 		}
 
 		// Verify 5-day expiry calculation
 		$start_time = '2026-05-01 10:00:00';
-		$exp_time   = IAQ_Access_Control::calculate_calendar_expiry( $start_time, $trial_plan->duration_value, $trial_plan->duration_unit );
+		$exp_time   = IAQ_Access_Control::calculate_calendar_expiry( $start_time, $trial_1d->duration_value, $trial_1d->duration_unit );
 		if ( '2026-05-06 10:00:00' !== $exp_time ) {
 			throw new Exception( "5-day trial expiry calculation mismatch: expected 2026-05-06 10:00:00, got {$exp_time}" );
 		}
 
-		// Test provisioning trial subscription to student
+		// Test provisioning trial subscription to student and verifying snapshot max_devices
 		$user_id = 8888;
-		$sub_id  = IAQ_Access_Control::grant_subscription( $user_id, $trial_plan->id, null, '5-Day Trial Activation Test' );
+		$sub_id  = IAQ_Access_Control::grant_subscription( $user_id, $trial_1d->id, null, '5-Day Trial Activation Test' );
 		if ( ! $sub_id || is_wp_error( $sub_id ) ) {
 			throw new Exception( 'Failed to grant 5-day trial subscription to student.' );
 		}
 
 		$user_subs = IAQ_Access_Control::get_user_subscriptions( $user_id, 'active' );
-		if ( empty( $user_subs ) || (int) $user_subs[0]->plan_id !== (int) $trial_plan->id ) {
+		if ( empty( $user_subs ) || (int) $user_subs[0]->plan_id !== (int) $trial_1d->id ) {
 			throw new Exception( 'Student active subscription for 5-day trial was not found.' );
 		}
 
-		echo "  [PASS] 5-Day Trial Plan at ₹9 positioned before Monthly All Access verified.\n";
+		// Verify frontend select-first subscription UI renders both tiers, summary box, and one disabled Subscribe Now button with 5-Day Trial ₹9 (1D) and no Yearly plan
+		if ( class_exists( 'IAQ_Frontend' ) && method_exists( 'IAQ_Frontend', 'render_subscription_plans_shortcode' ) ) {
+			$frontend     = new IAQ_Frontend();
+			$pricing_html = $frontend->render_subscription_plans_shortcode();
+			if ( false === strpos( $pricing_html, 'data-device-tier="1"' ) || false === strpos( $pricing_html, 'data-device-tier="2"' ) ) {
+				throw new Exception( 'Subscription pricing template did not render the 1-Device / 2-Device tier switcher.' );
+			}
+			if ( false === strpos( $pricing_html, 'data-max-devices="2"' ) ) {
+				throw new Exception( 'Subscription pricing template did not render 2-Device plan cards.' );
+			}
+			if ( false === strpos( $pricing_html, '₹9' ) || false === strpos( $pricing_html, '5 Days' ) ) {
+				throw new Exception( 'Subscription pricing page must display Single-Device 5-Day Trial Pass at ₹9 / 5 Days.' );
+			}
+			if ( false !== strpos( $pricing_html, 'Yearly' ) ) {
+				throw new Exception( 'Subscription pricing page must NOT display Yearly plan.' );
+			}
+			if ( 1 !== substr_count( $pricing_html, 'class="iaq-subscribe-submit-btn"' ) ) {
+				throw new Exception( 'Subscription pricing page must render exactly one common Subscribe Now button.' );
+			}
+			if ( false === strpos( $pricing_html, 'iaq-plan-summary' ) || false === strpos( $pricing_html, 'class="iaq-subscribe-submit-btn" disabled' ) ) {
+				throw new Exception( 'Subscription pricing page must include summary area and initially disabled Subscribe Now button.' );
+			}
+		}
+
+		echo "  [PASS] Single Device (₹9 5-Day/₹39/₹129/₹249, no yearly) & Two-Device (₹15 7-Day/₹49/₹149/₹279) plans & UI verified.\n";
 	}
 
 	private static function test_subscription_analytics_and_remaining_time() {
@@ -411,6 +478,23 @@ class Test_Subscriptions_Monetization {
 			throw new Exception( 'Subscription analytics did not aggregate active students or plan breakdown: ' . print_r( $analytics, true ) );
 		}
 
-		echo "  [PASS] Subscription purchase analytics, plan breakdown, and remaining time countdown verified.\n";
+		// Verify global expiration sweep executes cleanly and updates stats without error.
+		$swept = IAQ_Access_Control::sync_expired_subscriptions();
+		if ( ! is_int( $swept ) || $swept < 0 ) {
+			throw new Exception( 'Global sync_expired_subscriptions() must return a non-negative integer.' );
+		}
+
+		// Verify Student Subscriptions admin audit template renders cleanly with pagination & device badges.
+		$admin_tpl = IAQ_PLUGIN_DIR . 'templates/admin/user-subscriptions.php';
+		if ( file_exists( $admin_tpl ) ) {
+			ob_start();
+			include $admin_tpl;
+			$admin_html = ob_get_clean();
+			if ( false === strpos( $admin_html, 'Student Subscriptions &amp; Entitlements Audit' ) || false === strpos( $admin_html, 'iaq_sync_expired_subs' ) ) {
+				throw new Exception( 'Admin Student Subscriptions template did not render expected audit content.' );
+			}
+		}
+
+		echo "  [PASS] Subscription purchase analytics, plan breakdown, admin audit template, and remaining time countdown verified.\n";
 	}
 }

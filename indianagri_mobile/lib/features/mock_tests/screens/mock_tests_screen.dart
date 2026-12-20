@@ -445,6 +445,7 @@ class _MockHierarchyScreenState extends State<MockHierarchyScreen> {
               context,
               MaterialPageRoute(
                 builder: (_) => MockExamPapersScreen(
+                  categoryId: widget.categoryId,
                   examId: id,
                   examName: title,
                   examCode: code,
@@ -606,12 +607,14 @@ class _MockHierarchyScreenState extends State<MockHierarchyScreen> {
 
 /// Drill-down screen displaying specific papers and practice sets under an examination.
 class MockExamPapersScreen extends StatefulWidget {
+  final int categoryId;
   final int examId;
   final String examName;
   final String examCode;
 
   const MockExamPapersScreen({
     super.key,
+    this.categoryId = 0,
     required this.examId,
     required this.examName,
     this.examCode = '',
@@ -639,17 +642,22 @@ class _MockExamPapersScreenState extends State<MockExamPapersScreen> {
     });
 
     try {
+      final url = widget.categoryId > 0
+          ? ApiEndpoints.mockCategoryExamPapers(widget.categoryId, widget.examId)
+          : ApiEndpoints.examSets(widget.examId);
       final res = await ApiClient.get(
-        ApiEndpoints.examSets(widget.examId),
+        url,
         forceRefresh: forceRefresh,
       );
-      if (res is Map<String, dynamic> && res.containsKey('hierarchy')) {
-        final sets = (res['hierarchy'] as List<dynamic>?) ?? [];
-        setState(() {
-          _papers = sets;
-          _isLoading = false;
-        });
-        return;
+      if (res is Map<String, dynamic>) {
+        final rawList = res['mock_tests'] ?? res['hierarchy'];
+        if (rawList is List<dynamic>) {
+          setState(() {
+            _papers = rawList;
+            _isLoading = false;
+          });
+          return;
+        }
       }
       setState(() {
         _isLoading = false;

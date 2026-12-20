@@ -287,7 +287,7 @@ $page_url = function( $subview = '', $params = array() ) {
 					<?php
 					$completed_count = 0;
 					foreach ( $quizzes as $q_item ) {
-						if ( 'completed' === ( $q_item->attempt_status ?? '' ) ) {
+						if ( ! empty( $q_item->has_completed ) || 'completed' === ( $q_item->attempt_status ?? '' ) ) {
 							$completed_count++;
 						}
 					}
@@ -433,7 +433,7 @@ $page_url = function( $subview = '', $params = array() ) {
 					<?php
 					$completed_count = 0;
 					foreach ( $quizzes as $q_item ) {
-						if ( 'completed' === ( $q_item->attempt_status ?? '' ) ) {
+						if ( ! empty( $q_item->has_completed ) || 'completed' === ( $q_item->attempt_status ?? '' ) ) {
 							$completed_count++;
 						}
 					}
@@ -491,7 +491,7 @@ $page_url = function( $subview = '', $params = array() ) {
 				<?php
 				$completed_count = 0;
 				foreach ( $quizzes as $q_item ) {
-					if ( 'completed' === ( $q_item->attempt_status ?? '' ) ) {
+					if ( ! empty( $q_item->has_completed ) || 'completed' === ( $q_item->attempt_status ?? '' ) ) {
 						$completed_count++;
 					}
 				}

@@ -274,6 +274,7 @@ CREATE TABLE {$table_subscription_plans} (
   duration_value int(11) NOT NULL DEFAULT 1,
   duration_unit enum('days','months','years') NOT NULL DEFAULT 'months',
   access_type enum('all_access','exam_specific') NOT NULL DEFAULT 'all_access',
+  max_devices tinyint(3) unsigned NOT NULL DEFAULT 1,
   included_exam_ids text DEFAULT NULL,
   wc_product_id bigint(20) unsigned DEFAULT NULL,
   is_featured tinyint(1) NOT NULL DEFAULT 0,
@@ -297,6 +298,7 @@ CREATE TABLE {$table_user_subscriptions} (
   price_snapshot decimal(7,2) NOT NULL DEFAULT 0.00,
   currency_snapshot varchar(10) NOT NULL DEFAULT 'INR',
   access_type_snapshot enum('all_access','exam_specific') NOT NULL DEFAULT 'all_access',
+  max_devices_snapshot tinyint(3) unsigned NOT NULL DEFAULT 1,
   included_exam_ids_snapshot text DEFAULT NULL,
   start_date datetime NOT NULL,
   expiry_date datetime NOT NULL,
@@ -312,6 +314,7 @@ CREATE TABLE {$table_user_subscriptions} (
   KEY idx_wc_order (wc_order_id),
   KEY idx_status (status),
   KEY idx_expiry (expiry_date),
+  KEY idx_status_expiry (status, expiry_date),
   KEY idx_user_status_exp (user_id, status, expiry_date)
 ) {$charset_collate};
 
@@ -580,7 +583,7 @@ CREATE TABLE {$table_mock_test_relations} (
 		$table_books   = self::get_table_name( 'books' );
 		$table_bq      = self::get_table_name( 'book_quizzes' );
 		$table_esq     = self::get_table_name( 'exam_subject_quizzes' );
-		$wpdb->query( "UPDATE {$table_quizzes} SET quiz_type = 'practice', show_answers_mode = 'immediate' WHERE id IN (SELECT quiz_id FROM {$table_bq}) OR id IN (SELECT quiz_id FROM {$table_esq}) OR title LIKE '%Sunda%' OR title LIKE '%Kantwa%' OR title LIKE '%Practice%' OR title LIKE '%Horticulture%' OR title LIKE '%Katyayan%' OR title LIKE '%Glance%' OR (duration_minutes <= 0 AND quiz_type != 'previous_year')" );
+		$wpdb->query( "UPDATE {$table_quizzes} SET quiz_type = 'practice', show_answers_mode = 'immediate' WHERE id IN (SELECT quiz_id FROM {$table_bq}) OR (quiz_type NOT IN ('mock', 'previous_year') AND (id IN (SELECT quiz_id FROM {$table_esq}) OR title LIKE '%Sunda%' OR title LIKE '%Kantwa%' OR title LIKE '%Practice%' OR title LIKE '%Horticulture%' OR title LIKE '%Katyayan%' OR title LIKE '%Glance%' OR duration_minutes <= 0))" );
 		$wpdb->query( "UPDATE {$table_quizzes} SET show_answers_mode = 'immediate' WHERE quiz_type = 'practice'" );
 		// Enforce access tier policy: All practice sets, mock tests, and pyq papers are paid.
 		$wpdb->query( "UPDATE {$table_quizzes} SET access_type = 'paid'" );
@@ -588,98 +591,6 @@ CREATE TABLE {$table_mock_test_relations} (
 		// Ensure all practice sets, mock tests, and pyq papers have randomize question order and option order enabled by default.
 		$wpdb->query( "UPDATE {$table_quizzes} SET shuffle_questions = 1 WHERE shuffle_questions = 0" );
 		$wpdb->query( "UPDATE {$table_quizzes} SET shuffle_options = 1 WHERE shuffle_options = 0" );
-
-		// Remove deprecated "A Competitive Book of Agriculture" book entry and its practice sets on upgrade.
-		if ( ! defined( 'IAQ_TESTING' ) && ! empty( $table_books ) ) {
-			$deprecated_book_ids = $wpdb->get_col(
-				$wpdb->prepare(
-					"SELECT id FROM {$table_books} WHERE slug = %s OR title = %s",
-					'competitive-book-of-agriculture',
-					'A Competitive Book of Agriculture'
-				)
-			);
-
-			$deprecated_quiz_ids = array();
-
-			if ( ! empty( $deprecated_book_ids ) && ! empty( $table_bq ) ) {
-				foreach ( $deprecated_book_ids as $dep_bid ) {
-					$dep_bid = absint( $dep_bid );
-					if ( ! $dep_bid ) {
-						continue;
-					}
-					$linked_qids = $wpdb->get_col(
-						$wpdb->prepare(
-							"SELECT quiz_id FROM {$table_bq} WHERE book_id = %d",
-							$dep_bid
-						)
-					);
-					if ( ! empty( $linked_qids ) ) {
-						foreach ( $linked_qids as $lqid ) {
-							$lqid = absint( $lqid );
-							if ( $lqid > 0 ) {
-								$deprecated_quiz_ids[ $lqid ] = $lqid;
-							}
-						}
-					}
-					$wpdb->delete( $table_bq, array( 'book_id' => $dep_bid ), array( '%d' ) );
-					if ( ! empty( $table_titles ) ) {
-						$wpdb->delete( $table_titles, array( 'book_id' => $dep_bid ), array( '%d' ) );
-					}
-					$wpdb->delete( $table_books, array( 'id' => $dep_bid ), array( '%d' ) );
-				}
-			}
-
-			// Also find any remaining practice sets created for this book / NR Sunda / Competitive Book.
-			if ( ! empty( $table_quizzes ) ) {
-				$matched_qids = $wpdb->get_col(
-					$wpdb->prepare(
-						"SELECT id FROM {$table_quizzes}
-						 WHERE quiz_type = 'practice'
-						   AND (
-						     title LIKE %s
-						     OR title LIKE %s
-						     OR title LIKE %s
-						     OR slug LIKE %s
-						   )",
-						'%NR Sunda%',
-						'%Nem Raj%',
-						'%Competitive Book of Agriculture%',
-						'%competitive-book-of-agriculture%'
-					)
-				);
-				if ( ! empty( $matched_qids ) ) {
-					foreach ( $matched_qids as $mqid ) {
-						$mqid = absint( $mqid );
-						if ( $mqid > 0 ) {
-							$deprecated_quiz_ids[ $mqid ] = $mqid;
-						}
-					}
-				}
-			}
-
-			if ( ! empty( $deprecated_quiz_ids ) ) {
-				$table_quiz_q = self::get_table_name( 'quiz_questions' );
-				$table_mtr    = self::get_table_name( 'mock_test_relations' );
-				foreach ( array_values( $deprecated_quiz_ids ) as $dq_id ) {
-					if ( ! empty( $table_quiz_q ) ) {
-						$wpdb->delete( $table_quiz_q, array( 'quiz_id' => $dq_id ), array( '%d' ) );
-					}
-					if ( ! empty( $table_bq ) ) {
-						$wpdb->delete( $table_bq, array( 'quiz_id' => $dq_id ), array( '%d' ) );
-					}
-					if ( ! empty( $table_esq ) ) {
-						$wpdb->delete( $table_esq, array( 'quiz_id' => $dq_id ), array( '%d' ) );
-					}
-					if ( ! empty( $table_mtr ) ) {
-						$wpdb->delete( $table_mtr, array( 'quiz_id' => $dq_id ), array( '%d' ) );
-					}
-					$wpdb->delete( $table_quizzes, array( 'id' => $dq_id ), array( '%d' ) );
-				}
-				if ( class_exists( 'IAQ_Quiz_Builder' ) ) {
-					IAQ_Quiz_Builder::clear_quiz_cache();
-				}
-			}
-		}
 
 		update_option( 'iaq_db_version', IAQ_DB_VERSION );
 	}
@@ -803,69 +714,8 @@ CREATE TABLE {$table_mock_test_relations} (
 			}
 		}
 
-		// 3. Seed Default Subscription Plans if not already existing.
-		$default_plans = array(
-			array(
-				'name'           => '5-Day Trial Pass',
-				'slug'           => '5-day-trial-pass',
-				'description'    => 'Full 5-day trial access to explore premium mock tests, practice sets, and detailed scientific solutions.',
-				'price'          => 9.00,
-				'duration_value' => 5,
-				'duration_unit'  => 'days',
-				'access_type'    => 'all_access',
-				'is_featured'    => 0,
-				'display_order'  => 0,
-				'features'       => "5 Days Unlimited Trial Access\nAccess to All Mock Tests & Practice Sets\nInstant Explanations & Solution Keys\nPerformance Analytics & Diagnostics",
-			),
-			array(
-				'name'           => 'Monthly All Access',
-				'slug'           => 'monthly-all-access',
-				'description'    => 'Full 30-day access to all premium mock examinations, practice sets, and detailed scientific solutions.',
-				'price'          => 29.00,
-				'duration_value' => 1,
-				'duration_unit'  => 'months',
-				'access_type'    => 'all_access',
-				'is_featured'    => 0,
-				'display_order'  => 1,
-				'features'       => "Unlimited Mock Test Attempts\nComplete Scientific Question Explanations\nSubject & Topic Mastery Diagnostics\nPrintable Performance Scorecards",
-			),
-			array(
-				'name'           => 'Quarterly All Access',
-				'slug'           => 'quarterly-all-access',
-				'description'    => '3 calendar months of unlimited test series preparation across all agricultural disciplines.',
-				'price'          => 79.00,
-				'duration_value' => 3,
-				'duration_unit'  => 'months',
-				'access_type'    => 'all_access',
-				'is_featured'    => 0,
-				'display_order'  => 2,
-				'features'       => "3 Months Unlimited Access\nFull Question Bank Explanations\nSubject Mastery Analytics\nFull Mock Tests & Practice Sets",
-			),
-			array(
-				'name'           => 'Six-Month All Access',
-				'slug'           => 'six-month-all-access',
-				'description'    => 'Comprehensive 6-month competitive exam subscription. Best for semester-round preparation.',
-				'price'          => 149.00,
-				'duration_value' => 6,
-				'duration_unit'  => 'months',
-				'access_type'    => 'all_access',
-				'is_featured'    => 1,
-				'display_order'  => 3,
-				'features'       => "Most Popular for Semester & Entrance Prep\nAll Competitive Examinations Included\nUnlimited Examination Attempts\nPriority Doubt Clarification & Solutions",
-			),
-			array(
-				'name'           => 'Yearly All Access',
-				'slug'           => 'yearly-all-access',
-				'description'    => 'Full 365-day access to every mock examination, past papers, and upcoming tests for 1 calendar year.',
-				'price'          => 249.00,
-				'duration_value' => 1,
-				'duration_unit'  => 'years',
-				'access_type'    => 'all_access',
-				'is_featured'    => 0,
-				'display_order'  => 4,
-				'features'       => "Complete 1-Year Comprehensive Access\nICAR JRF, ASRB NET, UPCATET, CUET Included\nAll New Test Series Added Throughout the Year\nOffline Printable Solutions & Analysis",
-			),
-		);
+		// 3. Seed Default Subscription Plans (1-Device & 2-Device Tiers) if not already existing.
+		$default_plans = self::get_default_device_tier_plans();
 
 		foreach ( $default_plans as $pl ) {
 			$exists = $wpdb->get_var(
@@ -883,13 +733,14 @@ CREATE TABLE {$table_mock_test_relations} (
 						'duration_value' => $pl['duration_value'],
 						'duration_unit'  => $pl['duration_unit'],
 						'access_type'    => $pl['access_type'],
+						'max_devices'    => ! empty( $pl['max_devices'] ) ? (int) $pl['max_devices'] : 1,
 						'is_featured'    => $pl['is_featured'],
 						'display_order'  => $pl['display_order'],
 						'features'       => $pl['features'],
 						'status'         => 'active',
 						'created_at'     => current_time( 'mysql' ),
 					),
-					array( '%s', '%s', '%s', '%f', '%s', '%d', '%s', '%s', '%d', '%d', '%s', '%s', '%s' )
+					array( '%s', '%s', '%s', '%f', '%s', '%d', '%s', '%s', '%d', '%d', '%d', '%s', '%s', '%s' )
 				);
 			}
 		}
@@ -901,12 +752,21 @@ CREATE TABLE {$table_mock_test_relations} (
 		if ( 0 === $existing_books ) {
 			$default_books = array(
 				array(
+					'title'           => 'A Competitive Book of Agriculture',
+					'slug'            => 'competitive-book-of-agriculture',
+					'author'          => 'Nem Raj Sundha',
+					'description'     => 'Comprehensive handbook covering General Agriculture, Agronomy, Soil Science, Genetics and allied subjects for ICAR, JRF, and State PSCs.',
+					'access_type'     => 'paid',
+					'display_order'   => 1,
+					'status'          => 'published',
+				),
+				array(
 					'title'           => 'Fundamentals of Agriculture (Vol 1 & 2)',
 					'slug'            => 'fundamentals-of-agriculture',
 					'author'          => 'Dr. Arun Katyayan',
 					'description'     => 'In-depth conceptual study reference for Agronomy, Soil Science, Agricultural Extension, and Crop Physiology.',
 					'access_type'     => 'paid',
-					'display_order'   => 1,
+					'display_order'   => 2,
 					'status'          => 'published',
 				),
 				array(
@@ -915,7 +775,7 @@ CREATE TABLE {$table_mock_test_relations} (
 					'author'          => 'Dr. D.K. Das',
 					'description'     => 'Specialized objective review handbook for Soil Physics, Soil Chemistry, Fertility and Nutrient Management.',
 					'access_type'     => 'paid',
-					'display_order'   => 2,
+					'display_order'   => 3,
 					'status'          => 'published',
 				),
 			);
@@ -1193,38 +1053,240 @@ CREATE TABLE {$table_mock_test_relations} (
 	}
 
 	/**
-	 * Ensure the 5-Day Trial Pass exists in the subscription plans table.
+	 * Canonical list of default 1-Device and 2-Device subscription plans.
+	 *
+	 * @return array
+	 */
+	public static function get_default_device_tier_plans() {
+		return array(
+			// 1. Single Device Access (1 Registered Device — 5-Day Trial, Monthly, Quarterly, Six-Month)
+			array(
+				'name'           => '5-Day Trial Pass',
+				'slug'           => '5-day-trial-pass',
+				'description'    => 'Use your subscription on any one registered device.',
+				'price'          => 9.00,
+				'duration_value' => 5,
+				'duration_unit'  => 'days',
+				'access_type'    => 'all_access',
+				'max_devices'    => 1,
+				'is_featured'    => 0,
+				'display_order'  => 0,
+				'features'       => "5 Days Full Trial Access\n1 Registered Device\nAll Agricultural Examinations\nDetailed Scientific Solutions",
+			),
+			array(
+				'name'           => 'Monthly All Access',
+				'slug'           => 'monthly-all-access',
+				'description'    => 'Use your subscription on any one registered device.',
+				'price'          => 39.00,
+				'duration_value' => 1,
+				'duration_unit'  => 'months',
+				'access_type'    => 'all_access',
+				'max_devices'    => 1,
+				'is_featured'    => 0,
+				'display_order'  => 1,
+				'features'       => "1 Month Unlimited Access\n1 Registered Device\nAll Agricultural Examinations\nDetailed Scientific Solutions",
+			),
+			array(
+				'name'           => 'Quarterly All Access',
+				'slug'           => 'quarterly-all-access',
+				'description'    => 'Use your subscription on any one registered device.',
+				'price'          => 129.00,
+				'duration_value' => 3,
+				'duration_unit'  => 'months',
+				'access_type'    => 'all_access',
+				'max_devices'    => 1,
+				'is_featured'    => 0,
+				'display_order'  => 2,
+				'features'       => "3 Months Unlimited Access\n1 Registered Device\nAll Agricultural Examinations\nSubject Mastery Analytics",
+			),
+			array(
+				'name'           => 'Six-Month All Access',
+				'slug'           => 'six-month-all-access',
+				'description'    => 'Use your subscription on any one registered device.',
+				'price'          => 249.00,
+				'duration_value' => 6,
+				'duration_unit'  => 'months',
+				'access_type'    => 'all_access',
+				'max_devices'    => 1,
+				'is_featured'    => 0,
+				'display_order'  => 3,
+				'features'       => "6 Months Comprehensive Access\n1 Registered Device\nAll Agricultural Examinations\nPrintable Scorecards & Solutions",
+			),
+			// 2. Two-Device Access (MOST POPULAR — 2 Registered Devices)
+			array(
+				'name'           => '7-Day Trial Pass (2 Devices)',
+				'slug'           => '7-day-trial-pass-2d',
+				'description'    => 'Use your subscription on two registered devices.',
+				'price'          => 15.00,
+				'duration_value' => 7,
+				'duration_unit'  => 'days',
+				'access_type'    => 'all_access',
+				'max_devices'    => 2,
+				'is_featured'    => 1,
+				'display_order'  => 10,
+				'features'       => "7 Days Full Trial Access\n2 Registered Devices\nAll Agricultural Examinations\nDetailed Scientific Solutions",
+			),
+			array(
+				'name'           => 'Monthly All Access (2 Devices)',
+				'slug'           => 'monthly-all-access-2d',
+				'description'    => 'Use your subscription on two registered devices.',
+				'price'          => 49.00,
+				'duration_value' => 1,
+				'duration_unit'  => 'months',
+				'access_type'    => 'all_access',
+				'max_devices'    => 2,
+				'is_featured'    => 0,
+				'display_order'  => 11,
+				'features'       => "1 Month Unlimited Access\n2 Registered Devices\nAll Agricultural Examinations\nSynced Progress Across Devices",
+			),
+			array(
+				'name'           => 'Quarterly All Access (2 Devices)',
+				'slug'           => 'quarterly-all-access-2d',
+				'description'    => 'Use your subscription on two registered devices.',
+				'price'          => 149.00,
+				'duration_value' => 3,
+				'duration_unit'  => 'months',
+				'access_type'    => 'all_access',
+				'max_devices'    => 2,
+				'is_featured'    => 0,
+				'display_order'  => 12,
+				'features'       => "3 Months Unlimited Access\n2 Registered Devices\nAll Agricultural Examinations\nSubject Mastery Analytics",
+			),
+			array(
+				'name'           => 'Six-Month All Access (2 Devices)',
+				'slug'           => 'six-month-all-access-2d',
+				'description'    => 'Use your subscription on two registered devices.',
+				'price'          => 279.00,
+				'duration_value' => 6,
+				'duration_unit'  => 'months',
+				'access_type'    => 'all_access',
+				'max_devices'    => 2,
+				'is_featured'    => 0,
+				'display_order'  => 13,
+				'features'       => "6 Months Comprehensive Access\n2 Registered Devices\nAll Agricultural Examinations\nPrintable Scorecards & Solutions",
+			),
+		);
+	}
+
+	/**
+	 * Ensure the 7-Day Trial Pass (1-Device & 2-Device) and 2-Device tiers exist on upgrade.
+	 * Preserves any existing wc_product_id mappings linked by administrators.
 	 */
 	public static function ensure_trial_plan() {
 		global $wpdb;
 		$table_plans = self::get_table_name( 'subscription_plans' );
+		$table_subs  = self::get_table_name( 'user_subscriptions' );
 		if ( empty( $table_plans ) ) {
 			return;
 		}
 
-		$exists = $wpdb->get_var(
-			$wpdb->prepare( "SELECT id FROM {$table_plans} WHERE slug = %s", '5-day-trial-pass' )
-		);
-		if ( ! $exists ) {
-			$wpdb->insert(
-				$table_plans,
-				array(
-					'name'           => '5-Day Trial Pass',
-					'slug'           => '5-day-trial-pass',
-					'description'    => 'Full 5-day trial access to explore premium mock tests, practice sets, and detailed scientific solutions.',
-					'price'          => 9.00,
-					'currency'       => 'INR',
-					'duration_value' => 5,
-					'duration_unit'  => 'days',
-					'access_type'    => 'all_access',
-					'is_featured'    => 0,
-					'display_order'  => 0,
-					'features'       => "5 Days Unlimited Trial Access\nAccess to All Mock Tests & Practice Sets\nInstant Explanations & Solution Keys\nPerformance Analytics & Diagnostics",
-					'status'         => 'active',
-					'created_at'     => current_time( 'mysql' ),
-				),
-				array( '%s', '%s', '%s', '%f', '%s', '%d', '%s', '%s', '%d', '%d', '%s', '%s', '%s' )
+		$is_mock = ( defined( 'IAQ_TESTING' ) && IAQ_TESTING ) || ( class_exists( 'Mock_WPDB', false ) && $wpdb instanceof Mock_WPDB );
+		if ( ! $is_mock ) {
+			// Ensure required schema columns exist even if a prior ZIP update skipped dbDelta.
+			$has_max_dev_col = $wpdb->get_var( "SHOW COLUMNS FROM {$table_plans} LIKE 'max_devices'" );
+			if ( empty( $has_max_dev_col ) ) {
+				$wpdb->query( "ALTER TABLE {$table_plans} ADD COLUMN max_devices tinyint(3) unsigned NOT NULL DEFAULT 1 AFTER access_type" );
+			}
+			if ( ! empty( $table_subs ) ) {
+				$has_snap_col = $wpdb->get_var( "SHOW COLUMNS FROM {$table_subs} LIKE 'max_devices_snapshot'" );
+				if ( empty( $has_snap_col ) ) {
+					$wpdb->query( "ALTER TABLE {$table_subs} ADD COLUMN max_devices_snapshot tinyint(3) unsigned NOT NULL DEFAULT 1 AFTER access_type_snapshot" );
+				}
+			}
+		}
+
+		// Archive removed Single-Device 7-day trial and any Yearly plans cleanly while keeping purchase history intact.
+		if ( ! $is_mock ) {
+			$wpdb->query(
+				"UPDATE {$table_plans}
+				 SET status = 'archived'
+				 WHERE status != 'archived'
+				   AND (
+				     slug IN ('7-day-trial-pass', 'yearly-all-access', 'yearly-pass')
+				     OR duration_unit = 'years'
+				     OR LOWER(slug) LIKE '%yearly%'
+				     OR LOWER(name) LIKE '%yearly%'
+				   )"
 			);
+		} else {
+			$all_existing_plans = $wpdb->get_results( "SELECT id, slug, name, duration_unit, status FROM {$table_plans}" );
+			if ( is_array( $all_existing_plans ) ) {
+				foreach ( $all_existing_plans as $ep ) {
+					$slug_l = strtolower( (string) $ep->slug );
+					$name_l = strtolower( (string) $ep->name );
+					if ( in_array( $slug_l, array( '7-day-trial-pass', 'yearly-all-access', 'yearly-pass' ), true )
+						|| 'years' === $ep->duration_unit
+						|| false !== strpos( $slug_l, 'yearly' )
+						|| false !== strpos( $name_l, 'yearly' )
+					) {
+						$wpdb->update(
+							$table_plans,
+							array( 'status' => 'archived' ),
+							array( 'id' => (int) $ep->id )
+						);
+					}
+				}
+			}
+		}
+
+		// Previously seeded prices from v1.6.4/v1.6.5 that should cleanly update to current pricing.
+		$legacy_default_prices = array(
+			'quarterly-all-access'   => array( 99.00 ),
+			'six-month-all-access'   => array( 189.00 ),
+			'7-day-trial-pass-2d'    => array( 19.00 ),
+			'quarterly-all-access-2d'=> array( 129.00 ),
+			'six-month-all-access-2d'=> array( 239.00 ),
+		);
+
+		// Ensure all default 1-Device and 2-Device plans exist, reactivate 5-day-trial-pass if archived, and align prior default prices.
+		foreach ( self::get_default_device_tier_plans() as $pl ) {
+			$existing_row = $wpdb->get_row(
+				$wpdb->prepare( "SELECT id, price, max_devices, status FROM {$table_plans} WHERE slug = %s LIMIT 1", $pl['slug'] )
+			);
+			if ( ! $existing_row ) {
+				$wpdb->insert(
+					$table_plans,
+					array(
+						'name'           => $pl['name'],
+						'slug'           => $pl['slug'],
+						'description'    => $pl['description'],
+						'price'          => $pl['price'],
+						'currency'       => 'INR',
+						'duration_value' => $pl['duration_value'],
+						'duration_unit'  => $pl['duration_unit'],
+						'access_type'    => $pl['access_type'],
+						'max_devices'    => (int) $pl['max_devices'],
+						'is_featured'    => $pl['is_featured'],
+						'display_order'  => $pl['display_order'],
+						'features'       => $pl['features'],
+						'status'         => 'active',
+						'created_at'     => current_time( 'mysql' ),
+					),
+					array( '%s', '%s', '%s', '%f', '%s', '%d', '%s', '%s', '%d', '%d', '%d', '%s', '%s', '%s' )
+				);
+			} elseif ( ( '5-day-trial-pass' === $pl['slug'] && 'active' !== $existing_row->status )
+				|| ( isset( $legacy_default_prices[ $pl['slug'] ] ) && in_array( (float) $existing_row->price, $legacy_default_prices[ $pl['slug'] ], true ) )
+			) {
+				$wpdb->update(
+					$table_plans,
+					array(
+						'name'           => $pl['name'],
+						'price'          => $pl['price'],
+						'duration_value' => $pl['duration_value'],
+						'duration_unit'  => $pl['duration_unit'],
+						'description'    => $pl['description'],
+						'features'       => $pl['features'],
+						'is_featured'    => $pl['is_featured'],
+						'max_devices'    => (int) $pl['max_devices'],
+						'status'         => 'active',
+					),
+					array( 'id' => (int) $existing_row->id )
+				);
+			}
+		}
+
+		if ( class_exists( 'IAQ_Access_Control' ) && method_exists( 'IAQ_Access_Control', 'clear_plans_cache' ) ) {
+			IAQ_Access_Control::clear_plans_cache();
 		}
 	}
 

@@ -41,7 +41,14 @@ class ApiEndpoints {
   // 5. Mock Tests
   static String get mockCategories => '$activeBaseUrl/mock-tests/categories';
   static String get mockHierarchy => '$activeBaseUrl/mock-tests/hierarchy';
+  static String mockCategoryExamPapers(int categoryId, int examId) =>
+      '$activeBaseUrl/mock-tests/hierarchy?category_id=$categoryId&exam_id=$examId';
   static String mockSeries(int id) => '$activeBaseUrl/mock-tests/series/$id';
+
+  // 5b. Previous Year Papers (PYQ)
+  static String get pyqCategories => '$activeBaseUrl/pyq/categories';
+  static String get pyqHierarchy => '$activeBaseUrl/pyq/hierarchy';
+  static String get pyqPapers => '$activeBaseUrl/pyq/papers';
 
   // 6. Quiz CBT Attempt Engine
   static String quizInstructions(int id) => '$activeBaseUrl/quiz/$id/instructions';

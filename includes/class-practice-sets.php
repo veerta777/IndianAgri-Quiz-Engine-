@@ -429,6 +429,11 @@ class IAQ_Practice_Sets {
 		$title    = ! empty( $book->title ) ? strtolower( $book->title ) : '';
 		$author   = ! empty( $book->author ) ? strtolower( $book->author ) : '';
 
+		if ( strpos( $author, 'sunda' ) !== false || strpos( $title, 'competitive' ) !== false || strpos( $author, 'nem raj' ) !== false ) {
+			$keywords[] = 'NR Sunda';
+			$keywords[] = 'Nem Raj';
+			$keywords[] = 'Sunda';
+		}
 		if ( strpos( $author, 'kantwa' ) !== false || strpos( $title, 'objective' ) !== false ) {
 			$keywords[] = 'SR Kantwa';
 			$keywords[] = 'Kantwa';
@@ -707,15 +712,22 @@ class IAQ_Practice_Sets {
 		$table_books        = IAQ_Database::get_table_name( 'books' );
 		$table_esq          = IAQ_Database::get_table_name( 'exam_subject_quizzes' );
 
-		$search = ! empty( $args['search'] ) ? trim( $args['search'] ) : '';
+		$search            = ! empty( $args['search'] ) ? trim( $args['search'] ) : '';
+		$min_practice_sets = isset( $args['min_practice_sets'] ) ? max( 0, absint( $args['min_practice_sets'] ) ) : 0;
 
-		$where = '1=1';
+		$where  = '1=1';
+		$having = '';
 		$params = array();
 
 		if ( ! empty( $search ) ) {
 			$where    .= ' AND (s.name LIKE %s OR s.description LIKE %s)';
 			$params[]  = '%' . $wpdb->esc_like( $search ) . '%';
 			$params[]  = '%' . $wpdb->esc_like( $search ) . '%';
+		}
+
+		if ( $min_practice_sets > 0 ) {
+			$having   = ' HAVING practice_sets_count >= %d';
+			$params[] = $min_practice_sets;
 		}
 
 		$query = "
@@ -736,6 +748,7 @@ class IAQ_Practice_Sets {
 				) AS topics_count
 			FROM {$table_subjects} s
 			WHERE {$where}
+			{$having}
 			ORDER BY s.name ASC
 		";
 
@@ -746,7 +759,22 @@ class IAQ_Practice_Sets {
 		}
 
 		$rows = $wpdb->get_results( $sql );
-		return is_array( $rows ) ? $rows : array();
+		if ( ! is_array( $rows ) ) {
+			return array();
+		}
+
+		if ( $min_practice_sets > 0 ) {
+			$rows = array_values(
+				array_filter(
+					$rows,
+					function( $row ) use ( $min_practice_sets ) {
+						return isset( $row->practice_sets_count ) && (int) $row->practice_sets_count >= $min_practice_sets;
+					}
+				)
+			);
+		}
+
+		return $rows;
 	}
 
 	/**
@@ -1849,10 +1877,7 @@ class IAQ_Practice_Sets {
 		global $wpdb;
 
 		$row->practice_set_number = $counter;
-		$row->attempt_status      = 'not_attempted';
-		$row->latest_attempt_id   = null;
-		$row->latest_percentage   = null;
-		$row->latest_passed       = null;
+		$latest_attempt           = null;
 
 		if ( $user_id > 0 ) {
 			if ( is_array( $prefetched_attempts ) ) {
@@ -1868,13 +1893,17 @@ class IAQ_Practice_Sets {
 					)
 				);
 			}
+		}
 
-			if ( $latest_attempt ) {
-				$row->latest_attempt_id = (int) $latest_attempt->id;
-				$row->attempt_status    = $latest_attempt->status; // 'in_progress' or 'completed'
-				$row->latest_percentage = $latest_attempt->percentage;
-				$row->latest_passed     = (bool) $latest_attempt->passed;
-			}
+		if ( class_exists( 'IAQ_Quiz_Attempt' ) ) {
+			IAQ_Quiz_Attempt::apply_attempt_meta( $row, $latest_attempt );
+		} else {
+			$row->attempt_status    = $latest_attempt ? $latest_attempt->status : 'not_attempted';
+			$row->latest_attempt_id = $latest_attempt ? (int) $latest_attempt->id : null;
+			$row->latest_percentage = $latest_attempt ? $latest_attempt->percentage : null;
+			$row->latest_passed     = $latest_attempt ? (bool) $latest_attempt->passed : null;
+			$row->has_completed     = ( $latest_attempt && 'completed' === $latest_attempt->status );
+			$row->completed_attempt_id = $row->has_completed ? (int) $latest_attempt->id : null;
 		}
 
 		// Access control & paywall status

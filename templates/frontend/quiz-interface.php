@@ -17,7 +17,7 @@ $is_practice_mode = class_exists( 'IAQ_Quiz_Builder' ) ? IAQ_Quiz_Builder::is_pr
 ?>
 
 <!-- Examination Portal (Hidden until started/resumed) -->
-<div class="iaq-portal-wrapper" id="iaq-examination-portal" style="display:none;" data-quiz-id="<?php echo esc_attr( $quiz->id ); ?>" data-quiz-type="<?php echo esc_attr( $quiz->quiz_type ); ?>" data-is-immediate="<?php echo $is_practice_mode ? '1' : '0'; ?>" data-show-answers-mode="<?php echo esc_attr( $is_practice_mode ? 'immediate' : $quiz->show_answers_mode ); ?>">
+<div class="iaq-portal-wrapper" id="iaq-examination-portal" style="display:none;" data-quiz-id="<?php echo esc_attr( $quiz->id ); ?>" data-quiz-title="<?php echo esc_attr( $quiz->title ); ?>" data-exam-category="<?php echo esc_attr( $quiz->exam_category ); ?>" data-quiz-type="<?php echo esc_attr( $quiz->quiz_type ); ?>" data-is-immediate="<?php echo $is_practice_mode ? '1' : '0'; ?>" data-show-answers-mode="<?php echo esc_attr( $is_practice_mode ? 'immediate' : $quiz->show_answers_mode ); ?>">
 
 	<!-- Top Bar -->
 	<header class="iaq-exam-topbar">
@@ -265,53 +265,188 @@ $is_practice_mode = class_exists( 'IAQ_Quiz_Builder' ) ? IAQ_Quiz_Builder::is_pr
 </div>
 
 <!-- Results & Scorecard Portal (Hidden until submission complete) -->
-<div class="iaq-portal-wrapper" id="iaq-results-portal" style="display:none;">
-	<div class="iaq-results-card">
-		<!-- Results Header -->
-		<div class="iaq-results-header">
-			<span class="iaq-pill iaq-pill-category" id="iaq-res-category"></span>
+<div class="iaq-portal-wrapper iaq-view-result-page" id="iaq-results-portal" style="display:none;">
+	<div class="iaq-results-card iaq-res-surface">
+		<!-- 1. Results Header -->
+		<div class="iaq-results-header iaq-res-hero-card">
+			<span class="iaq-pill iaq-pill-category iaq-res-cat-pill" id="iaq-res-category"></span>
 			<h2 class="iaq-results-title" id="iaq-res-title"></h2>
-			<div class="iaq-verdict-badge" id="iaq-res-verdict"></div>
-		</div>
-
-		<!-- Key Statistics Grid -->
-		<div class="iaq-score-matrix">
-			<div class="iaq-stat-tile is-score">
-				<span class="iaq-stat-label"><?php esc_html_e( 'Score Earned', 'indianagri-quiz-engine' ); ?></span>
-				<span class="iaq-stat-big"><span id="iaq-res-score">0</span> <small>/ <span id="iaq-res-total-marks">0</span></small></span>
+			<div class="iaq-res-verdict-wrap">
+				<div class="iaq-verdict-badge" id="iaq-res-verdict"></div>
 			</div>
-			<div class="iaq-stat-tile is-percent">
-				<span class="iaq-stat-label"><?php esc_html_e( 'Percentage', 'indianagri-quiz-engine' ); ?></span>
-				<span class="iaq-stat-big"><span id="iaq-res-percent">0</span>%</span>
-			</div>
-			<div class="iaq-stat-tile is-accuracy">
-				<span class="iaq-stat-label"><?php esc_html_e( 'Correct / Total', 'indianagri-quiz-engine' ); ?></span>
-				<span class="iaq-stat-big"><span id="iaq-res-correct">0</span> / <span id="iaq-res-total-q">0</span></span>
-			</div>
-			<div class="iaq-stat-tile is-time">
-				<span class="iaq-stat-label"><?php esc_html_e( 'Time Taken', 'indianagri-quiz-engine' ); ?></span>
-				<span class="iaq-stat-big" id="iaq-res-time">--</span>
-			</div>
-			<div class="iaq-stat-tile is-air" id="iaq-res-air-tile" style="display:none;">
-				<span class="iaq-stat-label"><?php esc_html_e( 'All India Rank', 'indianagri-quiz-engine' ); ?></span>
-				<span class="iaq-stat-big" style="color:#0284c7;"><small style="font-weight:700;">AIR #</small><span id="iaq-res-air-rank">1</span> <small>/ <span id="iaq-res-air-cohort">1</span></small></span>
+			<div class="iaq-res-meta-strip" id="iaq-res-meta-strip" style="display:none;">
+				<span class="iaq-res-meta-chip" id="iaq-res-air-tile" style="display:none;">AIR #<span id="iaq-res-air-rank">1</span> / <span id="iaq-res-air-cohort">1</span></span>
+				<span class="iaq-res-meta-chip" id="iaq-res-percentile-chip" style="display:none;"></span>
 			</div>
 		</div>
 
-		<!-- Breakdown Chart / Counters (Clickable Interactive Filters) -->
-		<div class="iaq-breakdown-row">
-			<div class="iaq-breakdown-item is-correct iaq-filter-trigger" data-filter="correct" role="button" tabindex="0" style="cursor:pointer;" title="<?php esc_attr_e( 'Click to view & filter correct answers', 'indianagri-quiz-engine' ); ?>">
-				<span class="iaq-bd-count" id="iaq-bd-correct">0</span>
-				<span class="iaq-bd-label"><?php esc_html_e( 'Correct Answers', 'indianagri-quiz-engine' ); ?></span>
+		<!-- 2. Score Summary -->
+		<div class="iaq-res-panel">
+			<div class="iaq-res-panel-head">
+				<h3 class="iaq-res-panel-title">
+					<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" x2="18" y1="20" y2="10"/><line x1="12" x2="12" y1="20" y2="4"/><line x1="6" x2="6" y1="20" y2="14"/></svg>
+					<span><?php esc_html_e( 'Score Summary', 'indianagri-quiz-engine' ); ?></span>
+				</h3>
 			</div>
-			<div class="iaq-breakdown-item is-incorrect iaq-filter-trigger" data-filter="incorrect" role="button" tabindex="0" style="cursor:pointer;" title="<?php esc_attr_e( 'Click to view & filter incorrect answers', 'indianagri-quiz-engine' ); ?>">
-				<span class="iaq-bd-count" id="iaq-bd-incorrect">0</span>
-				<span class="iaq-bd-label"><?php esc_html_e( 'Incorrect Answers', 'indianagri-quiz-engine' ); ?></span>
+
+			<div class="iaq-score-matrix iaq-res-summary-grid">
+				<div class="iaq-stat-tile is-score">
+					<div class="iaq-stat-top">
+						<span class="iaq-stat-icon is-green" aria-hidden="true">
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.45 1-1 1H7c-.55 0-1-.45-1-1v-2.34"/><path d="M18 14.66V17c0 .55-.45 1-1 1h-2c-.55 0-1-.45-1-1v-2.34"/><path d="M6 2v7a6 6 0 0 0 12 0V2Z"/></svg>
+						</span>
+						<span class="iaq-stat-label"><?php esc_html_e( 'Score Earned', 'indianagri-quiz-engine' ); ?></span>
+					</div>
+					<span class="iaq-stat-big"><span id="iaq-res-score">0</span> <small>/ <span id="iaq-res-total-marks">0</span></small></span>
+					<span class="iaq-stat-sub" id="iaq-res-score-sub"><?php esc_html_e( 'Marks obtained', 'indianagri-quiz-engine' ); ?></span>
+				</div>
+
+				<div class="iaq-stat-tile is-percent">
+					<div class="iaq-stat-top">
+						<span class="iaq-stat-icon is-blue" aria-hidden="true">
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="5" x2="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></svg>
+						</span>
+						<span class="iaq-stat-label"><?php esc_html_e( 'Score Percentage', 'indianagri-quiz-engine' ); ?></span>
+					</div>
+					<span class="iaq-stat-big"><span id="iaq-res-percent">0</span>%</span>
+					<span class="iaq-stat-sub"><?php esc_html_e( 'Of total marks', 'indianagri-quiz-engine' ); ?></span>
+				</div>
+
+				<div class="iaq-stat-tile is-attempted-acc">
+					<div class="iaq-stat-top">
+						<span class="iaq-stat-icon is-emerald" aria-hidden="true">
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>
+						</span>
+						<span class="iaq-stat-label"><?php esc_html_e( 'Attempted Accuracy', 'indianagri-quiz-engine' ); ?></span>
+					</div>
+					<span class="iaq-stat-big"><span id="iaq-res-attempted-acc">0</span>%</span>
+					<span class="iaq-stat-sub" id="iaq-res-attempted-detail">0 / 0 <?php esc_html_e( 'attempted', 'indianagri-quiz-engine' ); ?></span>
+				</div>
+
+				<div class="iaq-stat-tile is-accuracy">
+					<div class="iaq-stat-top">
+						<span class="iaq-stat-icon is-green" aria-hidden="true">
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+						</span>
+						<span class="iaq-stat-label"><?php esc_html_e( 'Correct / Total', 'indianagri-quiz-engine' ); ?></span>
+					</div>
+					<span class="iaq-stat-big"><span id="iaq-res-correct">0</span> <small>/ <span id="iaq-res-total-q">0</span></small></span>
+					<span class="iaq-stat-sub"><?php esc_html_e( 'Questions solved right', 'indianagri-quiz-engine' ); ?></span>
+				</div>
+
+				<div class="iaq-stat-tile is-time">
+					<div class="iaq-stat-top">
+						<span class="iaq-stat-icon is-amber" aria-hidden="true">
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+						</span>
+						<span class="iaq-stat-label"><?php esc_html_e( 'Time Taken', 'indianagri-quiz-engine' ); ?></span>
+					</div>
+					<span class="iaq-stat-big" id="iaq-res-time">--</span>
+					<span class="iaq-stat-sub"><?php esc_html_e( 'Elapsed duration', 'indianagri-quiz-engine' ); ?></span>
+				</div>
 			</div>
-			<div class="iaq-breakdown-item is-unattempted iaq-filter-trigger" data-filter="unattempted" role="button" tabindex="0" style="cursor:pointer;" title="<?php esc_attr_e( 'Click to view & filter unattempted questions', 'indianagri-quiz-engine' ); ?>">
-				<span class="iaq-bd-count" id="iaq-bd-unattempted">0</span>
-				<span class="iaq-bd-label"><?php esc_html_e( 'Unattempted', 'indianagri-quiz-engine' ); ?></span>
+		</div>
+
+		<!-- 3. Question Breakdown (Interactive Progress Rows) -->
+		<div class="iaq-res-panel">
+			<div class="iaq-res-panel-head">
+				<h3 class="iaq-res-panel-title">
+					<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>
+					<span><?php esc_html_e( 'Question Breakdown', 'indianagri-quiz-engine' ); ?></span>
+				</h3>
+				<span class="iaq-res-panel-hint"><?php esc_html_e( 'Tap any row to view those questions', 'indianagri-quiz-engine' ); ?></span>
 			</div>
+
+			<div class="iaq-breakdown-row iaq-breakdown-bars-list">
+				<div class="iaq-breakdown-item is-correct iaq-filter-trigger" data-filter="correct" role="button" tabindex="0" title="<?php esc_attr_e( 'Click to view & filter correct answers', 'indianagri-quiz-engine' ); ?>">
+					<div class="iaq-bd-left">
+						<span class="iaq-bd-count" id="iaq-bd-correct">0</span>
+						<span class="iaq-bd-label"><?php esc_html_e( 'Correct Answers', 'indianagri-quiz-engine' ); ?></span>
+					</div>
+					<div class="iaq-bd-bar-track" aria-hidden="true">
+						<div class="iaq-bd-bar-fill is-correct" id="iaq-bd-bar-correct" style="width: 0%;"></div>
+					</div>
+					<div class="iaq-bd-action">
+						<span class="iaq-bd-pct" id="iaq-bd-pct-correct">0%</span>
+						<span class="iaq-bd-tap"><?php esc_html_e( 'Tap to view', 'indianagri-quiz-engine' ); ?> &rarr;</span>
+					</div>
+				</div>
+
+				<div class="iaq-breakdown-item is-incorrect iaq-filter-trigger" data-filter="incorrect" role="button" tabindex="0" title="<?php esc_attr_e( 'Click to view & filter incorrect answers', 'indianagri-quiz-engine' ); ?>">
+					<div class="iaq-bd-left">
+						<span class="iaq-bd-count" id="iaq-bd-incorrect">0</span>
+						<span class="iaq-bd-label"><?php esc_html_e( 'Incorrect Answers', 'indianagri-quiz-engine' ); ?></span>
+					</div>
+					<div class="iaq-bd-bar-track" aria-hidden="true">
+						<div class="iaq-bd-bar-fill is-incorrect" id="iaq-bd-bar-incorrect" style="width: 0%;"></div>
+					</div>
+					<div class="iaq-bd-action">
+						<span class="iaq-bd-pct" id="iaq-bd-pct-incorrect">0%</span>
+						<span class="iaq-bd-tap"><?php esc_html_e( 'Tap to view', 'indianagri-quiz-engine' ); ?> &rarr;</span>
+					</div>
+				</div>
+
+				<div class="iaq-breakdown-item is-unattempted iaq-filter-trigger" data-filter="unattempted" role="button" tabindex="0" title="<?php esc_attr_e( 'Click to view & filter unattempted questions', 'indianagri-quiz-engine' ); ?>">
+					<div class="iaq-bd-left">
+						<span class="iaq-bd-count" id="iaq-bd-unattempted">0</span>
+						<span class="iaq-bd-label"><?php esc_html_e( 'Unattempted', 'indianagri-quiz-engine' ); ?></span>
+					</div>
+					<div class="iaq-bd-bar-track" aria-hidden="true">
+						<div class="iaq-bd-bar-fill is-unattempted" id="iaq-bd-bar-unattempted" style="width: 0%;"></div>
+					</div>
+					<div class="iaq-bd-action">
+						<span class="iaq-bd-pct" id="iaq-bd-pct-unattempted">0%</span>
+						<span class="iaq-bd-tap"><?php esc_html_e( 'Tap to view', 'indianagri-quiz-engine' ); ?> &rarr;</span>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<!-- 4. Social Share Bar (WhatsApp & Telegram) -->
+		<div class="iaq-share-bar iaq-res-share-panel">
+			<div class="iaq-res-share-copy">
+				<span class="iaq-res-share-icon" aria-hidden="true">
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
+				</span>
+				<div>
+					<h4 class="iaq-res-share-title"><?php esc_html_e( 'Share your achievement', 'indianagri-quiz-engine' ); ?></h4>
+					<p class="iaq-res-share-sub"><?php esc_html_e( 'Proud of your score? Challenge your friends & study groups!', 'indianagri-quiz-engine' ); ?></p>
+				</div>
+			</div>
+			<div class="iaq-res-share-actions">
+				<a href="#" class="iaq-share-btn is-whatsapp" id="iaq-res-share-whatsapp" target="_blank" rel="noopener noreferrer">
+					<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/></svg>
+					<span><?php esc_html_e( 'Share on WhatsApp', 'indianagri-quiz-engine' ); ?></span>
+				</a>
+				<a href="#" class="iaq-share-btn is-telegram" id="iaq-res-share-telegram" target="_blank" rel="noopener noreferrer">
+					<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0c-6.627 0-12 5.373-12 12s5.373 12 12 12 12-5.373 12-12-5.373-12-12-12zm5.894 8.221l-1.97 9.28c-.145.658-.537.818-1.084.508l-3-2.21-1.446 1.394c-.14.18-.357.295-.6.295-.002 0-.003 0-.005 0l.213-3.054 5.56-5.022c.24-.213-.054-.334-.373-.121l-6.869 4.326-2.96-.924c-.643-.204-.657-.643.136-.953l11.57-4.461c.537-.194 1.006.131.828.916z"/></svg>
+					<span><?php esc_html_e( 'Share on Telegram', 'indianagri-quiz-engine' ); ?></span>
+				</a>
+			</div>
+		</div>
+
+		<!-- 5. Actions Bar -->
+		<div class="iaq-results-actions iaq-res-primary-actions">
+			<button type="button" class="iaq-btn-action-primary iaq-res-cta-main" id="iaq-res-review-btn">
+				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+				<span><?php esc_html_e( 'Review Detailed Solutions & Explanations', 'indianagri-quiz-engine' ); ?></span>
+			</button>
+			<button type="button" class="iaq-btn-print iaq-res-cta-outline-grey" id="iaq-res-print-btn">
+				<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+				<span><?php esc_html_e( 'Print Scorecard / Download PDF', 'indianagri-quiz-engine' ); ?></span>
+			</button>
+			<button type="button" class="iaq-btn-retake is-mistakes-only iaq-res-cta-outline-green" id="iaq-res-retake-mistakes-btn" style="display:none;">
+				<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+				<span><?php esc_html_e( 'Re-attempt Mistakes Only', 'indianagri-quiz-engine' ); ?> ( <span id="iaq-res-mistakes-count" style="display:inline;">0</span> )</span>
+			</button>
+			<button type="button" class="iaq-btn-retake iaq-res-cta-outline-green" id="iaq-res-retake-btn">
+				<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+				<span id="iaq-res-retake-label"><?php echo ( isset( $quiz->quiz_type ) && 'practice' === $quiz->quiz_type ) ? esc_html__( 'Retake Practice Set', 'indianagri-quiz-engine' ) : esc_html__( 'Retake Test', 'indianagri-quiz-engine' ); ?></span>
+			</button>
+			<a href="<?php echo esc_url( class_exists( 'IAQ_Frontend' ) ? IAQ_Frontend::get_preserved_base_url() : remove_query_arg( array( 'iaq_quiz_id', 'iaq_action', 'attempt_id', 'iaq_take', 'iaq_mode' ), ( function_exists( 'get_permalink' ) && get_permalink() ? get_permalink() : '/' ) ) ); ?>" class="iaq-btn-back-list iaq-res-cta-soft-green">
+				<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+				<span><?php esc_html_e( 'Back to Student Dashboard', 'indianagri-quiz-engine' ); ?></span>
+			</a>
 		</div>
 
 		<!-- Subject & Topic Mastery Breakdown (Weak-Area Analytics) -->
@@ -343,19 +478,19 @@ $is_practice_mode = class_exists( 'IAQ_Quiz_Builder' ) ? IAQ_Quiz_Builder::is_pr
 		</div>
 
 		<!-- All India Rank List (AIR Leaderboard Table) -->
-		<div class="iaq-air-leaderboard-card" id="iaq-air-leaderboard-section" style="display:none; margin: 24px 0 16px 0; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-			<div class="iaq-air-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; border-bottom: 2px solid #e0f2fe; padding-bottom: 12px;">
+		<div class="iaq-air-leaderboard-card" id="iaq-air-leaderboard-section" style="display:none; margin: 24px 0 0 0; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+			<div class="iaq-air-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; border-bottom: 1px solid #e2e8f0; padding-bottom: 12px;">
 				<div>
-					<h3 style="margin: 0 0 4px 0; font-size: 18px; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 8px;">
-						<span>🏆</span> <?php esc_html_e( 'All India Rank List (AIR Leaderboard)', 'indianagri-quiz-engine' ); ?>
+					<h3 style="margin: 0 0 4px 0; font-size: 17px; font-weight: 700; color: #0f172a;">
+						<?php esc_html_e( 'All India Rank List (AIR Leaderboard)', 'indianagri-quiz-engine' ); ?>
 					</h3>
 					<span style="font-size: 13px; color: #64748b;" id="iaq-air-subtitle">
 						<?php esc_html_e( 'Live competitive ranking across India for this examination', 'indianagri-quiz-engine' ); ?>
 					</span>
 				</div>
-				<div style="background: #e0f2fe; border: 1px solid #bae6fd; border-radius: 6px; padding: 6px 14px; display: inline-flex; align-items: center; gap: 6px;">
-					<span style="font-size: 12px; font-weight: 600; color: #0369a1;"><?php esc_html_e( 'Your Rank:', 'indianagri-quiz-engine' ); ?></span>
-					<strong style="font-size: 15px; color: #0284c7;" id="iaq-res-air-badge">AIR #1</strong>
+				<div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 6px 14px; display: inline-flex; align-items: center; gap: 6px;">
+					<span style="font-size: 12px; font-weight: 600; color: #475569;"><?php esc_html_e( 'Your Rank:', 'indianagri-quiz-engine' ); ?></span>
+					<strong style="font-size: 15px; color: #08783F;" id="iaq-res-air-badge">AIR #1</strong>
 				</div>
 			</div>
 
@@ -376,43 +511,6 @@ $is_practice_mode = class_exists( 'IAQ_Quiz_Builder' ) ? IAQ_Quiz_Builder::is_pr
 					</tbody>
 				</table>
 			</div>
-		</div>
-
-		<!-- Social Share Bar (WhatsApp & Telegram) -->
-		<div class="iaq-share-bar" style="margin: 20px 0 14px 0; padding: 14px 18px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
-			<div style="display:flex; align-items:center; gap:8px;">
-				<span style="font-size:18px;">🎯</span>
-				<strong style="font-size:14px; color:#1e293b;"><?php esc_html_e( 'Proud of your score? Challenge your friends & study groups!', 'indianagri-quiz-engine' ); ?></strong>
-			</div>
-			<div style="display:flex; gap:10px; flex-wrap:wrap;">
-				<a href="#" class="iaq-share-btn is-whatsapp" id="iaq-res-share-whatsapp" target="_blank" rel="noopener noreferrer">
-					<svg width="16" height="16" viewBox="0 0 24 24" fill="#ffffff" style="vertical-align:-2px;margin-right:6px;"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/></svg>
-					<span><?php esc_html_e( 'Share on WhatsApp', 'indianagri-quiz-engine' ); ?></span>
-				</a>
-				<a href="#" class="iaq-share-btn is-telegram" id="iaq-res-share-telegram" target="_blank" rel="noopener noreferrer">
-					<svg width="16" height="16" viewBox="0 0 24 24" fill="#ffffff" style="vertical-align:-2px;margin-right:6px;"><path d="M12 0c-6.627 0-12 5.373-12 12s5.373 12 12 12 12-5.373 12-12-5.373-12-12-12zm5.894 8.221l-1.97 9.28c-.145.658-.537.818-1.084.508l-3-2.21-1.446 1.394c-.14.18-.357.295-.6.295-.002 0-.003 0-.005 0l.213-3.054 5.56-5.022c.24-.213-.054-.334-.373-.121l-6.869 4.326-2.96-.924c-.643-.204-.657-.643.136-.953l11.57-4.461c.537-.194 1.006.131.828.916z"/></svg>
-					<span><?php esc_html_e( 'Share on Telegram', 'indianagri-quiz-engine' ); ?></span>
-				</a>
-			</div>
-		</div>
-
-		<!-- Actions Bar -->
-		<div class="iaq-results-actions">
-			<button type="button" class="iaq-btn-action-primary" id="iaq-res-review-btn">
-				<svg class="iaq-icon" viewBox="0 0 20 20" fill="currentColor" width="16" height="16" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;"><path fill-rule="evenodd" d="M8 4a4 4 0 100 8 4 4 0 000-8zM2 8a6 6 0 1110.89 3.476l4.817 4.817a1 1 0 01-1.414 1.414l-4.816-4.816A6 6 0 012 8z" clip-rule="evenodd" /></svg> <?php esc_html_e( 'Review Detailed Solutions & Explanations', 'indianagri-quiz-engine' ); ?>
-			</button>
-			<button type="button" class="iaq-btn-print" id="iaq-res-print-btn">
-				<svg class="iaq-icon" viewBox="0 0 20 20" fill="currentColor" width="16" height="16" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;"><path fill-rule="evenodd" d="M5 4v3H4a2 2 0 00-2 2v3a2 2 0 002 2h1v2a1 1 0 001 1h8a1 1 0 001-1v-2h1a2 2 0 002-2V9a2 2 0 00-2-2h-1V4a1 1 0 00-1-1H6a1 1 0 00-1 1zm2 1h6v2H7V5zm8 6a1 1 0 11-2 0 1 1 0 012 0zm-8 2h6v3H7v-3z" clip-rule="evenodd" /></svg> <?php esc_html_e( 'Print Scorecard / Download PDF', 'indianagri-quiz-engine' ); ?>
-			</button>
-			<button type="button" class="iaq-btn-retake is-mistakes-only" id="iaq-res-retake-mistakes-btn" style="display:none; background:#dc2626; border-color:#dc2626; color:#ffffff;">
-				<svg class="iaq-icon" viewBox="0 0 20 20" fill="currentColor" width="16" height="16" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm1-11a1 1 0 10-2 0v4a1 1 0 001 1h2a1 1 0 100-2h-1V7z" clip-rule="evenodd" /></svg> <?php esc_html_e( 'Re-attempt Mistakes Only', 'indianagri-quiz-engine' ); ?> (<span id="iaq-res-mistakes-count">0</span>)
-			</button>
-			<button type="button" class="iaq-btn-retake" id="iaq-res-retake-btn">
-				<svg class="iaq-icon" viewBox="0 0 20 20" fill="currentColor" width="16" height="16" aria-hidden="true" style="vertical-align:-2px;margin-right:6px;"><path fill-rule="evenodd" d="M4 2a1 1 0 011 1v2.101a7.002 7.002 0 0111.601 2.566 1 1 0 11-1.885.666A5.002 5.002 0 005.999 7H9a1 1 0 010 2H4a1 1 0 01-1-1V3a1 1 0 011-1zm.008 9.057a1 1 0 011.276.61A5.002 5.002 0 0014.001 13H11a1 1 0 110-2h5a1 1 0 011 1v5a1 1 0 11-2 0v-2.101a7.002 7.002 0 01-11.601-2.566 1 1 0 01.61-1.276z" clip-rule="evenodd" /></svg> <?php esc_html_e( 'Retake Test', 'indianagri-quiz-engine' ); ?>
-			</button>
-			<a href="<?php echo esc_url( remove_query_arg( array( 'iaq_quiz_id', 'iaq_action', 'attempt_id' ), ( function_exists( 'get_permalink' ) && get_permalink() ? get_permalink() : '/' ) ) ); ?>" class="iaq-btn-back-list">
-				&larr; <?php esc_html_e( 'Back to Student Dashboard', 'indianagri-quiz-engine' ); ?>
-			</a>
 		</div>
 	</div>
 </div>

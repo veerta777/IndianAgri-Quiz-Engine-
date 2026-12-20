@@ -223,7 +223,30 @@ class Test_Practice_Sets {
 			$expected_num++;
 		}
 
-		echo "  [PASS] Practice by Subjects catalog and sequential numbering starting at Set 1 verified.\n";
+		// Verify min_practice_sets = 2 filter excludes subjects with < 2 practice sets while retaining qualifying ones
+		if ( count( $subjects ) >= 2 ) {
+			$sparse_subj = $subjects[1];
+			IAQ_Quiz_Builder::save_quiz(
+				array(
+					'title'         => 'Sparse Single Practice Set Only',
+					'quiz_type'     => 'practice',
+					'subject_id'    => $sparse_subj->id,
+					'status'        => 'published',
+					'display_order' => 1,
+				)
+			);
+
+			$filtered_subjects = IAQ_Practice_Sets::get_subjects_catalog( array( 'min_practice_sets' => 2 ) );
+			$filtered_ids      = array_map( function( $s ) { return (int) $s->id; }, $filtered_subjects );
+			if ( ! in_array( (int) $target_subj->id, $filtered_ids, true ) ) {
+				throw new Exception( 'Subject with >= 2 practice sets was wrongly excluded by min_practice_sets filter.' );
+			}
+			if ( in_array( (int) $sparse_subj->id, $filtered_ids, true ) ) {
+				throw new Exception( 'Subject with only 1 practice set must be excluded from Subject-wise Practice Sets.' );
+			}
+		}
+
+		echo "  [PASS] Practice by Subjects catalog (>= 2 sets filter) and sequential numbering starting at Set 1 verified.\n";
 	}
 
 	/**
@@ -1088,12 +1111,18 @@ class Test_Practice_Sets {
 		$frontend  = new IAQ_Frontend();
 		$book_html = $frontend->render_practice_sets_shortcode(
 			array(
-				'view'    => 'book',
-				'book_id' => $book_id,
+				'view'         => 'book',
+				'book_id'      => $book_id,
+				'in_dashboard' => 1,
 			)
 		);
 		if ( false === strpos( $book_html, 'Book Unit I: Basics' ) || false === strpos( $book_html, 'Book Unit II: Advanced' ) || false === strpos( $book_html, 'iaq-ps-main-title-section' ) ) {
 			throw new Exception( 'Frontend Book view must render collapsible Main Title folders matching Exam-Subject format.' );
+		}
+		foreach ( array( 'iaq-ps-topbar', 'Back to Dashboard', 'iaq-ps-book-hero-card', 'iaq-ps-book-stats-strip', 'iaq-ps-progress-bar-card', 'Your Progress', 'iaq-ps-controls-row', 'All Sets', 'Not Started', 'In Progress', 'Completed', 'iaq-ps-chapter-card' ) as $ui_token ) {
+			if ( false === strpos( $book_html, $ui_token ) ) {
+				throw new Exception( 'Redesigned Book Practice Sets UI missing expected element: ' . $ui_token );
+			}
 		}
 
 		// 2. Practice by Subject -> Main Titles -> Practice Sets

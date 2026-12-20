@@ -12,13 +12,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 global $wpdb;
 $table_subs = IAQ_Database::get_table_name( 'user_subscriptions' );
 
-// Automatically sweep and mark completed subscriptions as expired and sync student statuses
-IAQ_Access_Control::sync_expired_subscriptions();
-
 $analytics     = IAQ_Access_Control::get_subscription_analytics();
 $status_filter = isset( $_GET['status'] ) ? sanitize_key( $_GET['status'] ) : '';
 $plan_filter   = isset( $_GET['plan_id'] ) ? absint( $_GET['plan_id'] ) : 0;
 $search_term   = isset( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : '';
+$paged         = isset( $_GET['paged'] ) ? max( 1, absint( $_GET['paged'] ) ) : 1;
+$per_page      = 25;
+$offset        = ( $paged - 1 ) * $per_page;
 $now_mysql     = current_time( 'mysql' );
 $now_ts        = function_exists( 'current_time' ) ? (int) current_time( 'timestamp' ) : time();
 $soon_mysql    = date( 'Y-m-d H:i:s', $now_ts + ( 7 * 86400 ) );
@@ -50,52 +50,86 @@ if ( $plan_filter > 0 ) {
 	$params[] = $plan_filter;
 }
 
-$where_sql = implode( ' AND ', $where );
-$query     = "SELECT * FROM {$table_subs} WHERE {$where_sql} ORDER BY id DESC LIMIT 200";
-if ( ! empty( $params ) ) {
-	$subscriptions = $wpdb->get_results( $wpdb->prepare( $query, $params ) );
-} else {
-	$subscriptions = $wpdb->get_results( $query );
+if ( '' !== trim( $search_term ) ) {
+	$needle       = trim( $search_term );
+	$like_needle  = '%' . $wpdb->esc_like( $needle ) . '%';
+	$search_ors   = array( 'plan_name_snapshot LIKE %s', 'notes LIKE %s' );
+	$search_vals  = array( $like_needle, $like_needle );
+
+	if ( is_numeric( $needle ) ) {
+		$search_ors[]  = 'user_id = %d';
+		$search_vals[] = absint( $needle );
+		$search_ors[]  = 'wc_order_id = %d';
+		$search_vals[] = absint( $needle );
+	} elseif ( class_exists( 'WP_User_Query' ) ) {
+		$user_q = new WP_User_Query(
+			array(
+				'search'         => '*' . $needle . '*',
+				'search_columns' => array( 'user_login', 'user_email', 'display_name' ),
+				'fields'         => 'ID',
+				'number'         => 50,
+			)
+		);
+		$matched_uids = array_filter( array_map( 'absint', (array) $user_q->get_results() ) );
+		if ( ! empty( $matched_uids ) ) {
+			$u_placeholders = implode( ',', array_fill( 0, count( $matched_uids ), '%d' ) );
+			$search_ors[]   = "user_id IN ({$u_placeholders})";
+			$search_vals    = array_merge( $search_vals, $matched_uids );
+		}
+	}
+
+	$where[] = '(' . implode( ' OR ', $search_ors ) . ')';
+	$params  = array_merge( $params, $search_vals );
 }
+
+$where_sql   = implode( ' AND ', $where );
+$count_query = "SELECT COUNT(*) FROM {$table_subs} WHERE {$where_sql}";
+$total_items = ! empty( $params )
+	? (int) $wpdb->get_var( $wpdb->prepare( $count_query, $params ) )
+	: (int) $wpdb->get_var( $count_query );
+$total_pages = max( 1, (int) ceil( $total_items / $per_page ) );
+if ( $paged > $total_pages ) {
+	$paged  = $total_pages;
+	$offset = ( $paged - 1 ) * $per_page;
+}
+
+$data_query    = "SELECT * FROM {$table_subs} WHERE {$where_sql} ORDER BY id DESC LIMIT %d OFFSET %d";
+$data_params   = array_merge( $params, array( $per_page, $offset ) );
+$subscriptions = $wpdb->get_results( $wpdb->prepare( $data_query, $data_params ) );
 if ( ! is_array( $subscriptions ) ) {
 	$subscriptions = array();
 }
 
-// Preload user records in batch and apply optional search filter cleanly
-$user_cache = array();
+// Preload user records & active subscription map in batch for just the current page (<= 25 rows).
+$user_cache      = array();
+$active_uids_map = array();
 if ( ! empty( $subscriptions ) ) {
-	$uids = array_values( array_unique( array_map( function( $s ) { return (int) $s->user_id; }, $subscriptions ) ) );
-	if ( function_exists( 'cache_users' ) && ! empty( $uids ) ) {
-		cache_users( $uids );
-	}
-	foreach ( $uids as $uid ) {
-		$user_cache[ $uid ] = get_userdata( $uid );
-	}
-}
-
-if ( '' !== $search_term && ! empty( $subscriptions ) ) {
-	$needle        = strtolower( trim( $search_term ) );
-	$subscriptions = array_values(
-		array_filter(
-			$subscriptions,
-			function( $sub ) use ( $needle, $user_cache ) {
-				$u_obj = isset( $user_cache[ (int) $sub->user_id ] ) ? $user_cache[ (int) $sub->user_id ] : null;
-				$hay   = implode(
-					' ',
-					array(
-						(string) $sub->user_id,
-						$u_obj ? (string) $u_obj->display_name : '',
-						$u_obj ? (string) $u_obj->user_email : '',
-						$u_obj ? (string) $u_obj->user_login : '',
-						! empty( $sub->plan_name_snapshot ) ? (string) $sub->plan_name_snapshot : '',
-						! empty( $sub->wc_order_id ) ? (string) $sub->wc_order_id : '',
-						! empty( $sub->notes ) ? (string) $sub->notes : '',
-					)
-				);
-				return false !== strpos( strtolower( $hay ), $needle );
-			}
+	$uids = array_values(
+		array_unique(
+			array_filter(
+				array_map( function( $s ) { return (int) $s->user_id; }, $subscriptions ),
+				function( $id ) { return $id > 0; }
+			)
 		)
 	);
+	if ( ! empty( $uids ) ) {
+		foreach ( $uids as $uid ) {
+			$user_cache[ $uid ] = function_exists( 'get_userdata' ) ? get_userdata( $uid ) : false;
+		}
+		$placeholders = implode( ',', array_fill( 0, count( $uids ), '%d' ) );
+		$act_params   = array_merge( $uids, array( $now_mysql ) );
+		$act_uids     = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT DISTINCT user_id FROM {$table_subs} WHERE user_id IN ({$placeholders}) AND status = 'active' AND expiry_date >= %s",
+				$act_params
+			)
+		);
+		if ( is_array( $act_uids ) ) {
+			foreach ( $act_uids as $auid ) {
+				$active_uids_map[ (int) $auid ] = true;
+			}
+		}
+	}
 }
 
 $plans    = IAQ_Access_Control::get_plans( array( 'status' => 'active' ) );
@@ -118,6 +152,13 @@ if ( class_exists( 'IAQ_Examinations' ) ) {
 			<p class="iaq-header-desc">
 				<?php esc_html_e( 'Track how many students purchased each plan or mock test package, monitor remaining active plan duration, view WooCommerce orders, and manage entitlements.', 'indianagri-quiz-engine' ); ?>
 			</p>
+		<div class="iaq-header-actions">
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=iaq-user-subscriptions' ) ); ?>" style="margin:0;">
+				<?php wp_nonce_field( 'iaq_sync_expired_subs_nonce' ); ?>
+				<button type="submit" name="iaq_sync_expired_subs" class="iaq-btn iaq-btn-outline">
+					<span class="dashicons dashicons-update"></span> <?php esc_html_e( 'Sync Expired Status', 'indianagri-quiz-engine' ); ?>
+				</button>
+			</form>
 		</div>
 	</div>
 
@@ -169,6 +210,13 @@ if ( class_exists( 'IAQ_Examinations' ) ) {
 			<div style="font-size:12px;color:#7c3aed;margin-top:2px;font-weight:600;">
 				<?php esc_html_e( 'All non-cancelled enrollments', 'indianagri-quiz-engine' ); ?>
 			</div>
+		<div class="iaq-header-actions">
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=iaq-user-subscriptions' ) ); ?>" style="margin:0;">
+				<?php wp_nonce_field( 'iaq_sync_expired_subs_nonce' ); ?>
+				<button type="submit" name="iaq_sync_expired_subs" class="iaq-btn iaq-btn-outline">
+					<span class="dashicons dashicons-update"></span> <?php esc_html_e( 'Sync Expired Status', 'indianagri-quiz-engine' ); ?>
+				</button>
+			</form>
 		</div>
 	</div>
 
@@ -254,7 +302,7 @@ if ( class_exists( 'IAQ_Examinations' ) ) {
 		<div class="iaq-table-column">
 			<div class="iaq-card">
 				<div class="iaq-card-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
-					<h2 style="margin:0;"><span class="dashicons dashicons-media-spreadsheet"></span> <?php printf( esc_html__( 'Student Subscriptions Records (%d)', 'indianagri-quiz-engine' ), count( $subscriptions ) ); ?></h2>
+					<h2 style="margin:0;"><span class="dashicons dashicons-media-spreadsheet"></span> <?php printf( esc_html__( 'Student Subscriptions Records (%d)', 'indianagri-quiz-engine' ), $total_items ); ?></h2>
 					<div class="iaq-filter-links" style="display:flex;gap:8px;font-size:12.5px;flex-wrap:wrap;align-items:center;">
 						<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-user-subscriptions' . ( $plan_filter ? '&plan_id=' . $plan_filter : '' ) ) ); ?>" style="<?php echo empty( $status_filter ) ? 'font-weight:700;color:#117E3A;' : 'color:#64748b;'; ?>"><?php esc_html_e( 'All', 'indianagri-quiz-engine' ); ?></a>
 						<span>|</span>
@@ -353,15 +401,32 @@ if ( class_exists( 'IAQ_Examinations' ) ) {
 										<td>
 											<strong><?php echo esc_html( $user_label ); ?></strong>
 											<div style="font-size:11px;color:#64748b;">UID: <?php echo esc_html( $sub->user_id ); ?></div>
-											<?php if ( ! IAQ_Access_Control::is_student_active( $sub->user_id ) ) : ?>
+											<?php
+											$is_admin_user  = ( $user_obj && ( user_can( $user_obj, 'manage_options' ) || user_can( $user_obj, 'manage_iaq_quizzes' ) || user_can( $user_obj, 'administrator' ) ) );
+											$row_uid_active = $is_admin_user || ! empty( $active_uids_map[ (int) $sub->user_id ] );
+											if ( ! $row_uid_active ) :
+											?>
 												<span class="iaq-badge" style="background:#fef2f2;color:#b91c1c;font-size:10px;padding:1px 6px;margin-top:3px;display:inline-block;border:1px solid #fecdd3;border-radius:999px;font-weight:600;"><?php esc_html_e( 'Access Deactivated', 'indianagri-quiz-engine' ); ?></span>
 											<?php else : ?>
 												<span class="iaq-badge" style="background:#f0fdf4;color:#166534;font-size:10px;padding:1px 6px;margin-top:3px;display:inline-block;border:1px solid #bbf7d0;border-radius:999px;font-weight:600;"><?php esc_html_e( 'Access Active', 'indianagri-quiz-engine' ); ?></span>
 											<?php endif; ?>
 										</td>
 										<td>
+											<?php
+											$sub_max_dev = isset( $sub->max_devices_snapshot ) ? max( 1, (int) $sub->max_devices_snapshot ) : ( isset( $sub->plan_max_devices ) ? max( 1, (int) $sub->plan_max_devices ) : 1 );
+											$sub_dev_bg  = ( $sub_max_dev >= 2 ) ? '#ECFDF5' : '#F3F4F6';
+											$sub_dev_fg  = ( $sub_max_dev >= 2 ) ? '#08783F' : '#374151';
+											?>
 											<strong><?php echo esc_html( $plan_title ); ?></strong>
-											<div style="font-size:11px;color:#117E3A;font-weight:600;">&#8377;<?php echo esc_html( $price_val ); ?> <?php echo esc_html( $curr_val ); ?></div>
+											<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px;">
+												<span style="font-size:11px;color:#117E3A;font-weight:600;">&#8377;<?php echo esc_html( $price_val ); ?> <?php echo esc_html( $curr_val ); ?></span>
+												<span style="display:inline-block;padding:1px 7px;border-radius:10px;font-size:10px;font-weight:700;background:<?php echo esc_attr( $sub_dev_bg ); ?>;color:<?php echo esc_attr( $sub_dev_fg ); ?>;">
+													<?php
+													/* translators: %d: simultaneous device count */
+													echo esc_html( sprintf( _n( '%d Device', '%d Devices', $sub_max_dev, 'indianagri-quiz-engine' ), $sub_max_dev ) );
+													?>
+												</span>
+											</div>
 										</td>
 										<td>
 											<?php if ( 'all_access' === $scope_val ) : ?>
@@ -383,9 +448,13 @@ if ( class_exists( 'IAQ_Examinations' ) ) {
 										</td>
 										<td>
 											<div style="font-size:12px;">
-												<span><?php echo esc_html( date( 'M j, Y', strtotime( $sub->start_date ) ) ); ?></span>
+												<?php
+												$start_ts = ! empty( $sub->start_date ) ? strtotime( (string) $sub->start_date ) : false;
+												$exp_ts   = ! empty( $sub->expiry_date ) ? strtotime( (string) $sub->expiry_date ) : false;
+												?>
+												<span><?php echo esc_html( $start_ts ? date( 'M j, Y', $start_ts ) : '—' ); ?></span>
 												&rarr;
-												<strong><?php echo esc_html( date( 'M j, Y', strtotime( $sub->expiry_date ) ) ); ?></strong>
+												<strong><?php echo esc_html( $exp_ts ? date( 'M j, Y', $exp_ts ) : '—' ); ?></strong>
 											</div>
 										</td>
 										<td>
@@ -430,8 +499,30 @@ if ( class_exists( 'IAQ_Examinations' ) ) {
 							<?php endif; ?>
 						</tbody>
 					</table>
+					<?php if ( $total_pages > 1 ) : ?>
+						<div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-top:1px solid #e2e8f0;background:#f8fafc;flex-wrap:wrap;gap:10px;">
+							<span style="font-size:12.5px;color:#64748b;">
+								<?php printf( esc_html__( 'Page %1$d of %2$d (%3$d records)', 'indianagri-quiz-engine' ), $paged, $total_pages, $total_items ); ?>
+							</span>
+							<div style="display:flex;gap:8px;">
+								<?php if ( $paged > 1 ) : ?>
+									<a href="<?php echo esc_url( add_query_arg( 'paged', $paged - 1 ) ); ?>" class="iaq-btn iaq-btn-outline" style="padding:4px 12px;font-size:12px;">&larr; <?php esc_html_e( 'Previous', 'indianagri-quiz-engine' ); ?></a>
+								<?php endif; ?>
+								<?php if ( $paged < $total_pages ) : ?>
+									<a href="<?php echo esc_url( add_query_arg( 'paged', $paged + 1 ) ); ?>" class="iaq-btn iaq-btn-outline" style="padding:4px 12px;font-size:12px;"><?php esc_html_e( 'Next', 'indianagri-quiz-engine' ); ?> &rarr;</a>
+								<?php endif; ?>
+							</div>
+						</div>
+					<?php endif; ?>
 				</div>
 			</div>
+		<div class="iaq-header-actions">
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=iaq-user-subscriptions' ) ); ?>" style="margin:0;">
+				<?php wp_nonce_field( 'iaq_sync_expired_subs_nonce' ); ?>
+				<button type="submit" name="iaq_sync_expired_subs" class="iaq-btn iaq-btn-outline">
+					<span class="dashicons dashicons-update"></span> <?php esc_html_e( 'Sync Expired Status', 'indianagri-quiz-engine' ); ?>
+				</button>
+			</form>
 		</div>
 	</div>
 </div>

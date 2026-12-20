@@ -19,6 +19,7 @@ import '../../learning/screens/custom_practice_screen.dart';
 import '../../learning/screens/study_streaks_screen.dart';
 import '../../learning/screens/leaderboard_screen.dart';
 import '../../profile/screens/profile_screen.dart';
+import '../../pyq/screens/pyq_screen.dart';
 import '../../quiz_cbt/screens/cbt_exam_screen.dart';
 import '../../quiz_cbt/screens/quiz_instructions_screen.dart';
 import '../../../core/models/app_update_info.dart';
@@ -551,6 +552,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   Navigator.push(
                     context,
                     MaterialPageRoute(builder: (_) => const CustomPracticeScreen()),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _buildActionTile(
+                title: 'PYQ Papers',
+                subtitle: 'Previous Year Archives',
+                icon: Icons.history_edu,
+                color: const Color(0xFF7C3AED),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const PyqScreen()),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildActionTile(
+                title: 'Leaderboard',
+                subtitle: 'All India Rankings',
+                icon: Icons.emoji_events,
+                color: const Color(0xFF08783F),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const LeaderboardScreen()),
                   );
                 },
               ),

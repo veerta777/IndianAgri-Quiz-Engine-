@@ -828,8 +828,8 @@ class IAQ_Mock_Tests {
 
 		$quizzes = $wpdb->get_results( $sql );
 
-		// Fallback: If no relation records exist yet, match directly from canonical wp_iaq_quizzes
-		if ( empty( $quizzes ) ) {
+		// Fallback: If no relation records exist yet and no relation-only hierarchy filter is active, match directly from canonical wp_iaq_quizzes
+		if ( empty( $quizzes ) && ! $cat_id && ! $vac_id && ! $state_id && ! $series_id ) {
 			$direct_where = array( "q.quiz_type = 'mock'" );
 			if ( 'all' !== $status_filter ) {
 				$direct_where[] = "q.status = '{$status_filter}'";
@@ -860,8 +860,8 @@ class IAQ_Mock_Tests {
 			}
 		}
 
-		// Fallback for general categories: if still empty and top category is requested, return mock quizzes
-		if ( empty( $quizzes ) && ( $cat_id > 0 || empty( $context ) ) ) {
+		// Fallback when no hierarchy filters were specified at all: return mock quizzes
+		if ( empty( $quizzes ) && empty( $context ) ) {
 			$fb_status = 'all' === $status_filter ? '' : " AND q.status = 'published'";
 			$quizzes = $wpdb->get_results(
 				"SELECT q.*, 0 AS mock_rel_id, q.display_order AS mock_sort_order, 0 AS mock_series_id FROM {$table_quizzes} q WHERE q.quiz_type = 'mock' {$fb_status} ORDER BY q.display_order ASC, q.id ASC"
@@ -906,12 +906,7 @@ class IAQ_Mock_Tests {
 			$quiz->is_accessible = IAQ_Access_Control::can_attempt_quiz( $user_id, $quiz );
 
 			// Check attempt status from pre-fetched map
-			$quiz->attempt_status    = 'not_attempted';
-			$quiz->latest_attempt_id = null;
-			$quiz->latest_score      = null;
-			$quiz->latest_percentage = null;
-			$quiz->latest_passed     = null;
-
+			$attempt = null;
 			if ( $user_id > 0 ) {
 				if ( is_array( $attempts_map ) ) {
 					$attempt = isset( $attempts_map[ (int) $quiz->id ] ) ? $attempts_map[ (int) $quiz->id ] : null;
@@ -924,13 +919,18 @@ class IAQ_Mock_Tests {
 						)
 					);
 				}
-				if ( $attempt ) {
-					$quiz->latest_attempt_id = (int) $attempt->id;
-					$quiz->attempt_status    = $attempt->status;
-					$quiz->latest_score      = $attempt->score;
-					$quiz->latest_percentage = $attempt->percentage;
-					$quiz->latest_passed     = $attempt->passed;
-				}
+			}
+
+			if ( class_exists( 'IAQ_Quiz_Attempt' ) ) {
+				IAQ_Quiz_Attempt::apply_attempt_meta( $quiz, $attempt );
+			} else {
+				$quiz->attempt_status       = $attempt ? $attempt->status : 'not_attempted';
+				$quiz->latest_attempt_id    = $attempt ? (int) $attempt->id : null;
+				$quiz->latest_score         = $attempt ? $attempt->score : null;
+				$quiz->latest_percentage    = $attempt ? $attempt->percentage : null;
+				$quiz->latest_passed        = $attempt ? $attempt->passed : null;
+				$quiz->has_completed        = ( $attempt && 'completed' === $attempt->status );
+				$quiz->completed_attempt_id = $quiz->has_completed ? (int) $attempt->id : null;
 			}
 		}
 		unset( $quiz );
@@ -1235,15 +1235,14 @@ class IAQ_Mock_Tests {
 	 */
 	public static function get_url( $view = '', $params = array() ) {
 		$base_url = function_exists( 'get_permalink' ) ? get_permalink() : '/';
-		$args     = array();
+		$base_url = remove_query_arg( array( 'iaq_pyq_view', 'pyq_year', 'iaq_ps_view', 'iaq_tab', 'book_id', 'iaq_quiz_id', 'iaq_action', 'attempt_id' ), $base_url );
+		$args     = array(
+			'iaq_mt_view' => ! empty( $view ) ? sanitize_key( $view ) : 'landing',
+		);
 
 		// Preserve sandbox preview page parameter if active
 		if ( isset( $_GET['page'] ) && strpos( sanitize_key( $_GET['page'] ), 'iaq-preview' ) !== false ) {
 			$args['page'] = sanitize_key( $_GET['page'] );
-		}
-
-		if ( ! empty( $view ) ) {
-			$args['iaq_mt_view'] = sanitize_key( $view );
 		}
 
 		foreach ( $params as $k => $v ) {

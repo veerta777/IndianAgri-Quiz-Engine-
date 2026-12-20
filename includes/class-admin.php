@@ -315,6 +315,13 @@ class IAQ_Admin {
 			return;
 		}
 
+		// Ensure mobile REST API catalog transients stay fresh after any IAQ admin mutation.
+		if ( ( ! empty( $_POST ) || isset( $_GET['action'] ) ) && isset( $_REQUEST['page'] ) && 0 === strpos( sanitize_key( $_REQUEST['page'] ), 'iaq-' ) ) {
+			if ( class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'flush_catalog_transients' ) ) {
+				IAQ_Rest_Api::flush_catalog_transients();
+			}
+		}
+
 		// 1. Download Sample CSV.
 		if ( isset( $_GET['iaq_action'] ) && 'download_sample_csv' === $_GET['iaq_action'] ) {
 			check_admin_referer( 'iaq_download_sample_csv' );
@@ -745,6 +752,18 @@ class IAQ_Admin {
 			check_admin_referer( 'iaq_revoke_sub_' . absint( $_GET['id'] ) );
 			IAQ_Access_Control::revoke_subscription( absint( $_GET['id'] ) );
 			wp_safe_redirect( add_query_arg( array( 'page' => 'iaq-user-subscriptions', 'message' => 'sub_revoked' ), admin_url( 'admin.php' ) ) );
+			exit;
+		}
+
+		// 25b. Manual Sync Expired Subscriptions Sweep.
+		if ( isset( $_POST['iaq_sync_expired_subs'] ) ) {
+			check_admin_referer( 'iaq_sync_expired_subs_nonce' );
+			if ( function_exists( 'delete_transient' ) ) {
+				delete_transient( 'iaq_subs_global_sweep_lock' );
+				delete_transient( 'iaq_sub_analytics_v1' );
+			}
+			IAQ_Access_Control::sync_expired_subscriptions();
+			wp_safe_redirect( add_query_arg( array( 'page' => 'iaq-user-subscriptions', 'message' => 'subs_synced' ), admin_url( 'admin.php' ) ) );
 			exit;
 		}
 
@@ -1619,9 +1638,6 @@ class IAQ_Admin {
 						'sort_order'  => $sort_order,
 					)
 				);
-
-				// Also assign to exam_subject_quizzes for unified practice/exam tracking
-				IAQ_Practice_Sets::assign_quiz_to_exam_subject( $exam_id, $subj_id, $quiz_id, $sort_order );
 
 				// Bulk import file if provided
 				$imported_count = 0;

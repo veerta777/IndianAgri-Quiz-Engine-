@@ -69,11 +69,8 @@ class IAQ_Quiz_Builder {
 			return false;
 		}
 
-		// 1. Explicit URL override: ?iaq_mode=practice, ?iaq_tab=practice-sets, or accessed on /practice-quiz/
+		// 1. Explicit URL override: ?iaq_mode=practice or ?iaq_tab=practice-sets
 		if ( ( isset( $_GET['iaq_mode'] ) && 'practice' === $_GET['iaq_mode'] ) || ( isset( $_GET['iaq_tab'] ) && 'practice-sets' === $_GET['iaq_tab'] ) ) {
-			return true;
-		}
-		if ( isset( $_SERVER['REQUEST_URI'] ) && false !== strpos( $_SERVER['REQUEST_URI'], 'practice-quiz' ) ) {
 			return true;
 		}
 
@@ -82,7 +79,30 @@ class IAQ_Quiz_Builder {
 			return true;
 		}
 
-		// 3. Textbook & Chapter/Topic Practice Set title keywords
+		// 3. Linked to Reference Books in iaq_book_quizzes
+		global $wpdb;
+		$is_linked_to_book = false;
+		if ( isset( $wpdb ) && class_exists( 'IAQ_Database' ) && ! empty( $quiz->id ) ) {
+			$t_bq = IAQ_Database::get_table_name( 'book_quizzes' );
+			if ( $t_bq ) {
+				$is_linked_to_book = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$t_bq} WHERE quiz_id = %d LIMIT 1", $quiz->id ) ) > 0;
+			}
+		}
+		if ( $is_linked_to_book ) {
+			return true;
+		}
+
+		// 4. Strict Mock Examination & Authentic PYQ protection: Mock Exams and PYQ Papers must NEVER be treated as practice mode!
+		if ( 'mock' === $quiz->quiz_type || 'previous_year' === $quiz->quiz_type ) {
+			return false;
+		}
+
+		// 5. Fallback practice indicators for non-mock/non-PYQ quizzes
+		if ( isset( $_SERVER['REQUEST_URI'] ) && false !== strpos( $_SERVER['REQUEST_URI'], 'practice-quiz' ) ) {
+			return true;
+		}
+
+		// 6. Textbook & Chapter/Topic Practice Set title keywords
 		$title = ! empty( $quiz->title ) ? strtolower( $quiz->title ) : '';
 		$practice_patterns = array(
 			'sunda',
@@ -100,36 +120,24 @@ class IAQ_Quiz_Builder {
 			}
 		}
 
-		// 4. Linked to Reference Books in iaq_book_quizzes or exam-subjects
-		global $wpdb;
-		$is_linked_to_book = false;
+		// 7. Linked to exam-subjects practice sets
+		$is_linked_to_esq = false;
 		if ( isset( $wpdb ) && class_exists( 'IAQ_Database' ) && ! empty( $quiz->id ) ) {
-			$t_bq = IAQ_Database::get_table_name( 'book_quizzes' );
-			if ( $t_bq ) {
-				$is_linked_to_book = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$t_bq} WHERE quiz_id = %d LIMIT 1", $quiz->id ) ) > 0;
-			}
-			if ( ! $is_linked_to_book ) {
-				$t_esq = IAQ_Database::get_table_name( 'exam_subject_quizzes' );
-				if ( $t_esq ) {
-					$is_linked_to_book = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$t_esq} WHERE quiz_id = %d LIMIT 1", $quiz->id ) ) > 0;
-				}
+			$t_esq = IAQ_Database::get_table_name( 'exam_subject_quizzes' );
+			if ( $t_esq ) {
+				$is_linked_to_esq = (int) $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$t_esq} WHERE quiz_id = %d LIMIT 1", $quiz->id ) ) > 0;
 			}
 		}
-		if ( $is_linked_to_book ) {
+		if ( $is_linked_to_esq ) {
 			return true;
 		}
 
-		// 5. Untimed quizzes (0 minutes) that are not PYQ
-		if ( (int) $quiz->duration_minutes <= 0 && 'previous_year' !== $quiz->quiz_type ) {
+		// 8. Untimed quizzes (0 minutes)
+		if ( (int) $quiz->duration_minutes <= 0 ) {
 			return true;
 		}
 
-		// 6. Strict Mock Examination & Authentic PYQ protection: Timed Full-Length Mock Exams and PYQ Papers must NEVER be practice mode!
-		if ( 'mock' === $quiz->quiz_type || 'previous_year' === $quiz->quiz_type ) {
-			return false;
-		}
-
-		// 7. Immediate review mode on any other non-mock quiz
+		// 9. Immediate review mode on any other non-mock/non-PYQ quiz
 		if ( 'immediate' === $quiz->show_answers_mode ) {
 			return true;
 		}

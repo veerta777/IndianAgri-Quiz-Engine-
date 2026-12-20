@@ -248,10 +248,11 @@ $type_color          = ! empty( $type_meta['badge_color'] ) ? $type_meta['badge_
 						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
 						<span>
 							<?php
+							$overview_login_url = class_exists( 'IAQ_Frontend' ) ? IAQ_Frontend::get_student_login_url() : wp_login_url( get_permalink() );
 							printf(
 								/* translators: %s: login url */
 								wp_kses_post( __( 'Please <a href="%s">log in to your account</a> to attempt this examination.', 'indianagri-quiz-engine' ) ),
-								esc_url( wp_login_url( get_permalink() ) )
+								esc_url( $overview_login_url )
 							);
 							?>
 						</span>
@@ -288,10 +289,18 @@ $type_color          = ! empty( $type_meta['badge_color'] ) ? $type_meta['badge_
 										<span><?php esc_html_e( 'Your previous responses are saved and ready to resume.', 'indianagri-quiz-engine' ); ?></span>
 									</div>
 								</div>
-								<button type="button" class="iaq-btn-start iaq-btn-resume" id="iaq-start-quiz-btn" data-quiz-id="<?php echo esc_attr( $quiz->id ); ?>">
-									<span><?php esc_html_e( 'Resume Examination Now', 'indianagri-quiz-engine' ); ?></span>
-									<svg class="iaq-btn-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
-								</button>
+								<div class="iaq-banner-actions">
+									<?php if ( ! empty( $completed_attempt ) ) : ?>
+										<a href="<?php echo esc_url( add_query_arg( array( 'iaq_quiz_id' => $quiz->id, 'iaq_action' => 'view_result', 'attempt_id' => $completed_attempt->id ), remove_query_arg( array( 'iaq_take' ) ) ) ); ?>" class="iaq-btn iaq-btn-outline iaq-btn-compact iaq-btn-view-result">
+											<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+											<span><?php esc_html_e( 'Previous Result', 'indianagri-quiz-engine' ); ?></span>
+										</a>
+									<?php endif; ?>
+									<button type="button" class="iaq-btn-start iaq-btn-resume" id="iaq-start-quiz-btn" data-quiz-id="<?php echo esc_attr( $quiz->id ); ?>">
+										<span><?php esc_html_e( 'Resume Examination Now', 'indianagri-quiz-engine' ); ?></span>
+										<svg class="iaq-btn-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+									</button>
+								</div>
 							</div>
 						<?php elseif ( ! empty( $mistake_question_ids ) && ! empty( $raw_assigned ) ) : ?>
 							<div class="iaq-overview-banner iaq-overview-banner--danger">
@@ -323,7 +332,7 @@ $type_color          = ! empty( $type_meta['badge_color'] ) ? $type_meta['badge_
 									</strong>
 								</div>
 								<div class="iaq-banner-actions">
-									<a href="<?php echo esc_url( add_query_arg( array( 'iaq_quiz_id' => $quiz->id, 'iaq_action' => 'view_result', 'attempt_id' => $completed_attempt->id ) ) ); ?>" class="iaq-btn iaq-btn-outline iaq-btn-compact iaq-btn-view-result">
+									<a href="<?php echo esc_url( add_query_arg( array( 'iaq_quiz_id' => $quiz->id, 'iaq_action' => 'view_result', 'attempt_id' => $completed_attempt->id ), remove_query_arg( array( 'iaq_take' ) ) ) ); ?>" class="iaq-btn iaq-btn-outline iaq-btn-compact iaq-btn-view-result">
 										<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
 										<span><?php esc_html_e( 'View Result & Solutions', 'indianagri-quiz-engine' ); ?></span>
 									</a>

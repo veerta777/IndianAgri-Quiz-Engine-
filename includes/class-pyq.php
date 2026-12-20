@@ -130,8 +130,8 @@ class IAQ_PYQ {
 
 		$quizzes = $wpdb->get_results( $sql );
 
-		// Fallback: If no relation records exist in bridge table yet, match directly from wp_iaq_quizzes
-		if ( empty( $quizzes ) ) {
+		// Fallback: If no relation records exist in bridge table yet, only search wp_iaq_quizzes directly when no relation-scoped filters (category/vacancy/state/university/series) were requested.
+		if ( empty( $quizzes ) && ! $cat_id && ! $vac_id && ! $state_id && ! $univ_id && ! $series_id ) {
 			$direct_where = array( "q.quiz_type = 'previous_year'" );
 			if ( 'all' !== $status_filter ) {
 				$direct_where[] = "q.status = '{$status_filter}'";
@@ -196,12 +196,7 @@ class IAQ_PYQ {
 
 		// Enrich each PYQ with attempt status, score, and access rules
 		foreach ( $unique as &$pq ) {
-			$pq->attempt_status    = 'not_attempted';
-			$pq->latest_percentage = null;
-			$pq->latest_attempt_id = null;
-			$pq->latest_score      = null;
-			$pq->latest_passed     = null;
-
+			$latest_attempt = null;
 			if ( $user_id > 0 ) {
 				if ( is_array( $attempts_map ) ) {
 					$latest_attempt = isset( $attempts_map[ (int) $pq->id ] ) ? $attempts_map[ (int) $pq->id ] : null;
@@ -217,13 +212,18 @@ class IAQ_PYQ {
 						)
 					);
 				}
-				if ( $latest_attempt ) {
-					$pq->latest_attempt_id = (int) $latest_attempt->id;
-					$pq->attempt_status    = $latest_attempt->status;
-					$pq->latest_percentage = $latest_attempt->percentage ? round( floatval( $latest_attempt->percentage ), 1 ) : 0;
-					$pq->latest_score      = $latest_attempt->score ? round( floatval( $latest_attempt->score ), 2 ) : 0;
-					$pq->latest_passed     = (bool) $latest_attempt->passed;
-				}
+			}
+
+			if ( class_exists( 'IAQ_Quiz_Attempt' ) ) {
+				IAQ_Quiz_Attempt::apply_attempt_meta( $pq, $latest_attempt, true );
+			} else {
+				$pq->attempt_status       = $latest_attempt ? $latest_attempt->status : 'not_attempted';
+				$pq->latest_attempt_id    = $latest_attempt ? (int) $latest_attempt->id : null;
+				$pq->latest_percentage    = $latest_attempt ? ( $latest_attempt->percentage ? round( floatval( $latest_attempt->percentage ), 1 ) : 0 ) : null;
+				$pq->latest_score         = $latest_attempt ? ( $latest_attempt->score ? round( floatval( $latest_attempt->score ), 2 ) : 0 ) : null;
+				$pq->latest_passed        = $latest_attempt ? (bool) $latest_attempt->passed : null;
+				$pq->has_completed        = ( $latest_attempt && 'completed' === $latest_attempt->status );
+				$pq->completed_attempt_id = $pq->has_completed ? (int) $latest_attempt->id : null;
 			}
 
 			// Access control check (pass $pq object directly to avoid redundant quiz query)
@@ -661,15 +661,15 @@ class IAQ_PYQ {
 	 * @return string
 	 */
 	public static function get_url( $subview = '', $params = array() ) {
-		$base_url = get_permalink();
+		$base_url = function_exists( 'get_permalink' ) ? get_permalink() : '';
 		if ( ! $base_url ) {
-			$base_url = home_url( '/previous-year-papers/' );
+			$base_url = function_exists( 'home_url' ) ? home_url( '/previous-year-papers/' ) : '/';
 		}
+		$base_url = remove_query_arg( array( 'iaq_mt_view', 'iaq_ps_view', 'iaq_tab', 'mt_search', 'book_id', 'iaq_quiz_id', 'iaq_action', 'attempt_id' ), $base_url );
 
-		$clean_params = array();
-		if ( ! empty( $subview ) && 'landing' !== $subview ) {
-			$clean_params['iaq_pyq_view'] = sanitize_key( $subview );
-		}
+		$clean_params = array(
+			'iaq_pyq_view' => ! empty( $subview ) ? sanitize_key( $subview ) : 'landing',
+		);
 
 		foreach ( $params as $k => $v ) {
 			if ( null !== $v && '' !== $v ) {
@@ -677,6 +677,6 @@ class IAQ_PYQ {
 			}
 		}
 
-		return ! empty( $clean_params ) ? add_query_arg( $clean_params, $base_url ) : $base_url;
+		return add_query_arg( $clean_params, $base_url );
 	}
 }

@@ -378,8 +378,8 @@ function wp_json_encode( $data ) {
 	return json_encode( $data, JSON_UNESCAPED_UNICODE );
 }
 
-function number_format_i18n( $number ) {
-	return number_format( (float) $number );
+function number_format_i18n( $number, $decimals = 0 ) {
+	return number_format( (float) $number, (int) $decimals );
 }
 
 function date_i18n( $format, $timestamp_with_offset = false, $gmt = false ) {
@@ -518,6 +518,22 @@ function esc_attr_e( $text, $domain = 'default' ) {
 
 function _n( $single, $plural, $number, $domain = 'default' ) {
 	return 1 === (int) $number ? $single : $plural;
+}
+
+if ( ! function_exists( 'wp_nonce_field' ) ) {
+	function wp_nonce_field( $action = -1, $name = '_wpnonce', $referer = true, $display = true ) {
+		$field = '<input type="hidden" name="' . esc_attr( $name ) . '" value="mock-nonce" />';
+		if ( $display ) {
+			echo $field;
+		}
+		return $field;
+	}
+}
+
+if ( ! function_exists( 'wp_nonce_url' ) ) {
+	function wp_nonce_url( $actionurl, $action = -1, $name = '_wpnonce' ) {
+		return add_query_arg( $name, 'mock-nonce', $actionurl );
+	}
 }
 
 function is_admin() {
@@ -1338,12 +1354,16 @@ class Mock_WPDB {
 
 		// Handle subscription plans query
 		if ( strpos( $query, 'FROM ' . $this->prefix . 'iaq_subscription_plans' ) !== false ) {
-			$status_match = null;
-			if ( preg_match( "/WHERE status = '([^']+)'/", $query, $m ) ) {
+			$status_match   = null;
+			$exclude_arch   = ( strpos( $query, "status != 'archived'" ) !== false );
+			if ( preg_match( "/\bstatus\s*=\s*'([^']+)'/", $query, $m ) ) {
 				$status_match = $m[1];
 			}
 			foreach ( $this->tables[ $this->prefix . 'iaq_subscription_plans' ] as $pl ) {
 				if ( $status_match && isset( $pl->status ) && $pl->status !== $status_match ) {
+					continue;
+				}
+				if ( $exclude_arch && isset( $pl->status ) && 'archived' === $pl->status ) {
 					continue;
 				}
 				$results[] = clone $pl;

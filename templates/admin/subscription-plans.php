@@ -94,6 +94,16 @@ $all_exams = class_exists( 'IAQ_Examinations' ) ? IAQ_Examinations::get_examinat
 							</div>
 						</div>
 
+						<div class="iaq-form-group">
+							<label for="plan-max-devices"><?php esc_html_e( 'Device Limit (Simultaneous Logins)', 'indianagri-quiz-engine' ); ?></label>
+							<select name="max_devices" id="plan-max-devices" class="iaq-select iaq-full-width">
+								<?php $cur_max_devices = ( $edit_plan && isset( $edit_plan->max_devices ) ) ? max( 1, (int) $edit_plan->max_devices ) : 1; ?>
+								<option value="1" <?php selected( $cur_max_devices, 1 ); ?>><?php esc_html_e( '1 Device Only (Single Session)', 'indianagri-quiz-engine' ); ?></option>
+								<option value="2" <?php selected( $cur_max_devices, 2 ); ?>><?php esc_html_e( '2 Devices Simultaneously (e.g. Phone + Laptop)', 'indianagri-quiz-engine' ); ?></option>
+							</select>
+							<p class="iaq-field-hint"><?php esc_html_e( 'Controls how many active Web/App sessions a subscribed student can keep open at the same time.', 'indianagri-quiz-engine' ); ?></p>
+						</div>
+
 						<?php
 						$current_scope = 'all_access';
 						if ( $edit_plan ) {
@@ -180,6 +190,7 @@ $all_exams = class_exists( 'IAQ_Examinations' ) ? IAQ_Examinations::get_examinat
 								<th><?php esc_html_e( 'Plan Name', 'indianagri-quiz-engine' ); ?></th>
 								<th><?php esc_html_e( 'Price', 'indianagri-quiz-engine' ); ?></th>
 								<th><?php esc_html_e( 'Duration', 'indianagri-quiz-engine' ); ?></th>
+								<th><?php esc_html_e( 'Devices', 'indianagri-quiz-engine' ); ?></th>
 								<th><?php esc_html_e( 'Scope', 'indianagri-quiz-engine' ); ?></th>
 								<th><?php esc_html_e( 'WC Prod ID', 'indianagri-quiz-engine' ); ?></th>
 								<th><?php esc_html_e( 'Status', 'indianagri-quiz-engine' ); ?></th>
@@ -189,7 +200,7 @@ $all_exams = class_exists( 'IAQ_Examinations' ) ? IAQ_Examinations::get_examinat
 						<tbody>
 							<?php if ( empty( $plans ) ) : ?>
 								<tr>
-									<td colspan="7" class="iaq-no-records" style="text-align:center;padding:30px;">
+									<td colspan="8" class="iaq-no-records" style="text-align:center;padding:30px;">
 										<?php esc_html_e( 'No subscription plans found. Create your first plan on the left.', 'indianagri-quiz-engine' ); ?>
 									</td>
 								</tr>
@@ -215,6 +226,19 @@ $all_exams = class_exists( 'IAQ_Examinations' ) ? IAQ_Examinations::get_examinat
 										</td>
 										<td>
 											<?php echo esc_html( $p->duration_value . ' ' . ucfirst( $p->duration_unit ) ); ?>
+										</td>
+										<td>
+											<?php
+											$p_dev = isset( $p->max_devices ) ? max( 1, (int) $p->max_devices ) : 1;
+											$p_dev_bg = ( $p_dev >= 2 ) ? '#ECFDF5' : '#F3F4F6';
+											$p_dev_fg = ( $p_dev >= 2 ) ? '#08783F' : '#374151';
+											?>
+											<span style="display:inline-block;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:600;background:<?php echo esc_attr( $p_dev_bg ); ?>;color:<?php echo esc_attr( $p_dev_fg ); ?>;">
+												<?php
+												/* translators: %d: simultaneous device count */
+												echo esc_html( sprintf( _n( '%d Device', '%d Devices', $p_dev, 'indianagri-quiz-engine' ), $p_dev ) );
+												?>
+											</span>
 										</td>
 										<td>
 											<?php

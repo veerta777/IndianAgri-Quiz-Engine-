@@ -24,6 +24,7 @@ class Test_Rest_Api {
 		self::test_route_registration();
 		self::test_auth_login_and_token_generation();
 		self::test_token_authentication_middleware();
+		self::test_single_device_subscription_enforcement();
 		self::test_dashboard_summary_endpoint();
 		self::test_examinations_endpoint();
 		self::test_practice_sets_endpoints();
@@ -106,13 +107,125 @@ class Test_Rest_Api {
 		$user_id = IAQ_Rest_Api::determine_current_user_from_bearer_token( false );
 		assert( $user_id === 1, 'Bearer token did not resolve to user ID 1' );
 
+		// Verify REDIRECT_HTTP_AUTHORIZATION fallback (shared Apache/LiteSpeed hosting).
+		unset( $_SERVER['HTTP_AUTHORIZATION'] );
+		$_SERVER['REDIRECT_HTTP_AUTHORIZATION'] = 'Bearer ' . $token;
+		assert( IAQ_Rest_Api::get_bearer_token() === $token, 'REDIRECT_HTTP_AUTHORIZATION fallback did not extract token' );
+		unset( $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] );
+
 		// Test token revocation.
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $token;
 		IAQ_Rest_Api::revoke_token( 1, $token );
 		$revoked_user = IAQ_Rest_Api::determine_current_user_from_bearer_token( false );
 		assert( $revoked_user === false, 'Revoked token was still accepted' );
 
 		unset( $_SERVER['HTTP_AUTHORIZATION'] );
 		echo "  [PASS] Bearer token resolution, middleware validation, and revocation verified\n";
+	}
+
+	private static function test_single_device_subscription_enforcement() {
+		$free_student = 9501;
+		$sub_student  = 9502;
+		$admin_user   = 1;
+
+		// 1. Free (unsubscribed) student can stay logged in on multiple devices simultaneously.
+		assert( false === IAQ_Access_Control::should_enforce_single_device_session( $free_student ), 'Free student must NOT be restricted to one device' );
+		$free_t1 = IAQ_Rest_Api::generate_auth_token( $free_student );
+		$free_t2 = IAQ_Rest_Api::generate_auth_token( $free_student );
+
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $free_t1;
+		assert( $free_student === IAQ_Rest_Api::determine_current_user_from_bearer_token( false ), 'Free student device 1 token should stay valid' );
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $free_t2;
+		assert( $free_student === IAQ_Rest_Api::determine_current_user_from_bearer_token( false ), 'Free student device 2 token should also stay valid' );
+
+		// 2. Subscribed student is strictly limited to 1 active device at a time.
+		$plans = IAQ_Access_Control::get_plans();
+		$plan_id = ! empty( $plans ) ? (int) $plans[0]->id : (int) IAQ_Access_Control::save_plan(
+			array(
+				'name'           => 'Single Device Test Plan',
+				'code'           => 'sd_test_' . time(),
+				'price'          => 199,
+				'duration_value' => 30,
+				'duration_unit'  => 'days',
+				'access_type'    => 'all_access',
+				'status'         => 'active',
+			)
+		);
+		$sub_id = IAQ_Access_Control::grant_subscription( $sub_student, $plan_id, null, 'Single-device policy test' );
+		assert( ! is_wp_error( $sub_id ) && $sub_id > 0, 'Failed to grant test subscription' );
+		assert( true === IAQ_Access_Control::should_enforce_single_device_session( $sub_student ), 'Subscribed student must enforce single-device policy' );
+
+		$sub_m1 = IAQ_Rest_Api::generate_auth_token( $sub_student );
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $sub_m1;
+		assert( $sub_student === IAQ_Rest_Api::determine_current_user_from_bearer_token( false ), 'Subscribed student first mobile device must authenticate' );
+
+		// Logging in on a second mobile device must invalidate the first device token.
+		$sub_m2 = IAQ_Rest_Api::generate_auth_token( $sub_student );
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $sub_m1;
+		assert( false === IAQ_Rest_Api::determine_current_user_from_bearer_token( false ), 'Previous mobile token must be invalidated after new login' );
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $sub_m2;
+		assert( $sub_student === IAQ_Rest_Api::determine_current_user_from_bearer_token( false ), 'Latest mobile device token must remain valid' );
+
+		// Logging in via Web browser must invalidate active mobile token and stale web tokens.
+		IAQ_Access_Control::register_single_active_device( $sub_student, 'web', 'web-session-active-1' );
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $sub_m2;
+		assert( false === IAQ_Rest_Api::determine_current_user_from_bearer_token( false ), 'Mobile token must be invalidated when subscribed student logs in on web' );
+		assert( true === IAQ_Access_Control::is_web_session_valid_for_user( $sub_student, 'web-session-active-1' ), 'Active web session must validate' );
+		assert( false === IAQ_Access_Control::is_web_session_valid_for_user( $sub_student, 'web-session-stale-0' ), 'Stale web session must fail validation' );
+
+		// Logging back in via mobile invalidates the active web session.
+		$sub_m3 = IAQ_Rest_Api::generate_auth_token( $sub_student );
+		assert( false === IAQ_Access_Control::is_web_session_valid_for_user( $sub_student, 'web-session-active-1' ), 'Web session must be invalidated after newer mobile login' );
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $sub_m3;
+		assert( $sub_student === IAQ_Rest_Api::determine_current_user_from_bearer_token( false ), 'Newest mobile session must authenticate cleanly' );
+
+		// 3. Administrators are exempt even if granted a subscription.
+		assert( false === IAQ_Access_Control::should_enforce_single_device_session( $admin_user ), 'Admin accounts must be exempt from single-device limit' );
+		$adm_t1 = IAQ_Rest_Api::generate_auth_token( $admin_user );
+		$adm_t2 = IAQ_Rest_Api::generate_auth_token( $admin_user );
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $adm_t1;
+		assert( $admin_user === IAQ_Rest_Api::determine_current_user_from_bearer_token( false ), 'Admin multi-device token 1 should remain valid' );
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $adm_t2;
+		assert( $admin_user === IAQ_Rest_Api::determine_current_user_from_bearer_token( false ), 'Admin multi-device token 2 should remain valid' );
+
+		// 4. Student on a 2-Device Plan can stay logged in on 2 devices simultaneously (FIFO eviction on 3rd).
+		$dual_student = 9503;
+		$plan_2d_id   = (int) IAQ_Access_Control::save_plan(
+			array(
+				'name'           => 'Monthly 2-Device Test Plan',
+				'code'           => 'dual_test_' . time(),
+				'price'          => 49,
+				'duration_value' => 1,
+				'duration_unit'  => 'months',
+				'max_devices'    => 2,
+				'access_type'    => 'all_access',
+				'status'         => 'active',
+			)
+		);
+		$dual_sub_id = IAQ_Access_Control::grant_subscription( $dual_student, $plan_2d_id, null, '2-device policy test' );
+		assert( ! is_wp_error( $dual_sub_id ) && $dual_sub_id > 0, 'Failed to grant 2-device subscription' );
+		assert( 2 === IAQ_Access_Control::get_user_max_devices( $dual_student ), '2-device plan student must resolve max_devices = 2' );
+		assert( true === IAQ_Access_Control::should_enforce_single_device_session( $dual_student ), '2-device subscriber still has active device-slot enforcement' );
+
+		$dual_m1 = IAQ_Rest_Api::generate_auth_token( $dual_student );
+		$dual_w1 = 'dual-web-session-1';
+		IAQ_Access_Control::register_single_active_device( $dual_student, 'web', $dual_w1 );
+
+		// Both Mobile 1 and Web 1 must be simultaneously valid!
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $dual_m1;
+		assert( $dual_student === IAQ_Rest_Api::determine_current_user_from_bearer_token( false ), '2-Device slot 1 (Mobile) must remain valid alongside Web' );
+		assert( true === IAQ_Access_Control::is_web_session_valid_for_user( $dual_student, $dual_w1 ), '2-Device slot 2 (Web) must remain valid alongside Mobile' );
+
+		// 3rd login (Mobile 2) must evict ONLY the oldest slot (Mobile 1) while keeping Web 1 and Mobile 2 active.
+		$dual_m2 = IAQ_Rest_Api::generate_auth_token( $dual_student );
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $dual_m1;
+		assert( false === IAQ_Rest_Api::determine_current_user_from_bearer_token( false ), 'Oldest device (Mobile 1) must be evicted on 3rd concurrent login' );
+		assert( true === IAQ_Access_Control::is_web_session_valid_for_user( $dual_student, $dual_w1 ), 'Second-newest device (Web 1) must stay active on 3rd login' );
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $dual_m2;
+		assert( $dual_student === IAQ_Rest_Api::determine_current_user_from_bearer_token( false ), 'Newest device (Mobile 2) must authenticate cleanly' );
+
+		unset( $_SERVER['HTTP_AUTHORIZATION'] );
+		echo "  [PASS] Subscription 1-Device and 2-Device FIFO session enforcement verified across Web and Mobile REST\n";
 	}
 
 	private static function test_dashboard_summary_endpoint() {
@@ -143,10 +256,25 @@ class Test_Rest_Api {
 		$data_books = $res_books->get_data();
 		assert( is_array( $data_books ), 'Practice books did not return an array' );
 
-		// Subjects catalog.
+		// Subjects catalog & transient flush helper.
+		IAQ_Rest_Api::flush_catalog_transients();
 		$res_subs  = IAQ_Rest_Api::get_practice_subjects();
 		$data_subs = $res_subs->get_data();
 		assert( is_array( $data_subs ), 'Practice subjects did not return an array' );
+
+		// Book & Subject grouped chapters presence.
+		if ( ! empty( $data_books ) ) {
+			$req_b = new WP_REST_Request( 'GET', '/iaq/v1/practice-sets/books/' . (int) $data_books[0]->id );
+			$req_b->set_param( 'id', (int) $data_books[0]->id );
+			$res_b = IAQ_Rest_Api::get_book_practice_sets( $req_b )->get_data();
+			assert( array_key_exists( 'chapters', $res_b ) && array_key_exists( 'sets', $res_b ), 'Book endpoint missing chapters/sets keys' );
+		}
+		if ( ! empty( $data_subs ) ) {
+			$req_s = new WP_REST_Request( 'GET', '/iaq/v1/practice-sets/subjects/' . (int) $data_subs[0]->id );
+			$req_s->set_param( 'id', (int) $data_subs[0]->id );
+			$res_s = IAQ_Rest_Api::get_subject_practice_sets( $req_s )->get_data();
+			assert( array_key_exists( 'chapters', $res_s ) && array_key_exists( 'sets', $res_s ), 'Subject endpoint missing chapters/sets keys' );
+		}
 
 		echo "  [PASS] Practice Sets (Books and Subjects catalogs) verified\n";
 	}

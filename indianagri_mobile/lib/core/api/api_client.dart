@@ -53,8 +53,9 @@ class ApiClient {
         url.contains('/practice-sets/subjects') ||
         url.contains('/mock-tests/categories') ||
         url.contains('/mock-tests/hierarchy') ||
+        url.contains('/pyq/') ||
         url.contains('/subscriptions/plans')) {
-      return const Duration(minutes: 10);
+      return const Duration(seconds: 60);
     }
     if (url.contains('/app/version')) {
       return const Duration(minutes: 15);

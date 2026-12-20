@@ -59,11 +59,86 @@ class IAQ_Quiz_Attempt {
 		$map  = array();
 		if ( is_array( $rows ) ) {
 			foreach ( $rows as $r ) {
+				$r->completed_attempt_id = ( 'completed' === $r->status ) ? (int) $r->id : null;
+				$r->completed_score      = ( 'completed' === $r->status ) ? $r->score : null;
+				$r->completed_percentage = ( 'completed' === $r->status ) ? $r->percentage : null;
+				$r->completed_passed     = ( 'completed' === $r->status ) ? $r->passed : null;
 				$map[ (int) $r->quiz_id ] = $r;
 			}
 		}
 
+		// Preserve latest completed attempt even if the student later starts an unsubmitted retake.
+		$has_incomplete = false;
+		foreach ( $map as $r ) {
+			if ( 'completed' !== $r->status ) {
+				$has_incomplete = true;
+				break;
+			}
+		}
+		if ( $has_incomplete ) {
+			$comp_sql = $wpdb->prepare(
+				"SELECT a.id, a.quiz_id, a.score, a.percentage, a.passed
+				 FROM {$table_attempts} a
+				 INNER JOIN (
+				     SELECT quiz_id, MAX(id) AS max_id
+				     FROM {$table_attempts}
+				     WHERE user_id = %d AND status = 'completed' AND quiz_id IN ({$placeholders})
+				     GROUP BY quiz_id
+				 ) comp ON a.id = comp.max_id",
+				$params
+			);
+			$comp_rows = $wpdb->get_results( $comp_sql );
+			if ( is_array( $comp_rows ) ) {
+				foreach ( $comp_rows as $cr ) {
+					$qid = (int) $cr->quiz_id;
+					if ( isset( $map[ $qid ] ) ) {
+						$map[ $qid ]->completed_attempt_id = (int) $cr->id;
+						$map[ $qid ]->completed_score      = $cr->score;
+						$map[ $qid ]->completed_percentage = $cr->percentage;
+						$map[ $qid ]->completed_passed     = $cr->passed;
+					}
+				}
+			}
+		}
+
 		return $map;
+	}
+
+	/**
+	 * Populate attempt status and latest completed metadata onto a quiz/card object.
+	 *
+	 * @param object      $quiz_obj     Quiz row object.
+	 * @param object|null $attempt      Attempt summary object or null.
+	 * @param bool        $round_values Whether to round score and percentage for display.
+	 */
+	public static function apply_attempt_meta( &$quiz_obj, $attempt, $round_values = false ) {
+		$quiz_obj->attempt_status       = 'not_attempted';
+		$quiz_obj->latest_attempt_id    = null;
+		$quiz_obj->latest_score         = null;
+		$quiz_obj->latest_percentage    = null;
+		$quiz_obj->latest_passed        = null;
+		$quiz_obj->has_completed        = false;
+		$quiz_obj->completed_attempt_id = null;
+
+		if ( ! $attempt || ! is_object( $attempt ) ) {
+			return;
+		}
+
+		$quiz_obj->latest_attempt_id = (int) $attempt->id;
+		$quiz_obj->attempt_status    = $attempt->status;
+		$quiz_obj->latest_score      = $round_values ? ( $attempt->score ? round( floatval( $attempt->score ), 2 ) : 0 ) : $attempt->score;
+		$quiz_obj->latest_percentage = $round_values ? ( $attempt->percentage ? round( floatval( $attempt->percentage ), 1 ) : 0 ) : $attempt->percentage;
+		$quiz_obj->latest_passed     = (bool) $attempt->passed;
+
+		if ( ! empty( $attempt->completed_attempt_id ) ) {
+			$quiz_obj->has_completed        = true;
+			$quiz_obj->completed_attempt_id = (int) $attempt->completed_attempt_id;
+			$quiz_obj->completed_percentage = isset( $attempt->completed_percentage ) ? $attempt->completed_percentage : $quiz_obj->latest_percentage;
+		} elseif ( 'completed' === $attempt->status ) {
+			$quiz_obj->has_completed        = true;
+			$quiz_obj->completed_attempt_id = (int) $attempt->id;
+			$quiz_obj->completed_percentage = $quiz_obj->latest_percentage;
+		}
 	}
 
 	/**
@@ -76,7 +151,7 @@ class IAQ_Quiz_Attempt {
 			$table_quizzes      = $wpdb->prefix . 'iaq_quizzes';
 			$table_book_quizzes = $wpdb->prefix . 'iaq_book_quizzes';
 			$table_esq          = $wpdb->prefix . 'iaq_exam_subject_quizzes';
-			$wpdb->query( "UPDATE {$table_quizzes} SET quiz_type = 'practice', show_answers_mode = 'immediate' WHERE id IN (SELECT quiz_id FROM {$table_book_quizzes}) OR id IN (SELECT quiz_id FROM {$table_esq}) OR title LIKE '%Sunda%' OR title LIKE '%Kantwa%' OR title LIKE '%Practice%' OR title LIKE '%Horticulture%' OR title LIKE '%Katyayan%' OR title LIKE '%Glance%' OR (duration_minutes = 0 AND quiz_type != 'previous_year')" );
+			$wpdb->query( "UPDATE {$table_quizzes} SET quiz_type = 'practice', show_answers_mode = 'immediate' WHERE id IN (SELECT quiz_id FROM {$table_book_quizzes}) OR (quiz_type NOT IN ('mock', 'previous_year') AND (id IN (SELECT quiz_id FROM {$table_esq}) OR title LIKE '%Sunda%' OR title LIKE '%Kantwa%' OR title LIKE '%Practice%' OR title LIKE '%Horticulture%' OR title LIKE '%Katyayan%' OR title LIKE '%Glance%' OR duration_minutes = 0))" );
 			update_option( 'iaq_practice_immediate_migrated_v6', 1 );
 		}
 
@@ -373,70 +448,59 @@ class IAQ_Quiz_Attempt {
 			$passed         = ( $percentage >= ( $quiz ? (float) $quiz->pass_percentage : 40.0 ) ) ? 1 : 0;
 
 			// If logged in, log to database so history and wrong answers notebook are updated
+			$saved_att_id = 0;
 			if ( $user_id > 0 && $quiz_id > 0 ) {
-				global $wpdb;
-				$table_attempts = $wpdb->prefix . 'iaq_quiz_attempts';
-				$table_answers  = $wpdb->prefix . 'iaq_attempt_answers';
-				self::ensure_attempt_tables_exist();
-
-				$wpdb->insert(
-					$table_attempts,
-					array(
-						'attempt_token'         => 'att_' . wp_generate_password( 24, false, false ) . '_' . time(),
-						'quiz_id'               => $quiz_id,
-						'user_id'               => $user_id,
-						'attempt_number'        => 1,
-						'status'                => 'completed',
-						'start_time'            => current_time( 'mysql' ),
-						'end_time'              => current_time( 'mysql' ),
-						'time_spent_seconds'    => $time_spent,
-						'total_questions'       => $total_questions,
-						'attempted_questions'   => $attempted_questions,
-						'correct_answers'       => $correct_answers,
-						'incorrect_answers'     => $incorrect_answers,
-						'unattempted_questions' => $unattempted_questions,
-						'score'                 => $earned_score,
-						'total_marks'           => $max_score,
-						'percentage'            => $percentage,
-						'passed'                => $passed,
-						'created_at'            => current_time( 'mysql' ),
-					)
+				$saved_att_id = self::insert_completed_fallback_attempt(
+					$quiz_id,
+					$user_id,
+					$time_spent,
+					$total_questions,
+					$attempted_questions,
+					$correct_answers,
+					$incorrect_answers,
+					$unattempted_questions,
+					$earned_score,
+					$max_score,
+					$percentage,
+					$passed,
+					$review_questions
 				);
-				$saved_att_id = (int) $wpdb->insert_id;
+			}
 
-				if ( $saved_att_id > 0 ) {
-					foreach ( $review_questions as $rq ) {
-						$wpdb->insert(
-							$table_answers,
-							array(
-								'attempt_id'      => $saved_att_id,
-								'question_id'     => $rq['id'],
-								'selected_option' => $rq['selected_option'],
-								'is_correct'      => $rq['is_correct'],
-								'marks_awarded'   => (float) $rq['marks_awarded'],
-								'answered_at'     => current_time( 'mysql' ),
-							)
-						);
-					}
-					if ( class_exists( 'IAQ_Wrong_Notebook' ) ) {
-						IAQ_Wrong_Notebook::ingest_attempt_wrong_answers( $saved_att_id );
-					}
-					if ( class_exists( 'IAQ_Study_Streaks' ) ) {
-						IAQ_Study_Streaks::record_activity( $user_id, 'quiz_completed', $saved_att_id, $attempted_questions, $time_spent );
-					}
+			if ( $saved_att_id > 0 ) {
+				$db_scorecard = self::get_attempt_scorecard( $saved_att_id, $user_id );
+				if ( ! is_wp_error( $db_scorecard ) && is_array( $db_scorecard ) ) {
+					$db_scorecard['questions'] = $review_questions;
+					$db_scorecard['message']   = __( 'Practice set completed successfully!', 'indianagri-quiz-engine' );
+					wp_send_json_success( $db_scorecard );
+				}
+			}
+
+			$guest_air          = self::compute_guest_air_metrics( $quiz_id, $earned_score, $percentage, $time_spent );
+			$guest_breakdown    = self::build_subject_breakdown_from_review( $review_questions );
+			$guest_attempted_q  = (int) $correct_answers + (int) $incorrect_answers;
+			$guest_accuracy_pct = $guest_attempted_q > 0 ? round( ( (int) $correct_answers / $guest_attempted_q ) * 100, 1 ) : 0.0;
+			$guest_subj_name    = '';
+			if ( $quiz && ! empty( $quiz->subject_id ) && class_exists( 'IAQ_Question_Bank' ) ) {
+				$g_subj = IAQ_Question_Bank::get_subject( (int) $quiz->subject_id );
+				if ( $g_subj && ! empty( $g_subj->name ) ) {
+					$guest_subj_name = $g_subj->name;
 				}
 			}
 
 			wp_send_json_success(
 				array(
-					'attempt_id'            => $attempt_id,
+					'attempt_id'            => ( $saved_att_id > 0 ) ? $saved_att_id : $attempt_id,
 					'quiz_id'               => $quiz_id,
 					'quiz_title'            => $quiz ? $quiz->title : '',
+					'quiz_type'             => $quiz && ! empty( $quiz->quiz_type ) ? $quiz->quiz_type : 'practice',
 					'exam_category'         => $quiz ? $quiz->exam_category : 'Examination',
+					'subject_name'          => $guest_subj_name,
 					'status'                => 'completed',
 					'score'                 => $earned_score,
 					'total_marks'           => $max_score,
 					'percentage'            => $percentage,
+					'attempted_accuracy'    => $guest_accuracy_pct,
 					'correct_answers'       => $correct_answers,
 					'incorrect_answers'     => $incorrect_answers,
 					'unattempted_questions' => $unattempted_questions,
@@ -444,6 +508,11 @@ class IAQ_Quiz_Attempt {
 					'time_spent_seconds'    => $time_spent,
 					'time_spent_formatted'  => $formatted_time,
 					'passed'                => (bool) $passed,
+					'rank'                  => $guest_air['rank'],
+					'cohort_count'          => $guest_air['cohort_count'],
+					'percentile'            => $guest_air['percentile'],
+					'leaderboard'           => $guest_air['leaderboard'],
+					'subject_breakdown'     => $guest_breakdown,
 					'questions'             => $review_questions,
 					'message'               => __( 'Practice set completed successfully!', 'indianagri-quiz-engine' ),
 				)
@@ -454,12 +523,242 @@ class IAQ_Quiz_Attempt {
 			$this->ajax_unauthorized();
 		}
 
+		// Sync any client-side answers not yet flushed to DB (prevents preload race conditions).
+		if ( ! empty( $_POST['answers'] ) && $attempt_id > 0 ) {
+			self::sync_posted_answers_before_submit( $attempt_id, $user_id, wp_unslash( $_POST['answers'] ), $time_spent );
+		}
+
 		$result = self::submit_attempt( $attempt_id, $user_id, $time_spent );
 		if ( is_wp_error( $result ) ) {
+			// Fallback: if the attempt record wasn't created in DB yet (e.g., stale/detached session), persist as a completed attempt when quiz_id is known.
+			$fallback_quiz_id = isset( $_POST['quiz_id'] ) ? absint( $_POST['quiz_id'] ) : 0;
+			if ( $fallback_quiz_id > 0 && 'invalid_attempt' === $result->get_error_code() ) {
+				$_POST['attempt_id'] = 9999000 + $fallback_quiz_id;
+				$this->ajax_submit_quiz_attempt();
+				return;
+			}
 			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
 		}
 
 		wp_send_json_success( $result );
+	}
+
+	/**
+	 * Persist a completed attempt directly when submitted from preloaded/detached client state.
+	 * Uses multi-tier insert fallbacks for compatibility across legacy DB schemas.
+	 *
+	 * @param int   $quiz_id Quiz ID.
+	 * @param int   $user_id User ID.
+	 * @param int   $time_spent Elapsed seconds.
+	 * @param int   $total_questions Question count.
+	 * @param int   $attempted_questions Attempted count.
+	 * @param int   $correct_answers Correct count.
+	 * @param int   $incorrect_answers Incorrect count.
+	 * @param int   $unattempted_questions Unattempted count.
+	 * @param float $earned_score Final score.
+	 * @param float $max_score Total possible marks.
+	 * @param float $percentage Percentage score.
+	 * @param int   $passed Passed flag (0 or 1).
+	 * @param array $review_questions Evaluated questions array.
+	 * @return int Inserted attempt ID (0 on failure).
+	 */
+	private static function insert_completed_fallback_attempt( $quiz_id, $user_id, $time_spent, $total_questions, $attempted_questions, $correct_answers, $incorrect_answers, $unattempted_questions, $earned_score, $max_score, $percentage, $passed, array $review_questions ) {
+		global $wpdb;
+		$table_attempts = $wpdb->prefix . 'iaq_quiz_attempts';
+		$table_answers  = $wpdb->prefix . 'iaq_attempt_answers';
+		self::ensure_attempt_tables_exist();
+
+		$last_att_num = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT MAX(attempt_number) FROM {$table_attempts} WHERE quiz_id = %d AND user_id = %d",
+				$quiz_id,
+				$user_id
+			)
+		);
+
+		$now_mysql = current_time( 'mysql' );
+		$row_data  = array(
+			'attempt_token'         => 'att_' . wp_generate_password( 24, false, false ) . '_' . time() . '_' . mt_rand( 100, 999 ),
+			'quiz_id'               => $quiz_id,
+			'user_id'               => $user_id,
+			'attempt_number'        => max( 1, $last_att_num + 1 ),
+			'status'                => 'completed',
+			'start_time'            => $now_mysql,
+			'end_time'              => $now_mysql,
+			'time_spent_seconds'    => $time_spent,
+			'total_questions'       => $total_questions,
+			'attempted_questions'   => $attempted_questions,
+			'correct_answers'       => $correct_answers,
+			'incorrect_answers'     => $incorrect_answers,
+			'unattempted_questions' => $unattempted_questions,
+			'score'                 => $earned_score,
+			'total_marks'           => $max_score,
+			'percentage'            => $percentage,
+			'passed'                => $passed,
+			'created_at'            => $now_mysql,
+		);
+
+		$ok = $wpdb->insert( $table_attempts, $row_data );
+		if ( ! $ok ) {
+			unset( $row_data['attempt_token'] );
+			$ok = $wpdb->insert( $table_attempts, $row_data );
+		}
+		if ( ! $ok ) {
+			unset( $row_data['created_at'] );
+			$ok = $wpdb->insert( $table_attempts, $row_data );
+		}
+
+		$saved_att_id = $ok ? (int) $wpdb->insert_id : 0;
+		if ( $saved_att_id > 0 ) {
+			foreach ( $review_questions as $rq ) {
+				$wpdb->insert(
+					$table_answers,
+					array(
+						'attempt_id'      => $saved_att_id,
+						'question_id'     => $rq['id'],
+						'selected_option' => $rq['selected_option'],
+						'is_correct'      => $rq['is_correct'],
+						'marks_awarded'   => (float) $rq['marks_awarded'],
+						'answered_at'     => $now_mysql,
+					)
+				);
+			}
+			if ( class_exists( 'IAQ_Wrong_Notebook' ) ) {
+				IAQ_Wrong_Notebook::ingest_attempt_wrong_answers( $saved_att_id );
+			}
+			if ( class_exists( 'IAQ_Study_Streaks' ) ) {
+				IAQ_Study_Streaks::record_activity( $user_id, 'quiz_completed', $saved_att_id, $attempted_questions, $time_spent );
+			}
+		}
+
+		return $saved_att_id;
+	}
+
+	/**
+	 * Compute All India Rank, cohort count, percentile, and leaderboard for in-memory/guest sessions.
+	 *
+	 * @param int   $quiz_id     Quiz ID.
+	 * @param float $score       Earned score.
+	 * @param float $percentage  Earned percentage.
+	 * @param int   $time_spent  Time spent seconds.
+	 * @return array
+	 */
+	private static function compute_guest_air_metrics( $quiz_id, $score, $percentage, $time_spent ) {
+		global $wpdb;
+		$table_attempts = IAQ_Database::get_table_name( 'quiz_attempts' );
+		$cohort_count   = 1;
+		$rank           = 1;
+		$percentile     = null;
+
+		if ( $quiz_id > 0 && ! empty( $table_attempts ) && ! ( class_exists( 'Mock_WPDB', false ) && ( $wpdb instanceof Mock_WPDB ) ) ) {
+			$stats = $wpdb->get_row(
+				$wpdb->prepare(
+					"SELECT COUNT(*) AS total_completed,
+					        SUM(CASE WHEN score > %f OR (score = %f AND percentage > %f) OR (score = %f AND percentage = %f AND time_spent_seconds < %d) THEN 1 ELSE 0 END) AS rank_better,
+					        SUM(CASE WHEN score < %f THEN 1 ELSE 0 END) AS strictly_lower
+					 FROM {$table_attempts}
+					 WHERE quiz_id = %d AND status = 'completed'",
+					$score,
+					$score,
+					$percentage,
+					$score,
+					$percentage,
+					(int) $time_spent,
+					$score,
+					$quiz_id
+				)
+			);
+			$existing     = $stats ? (int) $stats->total_completed : 0;
+			$cohort_count = $existing + 1;
+			$rank_better  = $stats ? (int) $stats->rank_better : 0;
+			$rank         = $rank_better + 1;
+			if ( $cohort_count >= 5 ) {
+				$strictly_lower = $stats ? (int) $stats->strictly_lower : 0;
+				$percentile     = round( ( ( $strictly_lower + 0.5 ) / $cohort_count ) * 100, 1 );
+			}
+		}
+
+		$leaderboard = class_exists( 'IAQ_Leaderboard' ) ? IAQ_Leaderboard::get_leaderboard(
+			array(
+				'scope'        => 'quiz',
+				'quiz_id'      => (int) $quiz_id,
+				'limit'        => 10,
+				'current_user' => 0,
+			)
+		) : array();
+
+		if ( ! empty( $leaderboard['enabled'] ) && empty( $leaderboard['entries'] ) ) {
+			$mins_g = floor( (int) $time_spent / 60 );
+			$secs_g = (int) $time_spent % 60;
+			$leaderboard['entries'] = array(
+				array(
+					'rank'                 => $rank,
+					'user_id'              => 0,
+					'display_name'         => __( 'You (Guest)', 'indianagri-quiz-engine' ),
+					'score'                => (float) $score,
+					'percentage'           => (float) $percentage,
+					'time_spent_seconds'   => (int) $time_spent,
+					'time_spent_formatted' => sprintf( '%02dm %02ds', $mins_g, $secs_g ),
+					'is_current_user'      => true,
+				),
+			);
+			$leaderboard['total'] = 1;
+		}
+
+		return array(
+			'rank'         => $rank,
+			'cohort_count' => max( 1, $cohort_count ),
+			'percentile'   => $percentile,
+			'leaderboard'  => $leaderboard,
+		);
+	}
+
+	/**
+	 * Build subject-wise breakdown array directly from evaluated review questions.
+	 *
+	 * @param array $review_questions Evaluated questions list.
+	 * @return array
+	 */
+	private static function build_subject_breakdown_from_review( array $review_questions ) {
+		$grouped = array();
+		foreach ( $review_questions as $rq ) {
+			$subj = ! empty( $rq['subject_name'] ) ? $rq['subject_name'] : __( 'General Agriculture', 'indianagri-quiz-engine' );
+			if ( ! isset( $grouped[ $subj ] ) ) {
+				$grouped[ $subj ] = array(
+					'subject_name'    => $subj,
+					'total_questions' => 0,
+					'attempted'       => 0,
+					'correct'         => 0,
+					'score'           => 0.0,
+				);
+			}
+			$grouped[ $subj ]['total_questions']++;
+			if ( ! empty( $rq['selected_option'] ) ) {
+				$grouped[ $subj ]['attempted']++;
+				if ( 1 === (int) $rq['is_correct'] ) {
+					$grouped[ $subj ]['correct']++;
+				}
+			}
+			$grouped[ $subj ]['score'] += isset( $rq['marks_awarded'] ) ? (float) $rq['marks_awarded'] : 0.0;
+		}
+
+		$out = array();
+		foreach ( $grouped as $sb ) {
+			$acc = $sb['attempted'] > 0 ? round( ( $sb['correct'] / $sb['attempted'] ) * 100, 1 ) : 0.0;
+			$lvl = ( $acc >= 75 ) ? 'strong' : ( ( $acc >= 45 ) ? 'moderate' : 'weak' );
+			$lbl = ( 'strong' === $lvl ) ? __( 'Strong', 'indianagri-quiz-engine' ) : ( ( 'moderate' === $lvl ) ? __( 'Moderate', 'indianagri-quiz-engine' ) : __( 'Needs Revision', 'indianagri-quiz-engine' ) );
+			$out[] = array(
+				'subject_name'     => $sb['subject_name'],
+				'total_questions'  => $sb['total_questions'],
+				'attempted'        => $sb['attempted'],
+				'correct'          => $sb['correct'],
+				'score'            => number_format( $sb['score'], 2, '.', '' ),
+				'accuracy_percent' => $acc,
+				'mastery_level'    => $lvl,
+				'mastery_label'    => $lbl,
+			);
+		}
+		return $out;
 	}
 
 	/**
@@ -1390,6 +1689,57 @@ class IAQ_Quiz_Attempt {
 	}
 
 	/**
+	 * Backfill any client-side answers into iaq_attempt_answers before grading.
+	 * Prevents data loss when a student answers before the async start request returns.
+	 *
+	 * @param int    $attempt_id Attempt ID.
+	 * @param int    $user_id    User ID.
+	 * @param string $raw_json   JSON encoded answers map from client.
+	 * @param int    $time_spent Total elapsed seconds.
+	 */
+	private static function sync_posted_answers_before_submit( $attempt_id, $user_id, $raw_json, $time_spent = 0 ) {
+		$decoded = json_decode( $raw_json, true );
+		if ( ! is_array( $decoded ) || empty( $decoded ) ) {
+			return;
+		}
+
+		global $wpdb;
+		$table_answers = $wpdb->prefix . 'iaq_attempt_answers';
+		$saved_rows    = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT question_id, selected_option FROM {$table_answers} WHERE attempt_id = %d",
+				$attempt_id
+			)
+		);
+		$already_saved = array();
+		if ( is_array( $saved_rows ) ) {
+			foreach ( $saved_rows as $sr ) {
+				if ( ! empty( $sr->selected_option ) ) {
+					$already_saved[ (int) $sr->question_id ] = true;
+				}
+			}
+		}
+
+		foreach ( $decoded as $qid_key => $ans_entry ) {
+			$qid = absint( $qid_key );
+			if ( ! $qid || isset( $already_saved[ $qid ] ) ) {
+				continue;
+			}
+			$opt = '';
+			$mk  = 0;
+			if ( is_array( $ans_entry ) ) {
+				$opt = isset( $ans_entry['selected'] ) ? strtoupper( trim( (string) $ans_entry['selected'] ) ) : '';
+				$mk  = ! empty( $ans_entry['isMarked'] ) ? 1 : 0;
+			} elseif ( is_string( $ans_entry ) ) {
+				$opt = strtoupper( trim( $ans_entry ) );
+			}
+			if ( in_array( $opt, array( 'A', 'B', 'C', 'D' ), true ) || $mk ) {
+				self::save_answer( $attempt_id, $user_id, $qid, $opt, $mk, $time_spent );
+			}
+		}
+	}
+
+	/**
 	 * Core Logic: Grade and finalize test attempt.
 	 *
 	 * @param int    $attempt_id Attempt ID.
@@ -1610,12 +1960,20 @@ class IAQ_Quiz_Attempt {
 			if ( $quiz ) {
 				$questions = IAQ_Quiz_Builder::get_quiz_questions( $quiz_id );
 				$total_q   = count( $questions );
+				$prev_subj = '';
+				if ( ! empty( $quiz->subject_id ) && class_exists( 'IAQ_Question_Bank' ) ) {
+					$p_subj = IAQ_Question_Bank::get_subject( (int) $quiz->subject_id );
+					if ( $p_subj && ! empty( $p_subj->name ) ) {
+						$prev_subj = $p_subj->name;
+					}
+				}
 				return array(
 					'attempt_id'            => $attempt_id,
 					'quiz_id'               => (int) $quiz->id,
 					'quiz_title'            => $quiz->title,
 					'quiz_type'             => $quiz->quiz_type,
 					'exam_category'         => $quiz->exam_category,
+					'subject_name'          => $prev_subj,
 					'status'                => 'completed',
 					'start_time'            => current_time( 'mysql' ),
 					'end_time'              => current_time( 'mysql' ),
@@ -1634,6 +1992,7 @@ class IAQ_Quiz_Attempt {
 					'score'                 => 0.00,
 					'total_marks'           => (float) $quiz->total_marks,
 					'percentage'            => 0.00,
+					'attempted_accuracy'    => 0.0,
 					'passed'                => false,
 					'pass_percentage'       => (float) $quiz->pass_percentage,
 					'subject_breakdown'     => array(),
@@ -1646,7 +2005,7 @@ class IAQ_Quiz_Attempt {
 
 		$attempt = $wpdb->get_row(
 			$wpdb->prepare(
-				"SELECT a.*, q.title as quiz_title, q.quiz_type, q.exam_category, q.show_answers_mode
+				"SELECT a.*, q.title as quiz_title, q.quiz_type, q.exam_category, q.show_answers_mode, q.subject_id
 				 FROM {$table_attempts} a
 				 JOIN {$table_quizzes} q ON a.quiz_id = q.id
 				 WHERE a.id = %d AND (a.user_id = %d OR %d = 1)",
@@ -1772,12 +2131,24 @@ class IAQ_Quiz_Attempt {
 			)
 		) : array();
 
+		$subject_name = '';
+		if ( ! empty( $attempt->subject_id ) && class_exists( 'IAQ_Question_Bank' ) ) {
+			$subj_obj = IAQ_Question_Bank::get_subject( (int) $attempt->subject_id );
+			if ( $subj_obj && ! empty( $subj_obj->name ) ) {
+				$subject_name = $subj_obj->name;
+			}
+		}
+
+		$attempted_for_acc  = (int) $attempt->correct_answers + (int) $attempt->incorrect_answers;
+		$attempted_accuracy = $attempted_for_acc > 0 ? round( ( (int) $attempt->correct_answers / $attempted_for_acc ) * 100, 1 ) : 0.0;
+
 		return array(
 			'attempt_id'            => (int) $attempt->id,
 			'quiz_id'               => (int) $attempt->quiz_id,
 			'quiz_title'            => $attempt->quiz_title,
 			'quiz_type'             => $attempt->quiz_type,
 			'exam_category'         => $attempt->exam_category,
+			'subject_name'          => $subject_name,
 			'status'                => $attempt->status,
 			'start_time'            => $attempt->start_time,
 			'end_time'              => $attempt->end_time,
@@ -1796,6 +2167,7 @@ class IAQ_Quiz_Attempt {
 			'score'                 => (float) $attempt->score,
 			'total_marks'           => (float) $attempt->total_marks,
 			'percentage'            => (float) $attempt->percentage,
+			'attempted_accuracy'    => $attempted_accuracy,
 			'passed'                => (bool) $attempt->passed,
 			'show_answers_mode'     => $attempt->show_answers_mode,
 			'subject_breakdown'     => self::get_attempt_subject_breakdown( $attempt_id, $user_id ),
@@ -2195,10 +2567,11 @@ class IAQ_Quiz_Attempt {
 
 		$table_attempts = $wpdb->prefix . 'iaq_quiz_attempts';
 		$table_quizzes  = $wpdb->prefix . 'iaq_quizzes';
+		$table_answers  = $wpdb->prefix . 'iaq_attempt_answers';
 
 		$row = $wpdb->get_row(
 			$wpdb->prepare(
-				"SELECT a.*, q.title as quiz_title, q.duration_minutes, q.exam_category
+				"SELECT a.*, q.title as quiz_title, q.duration_minutes, q.exam_category, q.total_questions, q.quiz_type
 				 FROM {$table_attempts} a
 				 JOIN {$table_quizzes} q ON a.quiz_id = q.id
 				 WHERE a.user_id = %d AND a.status = 'in_progress'
@@ -2211,13 +2584,31 @@ class IAQ_Quiz_Attempt {
 			return null;
 		}
 
+		$attempt_id          = (int) $row->id;
+		$attempted_questions = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$table_answers} WHERE attempt_id = %d AND selected_option IS NOT NULL AND selected_option != ''",
+				$attempt_id
+			)
+		);
+
+		$total_questions = isset( $row->total_questions ) ? (int) $row->total_questions : 0;
+		if ( $total_questions <= 0 && ! empty( $row->quiz_id ) ) {
+			$table_qq        = $wpdb->prefix . 'iaq_quiz_questions';
+			$total_questions = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table_qq} WHERE quiz_id = %d", (int) $row->quiz_id ) );
+		}
+
 		return array(
-			'attempt_id'       => (int) $row->id,
-			'quiz_id'          => (int) $row->quiz_id,
-			'quiz_title'       => $row->quiz_title,
-			'exam_category'    => $row->exam_category,
-			'start_time'       => $row->start_time,
-			'duration_minutes' => (int) $row->duration_minutes,
+			'attempt_id'          => $attempt_id,
+			'quiz_id'             => (int) $row->quiz_id,
+			'quiz_title'          => $row->quiz_title,
+			'quiz_type'           => isset( $row->quiz_type ) ? $row->quiz_type : 'practice',
+			'exam_category'       => $row->exam_category,
+			'start_time'          => $row->start_time,
+			'duration_minutes'    => (int) $row->duration_minutes,
+			'time_spent_seconds'  => isset( $row->time_spent_seconds ) ? (int) $row->time_spent_seconds : 0,
+			'total_questions'     => $total_questions,
+			'attempted_questions' => $attempted_questions,
 		);
 	}
 

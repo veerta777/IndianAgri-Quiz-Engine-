@@ -491,6 +491,8 @@ class IAQ_Rest_Api {
 			$auth_header = $headers['authorization'];
 		} elseif ( isset( $_SERVER['HTTP_AUTHORIZATION'] ) ) {
 			$auth_header = $_SERVER['HTTP_AUTHORIZATION'];
+		} elseif ( isset( $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ) ) {
+			$auth_header = $_SERVER['REDIRECT_HTTP_AUTHORIZATION'];
 		}
 
 		if ( ! empty( $auth_header ) && preg_match( '/Bearer\s+(\S+)/i', $auth_header, $matches ) ) {
@@ -534,6 +536,9 @@ class IAQ_Rest_Api {
 		}
 
 		if ( isset( $tokens[ $token_hash ] ) && (int) $tokens[ $token_hash ] > time() ) {
+			if ( class_exists( 'IAQ_Access_Control' ) && ! IAQ_Access_Control::is_rest_session_valid_for_user( $uid, $token_hash, $token ) ) {
+				return false;
+			}
 			return $uid;
 		}
 
@@ -569,6 +574,11 @@ class IAQ_Rest_Api {
 		$tokens[ $token_hash ] = $expires_at;
 		update_user_meta( $user_id, self::TOKEN_META_KEY, $tokens );
 
+		// Enforce 1-device or 2-device concurrent login limit for subscribed students.
+		if ( class_exists( 'IAQ_Access_Control' ) && IAQ_Access_Control::get_user_max_devices( $user_id ) > 0 ) {
+			IAQ_Access_Control::register_single_active_device( $user_id, 'rest', $token );
+		}
+
 		return $token;
 	}
 
@@ -589,6 +599,10 @@ class IAQ_Rest_Api {
 		if ( isset( $tokens[ $token_hash ] ) ) {
 			unset( $tokens[ $token_hash ] );
 			update_user_meta( $user_id, self::TOKEN_META_KEY, $tokens );
+		}
+
+		if ( class_exists( 'IAQ_Access_Control' ) ) {
+			IAQ_Access_Control::remove_device_session_slot( $user_id, $token_hash );
 		}
 
 		return true;
@@ -846,13 +860,25 @@ class IAQ_Rest_Api {
 	 * ========================================================================= */
 
 	/**
+	 * Flush REST API catalog transients so newly added/edited website content appears immediately in the mobile app.
+	 */
+	public static function flush_catalog_transients() {
+		if ( ! function_exists( 'delete_transient' ) ) {
+			return;
+		}
+		foreach ( array( 'iaq_rest_books_v3', 'iaq_rest_subjects_min2', 'iaq_rest_subjects', 'iaq_rest_examinations', 'iaq_rest_mock_cats' ) as $t_key ) {
+			delete_transient( $t_key );
+		}
+	}
+
+	/**
 	 * Send client-side HTTP cache headers for public read-only catalog routes.
 	 *
 	 * @param int $seconds Cache max-age duration.
 	 */
-	public static function send_cache_headers( $seconds = 180 ) {
+	public static function send_cache_headers( $seconds = 30 ) {
 		if ( ! headers_sent() ) {
-			header( "Cache-Control: public, max-age={$seconds}, stale-while-revalidate=300" );
+			header( "Cache-Control: public, max-age={$seconds}, stale-while-revalidate=60" );
 		}
 	}
 
@@ -905,12 +931,12 @@ class IAQ_Rest_Api {
 	 * @return WP_REST_Response
 	 */
 	public static function get_examinations() {
-		self::send_cache_headers( 300 );
+		self::send_cache_headers( 30 );
 		$cache_key = 'iaq_rest_examinations';
 		$exams     = get_transient( $cache_key );
 		if ( false === $exams ) {
 			$exams = IAQ_Examinations::get_examinations( array( 'status' => 'active' ) );
-			set_transient( $cache_key, $exams, 15 * MINUTE_IN_SECONDS );
+			set_transient( $cache_key, $exams, MINUTE_IN_SECONDS );
 		}
 		return rest_ensure_response( $exams );
 	}
@@ -949,7 +975,7 @@ class IAQ_Rest_Api {
 	 * @return WP_REST_Response
 	 */
 	public static function get_practice_books() {
-		self::send_cache_headers( 300 );
+		self::send_cache_headers( 30 );
 		$cache_key = 'iaq_rest_books_v3';
 		$books     = get_transient( $cache_key );
 		if ( false === $books || empty( $books ) ) {
@@ -957,7 +983,7 @@ class IAQ_Rest_Api {
 			if ( empty( $books ) ) {
 				$books = IAQ_Practice_Sets::get_books();
 			}
-			set_transient( $cache_key, $books, 15 * MINUTE_IN_SECONDS );
+			set_transient( $cache_key, $books, MINUTE_IN_SECONDS );
 		}
 		return rest_ensure_response( $books );
 	}
@@ -977,12 +1003,14 @@ class IAQ_Rest_Api {
 			return new WP_Error( 'not_found', __( 'Book not found.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
 		}
 
-		$sets = IAQ_Practice_Sets::get_book_practice_sets( $id, $user_id );
+		$sets     = IAQ_Practice_Sets::get_book_practice_sets( $id, $user_id );
+		$chapters = IAQ_Practice_Sets::get_book_grouped_hierarchy( $id, 'published', $user_id );
 
 		return rest_ensure_response(
 			array(
-				'book' => $book,
-				'sets' => $sets,
+				'book'     => $book,
+				'sets'     => $sets,
+				'chapters' => $chapters,
 			)
 		);
 	}
@@ -993,12 +1021,12 @@ class IAQ_Rest_Api {
 	 * @return WP_REST_Response
 	 */
 	public static function get_practice_subjects() {
-		self::send_cache_headers( 300 );
-		$cache_key = 'iaq_rest_subjects';
+		self::send_cache_headers( 30 );
+		$cache_key = 'iaq_rest_subjects_min2';
 		$subjects  = get_transient( $cache_key );
 		if ( false === $subjects ) {
-			$subjects = IAQ_Practice_Sets::get_subjects_catalog();
-			set_transient( $cache_key, $subjects, 15 * MINUTE_IN_SECONDS );
+			$subjects = IAQ_Practice_Sets::get_subjects_catalog( array( 'min_practice_sets' => 2 ) );
+			set_transient( $cache_key, $subjects, MINUTE_IN_SECONDS );
 		}
 		return rest_ensure_response( $subjects );
 	}
@@ -1026,7 +1054,8 @@ class IAQ_Rest_Api {
 			'attempt_status' => $request->get_param( 'attempt_status' ) ? sanitize_key( $request->get_param( 'attempt_status' ) ) : '',
 		);
 
-		$sets = IAQ_Practice_Sets::get_subject_practice_sets( $id, $user_id, $filters );
+		$sets     = IAQ_Practice_Sets::get_subject_practice_sets( $id, $user_id, $filters );
+		$chapters = IAQ_Practice_Sets::get_subject_grouped_hierarchy( $id, 'published', $user_id, $filters );
 
 		// Extract available books and topics among these sets for client filters
 		$books_map  = array();
@@ -1051,6 +1080,7 @@ class IAQ_Rest_Api {
 			array(
 				'subject'    => $subject,
 				'sets'       => $sets,
+				'chapters'   => $chapters,
 				'total_sets' => count( $sets ),
 				'books'      => array_values( $books_map ),
 				'topics'     => array_values( $topics_map ),
@@ -1074,10 +1104,12 @@ class IAQ_Rest_Api {
 		}
 
 		$hierarchy = IAQ_Practice_Sets::get_exam_practice_hierarchy( $id, $user_id );
+		$subjects  = IAQ_Practice_Sets::get_exam_subjects( $id );
 
 		return rest_ensure_response(
 			array(
 				'examination' => $exam,
+				'subjects'    => $subjects,
 				'hierarchy'   => $hierarchy,
 			)
 		);
@@ -1093,12 +1125,12 @@ class IAQ_Rest_Api {
 	 * @return WP_REST_Response
 	 */
 	public static function get_mock_categories() {
-		self::send_cache_headers( 300 );
+		self::send_cache_headers( 30 );
 		$cache_key   = 'iaq_rest_mock_cats';
 		$categories = get_transient( $cache_key );
 		if ( false === $categories ) {
 			$categories = IAQ_Mock_Tests::get_categories();
-			set_transient( $cache_key, $categories, 15 * MINUTE_IN_SECONDS );
+			set_transient( $cache_key, $categories, MINUTE_IN_SECONDS );
 		}
 		return rest_ensure_response( $categories );
 	}
@@ -1165,7 +1197,7 @@ class IAQ_Rest_Api {
 	 * @return WP_REST_Response
 	 */
 	public static function get_pyq_categories() {
-		self::send_cache_headers( 300 );
+		self::send_cache_headers( 30 );
 		$categories = IAQ_PYQ::get_categories( array( 'status' => 'active' ) );
 		$years      = IAQ_PYQ::get_available_years();
 
@@ -1358,7 +1390,7 @@ class IAQ_Rest_Api {
 				 LEFT JOIN {$table_top} t ON q.topic_id = t.id
 				 WHERE q.subject_id = %d
 				 ORDER BY q.id ASC
-				 LIMIT 50",
+				 LIMIT 250",
 				$quiz->subject_id
 			);
 			$raw_questions = $wpdb->get_results( $sql );
@@ -1463,7 +1495,7 @@ class IAQ_Rest_Api {
 					 LEFT JOIN {$table_top} t ON q.topic_id = t.id
 					 WHERE q.subject_id = %d
 					 ORDER BY q.id ASC
-					 LIMIT 50",
+					 LIMIT 250",
 					$quiz->subject_id
 				);
 				$raw_questions = $wpdb->get_results( $sql );

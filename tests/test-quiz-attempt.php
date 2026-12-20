@@ -310,6 +310,95 @@ class Test_Quiz_Attempt {
 		assert( ! empty( $mem_review_qs[0]['option_b'] ), 'Option B must be populated in review questions' );
 		echo "    [PASS] In-memory practice set scorecard & review solutions verified with correct keys and explanations\n";
 
+		// =========================================================================
+		// 9. Completed + Retake Card UI, Status Preservation & Mistakes Routing
+		// =========================================================================
+		echo "  Testing Completed + Retake Card UI & Dashboard Mistakes Routing...\n";
+
+		$card_quiz = (object) array(
+			'id'                  => $practice_quiz_id,
+			'title'               => 'Agronomy Revision Set 1',
+			'access_type'         => 'free',
+			'can_attempt'         => true,
+			'practice_set_number' => 1,
+		);
+		$completed_summary = (object) array(
+			'id'                   => 77,
+			'status'               => 'completed',
+			'score'                => 8.0,
+			'percentage'           => 100.0,
+			'passed'               => 1,
+			'completed_attempt_id' => 77,
+			'completed_percentage' => 100.0,
+		);
+		IAQ_Quiz_Attempt::apply_attempt_meta( $card_quiz, $completed_summary );
+		assert( true === $card_quiz->has_completed, 'has_completed must be true for completed summary' );
+		assert( 77 === $card_quiz->completed_attempt_id, 'completed_attempt_id must match' );
+
+		$pq = $card_quiz;
+		ob_start();
+		include IAQ_PLUGIN_DIR . 'templates/frontend/practice-set-card.php';
+		$card_html_comp = ob_get_clean();
+		assert( strpos( $card_html_comp, 'Completed' ) !== false, 'Completed card must render Completed badge' );
+		assert( strpos( $card_html_comp, 'View Result' ) !== false, 'Completed card must render View Result button' );
+		assert( strpos( $card_html_comp, 'Retake' ) !== false, 'Completed card must render Retake button' );
+		assert( strpos( $card_html_comp, 'iaq_action=retake' ) !== false, 'Retake button must include iaq_action=retake' );
+
+		// Simulate abandoned retake: latest is in_progress (id=88) while completed_attempt_id (id=77) is preserved.
+		$in_prog_retake_summary = (object) array(
+			'id'                   => 88,
+			'status'               => 'in_progress',
+			'score'                => 0.0,
+			'percentage'           => 0.0,
+			'passed'               => 0,
+			'completed_attempt_id' => 77,
+			'completed_percentage' => 100.0,
+		);
+		IAQ_Quiz_Attempt::apply_attempt_meta( $card_quiz, $in_prog_retake_summary );
+		assert( true === $card_quiz->has_completed, 'has_completed must stay true during active retake' );
+		assert( 77 === $card_quiz->completed_attempt_id, 'completed_attempt_id must stay 77 during retake' );
+
+		$pq = $card_quiz;
+		ob_start();
+		include IAQ_PLUGIN_DIR . 'templates/frontend/practice-set-card.php';
+		$card_html_retake = ob_get_clean();
+		assert( strpos( $card_html_retake, 'Completed' ) !== false, 'Active retake after completion must preserve Completed badge' );
+		assert( strpos( $card_html_retake, 'attempt_id=77' ) !== false, 'View Result must link to completed attempt 77' );
+		assert( strpos( $card_html_retake, 'Continue' ) !== false, 'Active retake must offer Continue button' );
+
+		// Verify Student Dashboard routes retake_mistakes instead of returning old scorecard.
+		$frontend = new IAQ_Frontend();
+		$prev_get = $_GET;
+		$_GET['iaq_quiz_id'] = $practice_quiz_id;
+		$_GET['iaq_action']  = 'retake_mistakes';
+		$_GET['attempt_id']  = $p_attempt_id;
+		$dash_mistakes_html  = $frontend->render_student_dashboard();
+		$_GET = $prev_get;
+		assert( strpos( $dash_mistakes_html, 'iaq-standalone-scorecard' ) === false, 'Dashboard must NOT hijack iaq_action=retake_mistakes into old scorecard' );
+		assert( strpos( $dash_mistakes_html, 'iaq-exam-card' ) !== false, 'Dashboard must route iaq_action=retake_mistakes to quiz overview/interface' );
+
+		// Verify quiz-overview.php renders Completed banner + Previous Result during active retake.
+		$quiz_ov_obj = IAQ_Quiz_Builder::get_quiz( $practice_quiz_id );
+		$quiz = $quiz_ov_obj;
+		$completed_attempt = (object) array( 'id' => $p_attempt_id, 'score' => 3.00, 'total_marks' => 8.00, 'percentage' => 37.5, 'passed' => 0 );
+		$active_attempt = null;
+		$mistake_question_ids = array();
+		ob_start();
+		include IAQ_PLUGIN_DIR . 'templates/frontend/quiz-overview.php';
+		$ov_completed_html = ob_get_clean();
+		assert( strpos( $ov_completed_html, 'COMPLETED' ) !== false, 'Overview must render COMPLETED tag when completed_attempt exists' );
+		assert( strpos( $ov_completed_html, 'View Result' ) !== false, 'Overview must render View Result & Solutions link' );
+		assert( strpos( $ov_completed_html, 'Retake Examination' ) !== false, 'Overview must render Retake Examination button' );
+
+		$active_attempt = (object) array( 'id' => $p_attempt_id + 1 );
+		ob_start();
+		include IAQ_PLUGIN_DIR . 'templates/frontend/quiz-overview.php';
+		$ov_resume_html = ob_get_clean();
+		assert( strpos( $ov_resume_html, 'Previous Result' ) !== false, 'Overview must render Previous Result when active retake exists alongside completed_attempt' );
+		assert( strpos( $ov_resume_html, 'Resume Examination Now' ) !== false, 'Overview must render Resume Examination Now button' );
+
+		echo "    [PASS] Completed + Retake card UI, abandoned-retake preservation, and Mistakes Drill routing verified\n";
+
 		echo "All Quiz Attempt tests passed successfully!\n\n";
 		return true;
 	}

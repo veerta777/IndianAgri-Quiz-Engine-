@@ -178,7 +178,7 @@ $available_years = IAQ_PYQ::get_available_years();
 				<?php
 				$completed_count = 0;
 				foreach ( $quizzes as $p_item ) {
-					if ( 'completed' === ( $p_item->attempt_status ?? '' ) ) {
+					if ( ! empty( $p_item->has_completed ) || 'completed' === ( $p_item->attempt_status ?? '' ) ) {
 						$completed_count++;
 					}
 				}
@@ -281,7 +281,7 @@ $available_years = IAQ_PYQ::get_available_years();
 				<?php
 				$completed_count = 0;
 				foreach ( $quizzes as $p_item ) {
-					if ( 'completed' === ( $p_item->attempt_status ?? '' ) ) {
+					if ( ! empty( $p_item->has_completed ) || 'completed' === ( $p_item->attempt_status ?? '' ) ) {
 						$completed_count++;
 					}
 				}
@@ -389,7 +389,7 @@ $available_years = IAQ_PYQ::get_available_years();
 				<?php
 				$completed_count = 0;
 				foreach ( $quizzes as $p_item ) {
-					if ( 'completed' === ( $p_item->attempt_status ?? '' ) ) {
+					if ( ! empty( $p_item->has_completed ) || 'completed' === ( $p_item->attempt_status ?? '' ) ) {
 						$completed_count++;
 					}
 				}
@@ -452,7 +452,7 @@ $available_years = IAQ_PYQ::get_available_years();
 				<?php
 				$completed_count = 0;
 				foreach ( $quizzes as $p_item ) {
-					if ( 'completed' === ( $p_item->attempt_status ?? '' ) ) {
+					if ( ! empty( $p_item->has_completed ) || 'completed' === ( $p_item->attempt_status ?? '' ) ) {
 						$completed_count++;
 					}
 				}

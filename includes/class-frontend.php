@@ -136,6 +136,13 @@ class IAQ_Frontend {
 			? 'assets/js/quiz-engine.min.js'
 			: 'assets/js/quiz-engine.js';
 
+		$css_ver  = file_exists( IAQ_PLUGIN_DIR . $css_rel )
+			? IAQ_VERSION . '.' . filemtime( IAQ_PLUGIN_DIR . $css_rel )
+			: IAQ_VERSION;
+		$js_ver   = file_exists( IAQ_PLUGIN_DIR . $js_rel )
+			? IAQ_VERSION . '.' . filemtime( IAQ_PLUGIN_DIR . $js_rel )
+			: IAQ_VERSION;
+
 		wp_register_style(
 			'iaq-google-fonts',
 			'https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;500;600;700&family=Poppins:wght@400;500;600;700;800;900&display=swap',
@@ -147,14 +154,14 @@ class IAQ_Frontend {
 			'iaq-frontend-styles',
 			IAQ_PLUGIN_URL . $css_rel,
 			array( 'dashicons', 'iaq-google-fonts' ),
-			IAQ_VERSION
+			$css_ver
 		);
 
 		wp_register_script(
 			'iaq-quiz-engine',
 			IAQ_PLUGIN_URL . $js_rel,
 			array( 'jquery' ),
-			IAQ_VERSION,
+			$js_ver,
 			true
 		);
 
@@ -191,6 +198,7 @@ class IAQ_Frontend {
 					'restQuestionsUrl' => function_exists( 'rest_url' ) ? esc_url_raw( rest_url( 'iaq/v1/quiz/{id}/questions' ) ) : '',
 					'nonce'            => function_exists( 'wp_create_nonce' ) ? wp_create_nonce( 'iaq_quiz_nonce' ) : '',
 					'isLoggedIn'       => is_user_logged_in(),
+					'userId'           => get_current_user_id(),
 					'bookmarkedIds'    => ( is_user_logged_in() && class_exists( 'IAQ_Bookmarks' ) ) ? IAQ_Bookmarks::get_bookmarked_question_ids( get_current_user_id() ) : array(),
 					'i18n'             => array(
 						'starting'      => __( 'Initializing examination session...', 'indianagri-quiz-engine' ),
@@ -297,7 +305,7 @@ class IAQ_Frontend {
 		ob_start();
 		include IAQ_PLUGIN_DIR . 'templates/frontend/quiz-overview.php';
 		include IAQ_PLUGIN_DIR . 'templates/frontend/quiz-interface.php';
-		return ob_get_clean();
+		return self::clean_shortcode_html( ob_get_clean() );
 	}
 
 	/**
@@ -323,6 +331,10 @@ class IAQ_Frontend {
 			return $this->render_practice_sets_shortcode( $atts );
 		}
 
+		if ( 'previous_year' === $atts['type'] || isset( $_GET['iaq_pyq_view'] ) ) {
+			return $this->render_pyq_shortcode( $atts );
+		}
+
 		if ( 'mock' === $atts['type'] || isset( $_GET['iaq_mt_view'] ) ) {
 			return $this->render_mock_tests_shortcode( $atts );
 		}
@@ -341,7 +353,7 @@ class IAQ_Frontend {
 
 		ob_start();
 		include IAQ_PLUGIN_DIR . 'templates/frontend/quiz-list.php';
-		return ob_get_clean();
+		return self::clean_shortcode_html( ob_get_clean() );
 	}
 
 	/**
@@ -360,19 +372,20 @@ class IAQ_Frontend {
 		// If a quiz attempt was initiated, render the examination overview/screen
 		if ( isset( $_GET['iaq_quiz_id'] ) && absint( $_GET['iaq_quiz_id'] ) > 0 ) {
 			$q_id      = absint( $_GET['iaq_quiz_id'] );
-			$back_url  = remove_query_arg( 'iaq_quiz_id' );
+			$back_url  = self::get_preserved_base_url();
 			$quiz_html = $this->render_quiz_shortcode( array( 'id' => $q_id ) );
 			return '<div class="iaq-practice-attempt-wrapper"><div class="iaq-exam-return-nav"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline iaq-back-btn">' . $this->get_back_arrow_svg() . '<span>' . esc_html__( 'Back to Practice Sets', 'indianagri-quiz-engine' ) . '</span></a></div>' . $quiz_html . '</div>';
 		}
 
 		$atts = shortcode_atts(
 			array(
-				'category'   => '',
-				'view'       => '',
-				'book_id'    => 0,
-				'subject_id' => 0,
-				'exam_id'    => 0,
-				'limit'      => 12,
+				'category'     => '',
+				'view'         => '',
+				'book_id'      => 0,
+				'subject_id'   => 0,
+				'exam_id'      => 0,
+				'limit'        => 12,
+				'in_dashboard' => 0,
 			),
 			$atts,
 			'iaq_practice_sets'
@@ -426,7 +439,12 @@ class IAQ_Frontend {
 
 			case 'subjects':
 				$search   = isset( $_GET['ps_search'] ) ? sanitize_text_field( wp_unslash( $_GET['ps_search'] ) ) : '';
-				$subjects = IAQ_Practice_Sets::get_subjects_catalog( array( 'search' => $search ) );
+				$subjects = IAQ_Practice_Sets::get_subjects_catalog(
+					array(
+						'search'            => $search,
+						'min_practice_sets' => 2,
+					)
+				);
 				break;
 
 			case 'subject':
@@ -467,14 +485,14 @@ class IAQ_Frontend {
 			default:
 				$view     = 'landing';
 				$books    = IAQ_Practice_Sets::get_books( array( 'status' => 'published', 'limit' => 6 ) );
-				$subjects = IAQ_Practice_Sets::get_subjects_catalog();
+				$subjects = IAQ_Practice_Sets::get_subjects_catalog( array( 'min_practice_sets' => 2 ) );
 				$exams    = IAQ_Practice_Sets::get_exams_catalog();
 				break;
 		}
 
 		ob_start();
 		include IAQ_PLUGIN_DIR . 'templates/frontend/practice-sets.php';
-		return ob_get_clean();
+		return self::clean_shortcode_html( ob_get_clean() );
 	}
 
 	/**
@@ -490,7 +508,7 @@ class IAQ_Frontend {
 		// If a quiz attempt was initiated, render the examination overview/screen
 		if ( isset( $_GET['iaq_quiz_id'] ) && absint( $_GET['iaq_quiz_id'] ) > 0 ) {
 			$q_id      = absint( $_GET['iaq_quiz_id'] );
-			$back_url  = remove_query_arg( array( 'iaq_quiz_id', 'iaq_action', 'attempt_id' ) );
+			$back_url  = self::get_preserved_base_url();
 			$quiz_html = $this->render_quiz_shortcode( array( 'id' => $q_id ) );
 			return '<div class="iaq-mock-attempt-wrapper"><div class="iaq-exam-return-nav"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline iaq-back-btn">' . $this->get_back_arrow_svg() . '<span>' . esc_html__( 'Back to Mock Tests', 'indianagri-quiz-engine' ) . '</span></a></div>' . $quiz_html . '</div>';
 		}
@@ -511,9 +529,19 @@ class IAQ_Frontend {
 			'iaq_mock_tests'
 		);
 
+		$is_other_module_route = (
+			! isset( $_GET['iaq_mt_view'] ) && (
+				isset( $_GET['iaq_pyq_view'] ) ||
+				isset( $_GET['pyq_year'] ) ||
+				isset( $_GET['iaq_ps_view'] ) ||
+				isset( $_GET['book_id'] ) ||
+				( isset( $_GET['iaq_tab'] ) && in_array( $_GET['iaq_tab'], array( 'pyq', 'practice-sets' ), true ) )
+			)
+		);
+
 		// Determine view mode
 		$view = 'landing';
-		if ( isset( $_GET['iaq_mt_view'] ) ) {
+		if ( ! $is_other_module_route && isset( $_GET['iaq_mt_view'] ) ) {
 			$view = sanitize_key( $_GET['iaq_mt_view'] );
 		} elseif ( ! empty( $atts['view'] ) ) {
 			$view = sanitize_key( $atts['view'] );
@@ -521,13 +549,13 @@ class IAQ_Frontend {
 			$view = 'category';
 		}
 
-		$cat_id    = isset( $_GET['category_id'] ) ? absint( $_GET['category_id'] ) : absint( $atts['category_id'] );
-		$exam_id   = isset( $_GET['exam_id'] ) ? absint( $_GET['exam_id'] ) : absint( $atts['exam_id'] );
-		$sub_id    = isset( $_GET['subject_id'] ) ? absint( $_GET['subject_id'] ) : absint( $atts['subject_id'] );
-		$vac_id    = isset( $_GET['vacancy_id'] ) ? absint( $_GET['vacancy_id'] ) : absint( $atts['vacancy_id'] );
-		$state_id  = isset( $_GET['state_id'] ) ? absint( $_GET['state_id'] ) : absint( $atts['state_id'] );
-		$univ_id   = isset( $_GET['university_id'] ) ? absint( $_GET['university_id'] ) : 0;
-		$series_id = isset( $_GET['series_id'] ) ? absint( $_GET['series_id'] ) : absint( $atts['series_id'] );
+		$cat_id    = ( ! $is_other_module_route && isset( $_GET['category_id'] ) ) ? absint( $_GET['category_id'] ) : absint( $atts['category_id'] );
+		$exam_id   = ( ! $is_other_module_route && isset( $_GET['exam_id'] ) ) ? absint( $_GET['exam_id'] ) : absint( $atts['exam_id'] );
+		$sub_id    = ( ! $is_other_module_route && isset( $_GET['subject_id'] ) ) ? absint( $_GET['subject_id'] ) : absint( $atts['subject_id'] );
+		$vac_id    = ( ! $is_other_module_route && isset( $_GET['vacancy_id'] ) ) ? absint( $_GET['vacancy_id'] ) : absint( $atts['vacancy_id'] );
+		$state_id  = ( ! $is_other_module_route && isset( $_GET['state_id'] ) ) ? absint( $_GET['state_id'] ) : absint( $atts['state_id'] );
+		$univ_id   = ( ! $is_other_module_route && isset( $_GET['university_id'] ) ) ? absint( $_GET['university_id'] ) : 0;
+		$series_id = ( ! $is_other_module_route && isset( $_GET['series_id'] ) ) ? absint( $_GET['series_id'] ) : absint( $atts['series_id'] );
 
 		// If category slug/code provided in atts or GET
 		if ( ! $cat_id && ! empty( $atts['category'] ) ) {
@@ -657,7 +685,7 @@ class IAQ_Frontend {
 
 		ob_start();
 		include IAQ_PLUGIN_DIR . 'templates/frontend/mock-tests.php';
-		return ob_get_clean();
+		return self::clean_shortcode_html( ob_get_clean() );
 	}
 
 	/**
@@ -673,7 +701,7 @@ class IAQ_Frontend {
 		// If a quiz attempt was initiated, render the examination overview/screen
 		if ( isset( $_GET['iaq_quiz_id'] ) && absint( $_GET['iaq_quiz_id'] ) > 0 ) {
 			$q_id      = absint( $_GET['iaq_quiz_id'] );
-			$back_url  = remove_query_arg( array( 'iaq_quiz_id', 'iaq_action', 'attempt_id' ) );
+			$back_url  = self::get_preserved_base_url();
 			$quiz_html = $this->render_quiz_shortcode( array( 'id' => $q_id ) );
 			return '<div class="iaq-mock-attempt-wrapper"><div class="iaq-exam-return-nav"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline iaq-back-btn">' . $this->get_back_arrow_svg() . '<span>' . esc_html__( 'Back to Previous Year Papers', 'indianagri-quiz-engine' ) . '</span></a></div>' . $quiz_html . '</div>';
 		}
@@ -695,9 +723,18 @@ class IAQ_Frontend {
 			'iaq_pyq'
 		);
 
+		$is_other_module_route = (
+			! isset( $_GET['iaq_pyq_view'] ) && (
+				isset( $_GET['iaq_mt_view'] ) ||
+				isset( $_GET['iaq_ps_view'] ) ||
+				isset( $_GET['book_id'] ) ||
+				( isset( $_GET['iaq_tab'] ) && in_array( $_GET['iaq_tab'], array( 'mock-tests', 'practice-sets' ), true ) )
+			)
+		);
+
 		// Determine view mode
 		$view = 'landing';
-		if ( isset( $_GET['iaq_pyq_view'] ) ) {
+		if ( ! $is_other_module_route && isset( $_GET['iaq_pyq_view'] ) ) {
 			$view = sanitize_key( $_GET['iaq_pyq_view'] );
 		} elseif ( ! empty( $atts['view'] ) ) {
 			$view = sanitize_key( $atts['view'] );
@@ -705,14 +742,14 @@ class IAQ_Frontend {
 			$view = 'category';
 		}
 
-		$cat_id      = isset( $_GET['category_id'] ) ? absint( $_GET['category_id'] ) : absint( $atts['category_id'] );
-		$exam_id     = isset( $_GET['exam_id'] ) ? absint( $_GET['exam_id'] ) : absint( $atts['exam_id'] );
-		$sub_id      = isset( $_GET['subject_id'] ) ? absint( $_GET['subject_id'] ) : absint( $atts['subject_id'] );
-		$vac_id      = isset( $_GET['vacancy_id'] ) ? absint( $_GET['vacancy_id'] ) : absint( $atts['vacancy_id'] );
-		$state_id    = isset( $_GET['state_id'] ) ? absint( $_GET['state_id'] ) : absint( $atts['state_id'] );
-		$univ_id     = isset( $_GET['university_id'] ) ? absint( $_GET['university_id'] ) : 0;
-		$series_id   = isset( $_GET['series_id'] ) ? absint( $_GET['series_id'] ) : absint( $atts['series_id'] );
-		$year_filter = isset( $_GET['pyq_year'] ) ? absint( $_GET['pyq_year'] ) : absint( $atts['year'] );
+		$cat_id      = ( ! $is_other_module_route && isset( $_GET['category_id'] ) ) ? absint( $_GET['category_id'] ) : absint( $atts['category_id'] );
+		$exam_id     = ( ! $is_other_module_route && isset( $_GET['exam_id'] ) ) ? absint( $_GET['exam_id'] ) : absint( $atts['exam_id'] );
+		$sub_id      = ( ! $is_other_module_route && isset( $_GET['subject_id'] ) ) ? absint( $_GET['subject_id'] ) : absint( $atts['subject_id'] );
+		$vac_id      = ( ! $is_other_module_route && isset( $_GET['vacancy_id'] ) ) ? absint( $_GET['vacancy_id'] ) : absint( $atts['vacancy_id'] );
+		$state_id    = ( ! $is_other_module_route && isset( $_GET['state_id'] ) ) ? absint( $_GET['state_id'] ) : absint( $atts['state_id'] );
+		$univ_id     = ( ! $is_other_module_route && isset( $_GET['university_id'] ) ) ? absint( $_GET['university_id'] ) : 0;
+		$series_id   = ( ! $is_other_module_route && isset( $_GET['series_id'] ) ) ? absint( $_GET['series_id'] ) : absint( $atts['series_id'] );
+		$year_filter = ( ! $is_other_module_route && isset( $_GET['pyq_year'] ) ) ? absint( $_GET['pyq_year'] ) : absint( $atts['year'] );
 
 		// If category slug/code provided in atts or GET
 		if ( ! $cat_id && ! empty( $atts['category'] ) ) {
@@ -808,7 +845,7 @@ class IAQ_Frontend {
 
 		ob_start();
 		include IAQ_PLUGIN_DIR . 'templates/frontend/pyq.php';
-		return ob_get_clean();
+		return self::clean_shortcode_html( ob_get_clean() );
 	}
 
 	/**
@@ -834,11 +871,12 @@ class IAQ_Frontend {
 		}
 
 		$user_id = is_user_logged_in() ? get_current_user_id() : 0;
+		$action  = isset( $_GET['iaq_action'] ) ? sanitize_key( $_GET['iaq_action'] ) : '';
 
-		// Handle direct scorecard review inside student dashboard
-		if ( isset( $_GET['attempt_id'] ) && absint( $_GET['attempt_id'] ) > 0 ) {
+		// Handle direct scorecard review inside student dashboard (skip when launching retake_mistakes drill).
+		if ( isset( $_GET['attempt_id'] ) && absint( $_GET['attempt_id'] ) > 0 && 'retake_mistakes' !== $action ) {
 			$attempt_id   = absint( $_GET['attempt_id'] );
-			$back_url     = remove_query_arg( 'attempt_id' );
+			$back_url     = self::get_preserved_base_url();
 			$results_html = $this->render_results_shortcode( array( 'id' => $attempt_id ) );
 			return '<div class="iaq-student-portal iaq-portal-fullscreen" id="iaq-student-portal"><div class="iaq-student-dashboard-subview"><div class="iaq-exam-return-nav"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline iaq-back-btn">' . $this->get_back_arrow_svg() . '<span>' . esc_html__( 'Back to Student Dashboard', 'indianagri-quiz-engine' ) . '</span></a></div>' . $results_html . '</div></div>';
 		}
@@ -846,19 +884,19 @@ class IAQ_Frontend {
 		// Handle direct examination taking inside student dashboard
 		if ( isset( $_GET['iaq_quiz_id'] ) && absint( $_GET['iaq_quiz_id'] ) > 0 ) {
 			$q_id      = absint( $_GET['iaq_quiz_id'] );
-			$back_url  = remove_query_arg( array( 'iaq_quiz_id', 'iaq_action' ) );
+			$back_url  = self::get_preserved_base_url();
 			$quiz_html = $this->render_quiz_shortcode( array( 'id' => $q_id ) );
 			return '<div class="iaq-student-portal iaq-portal-fullscreen" id="iaq-student-portal"><div class="iaq-student-dashboard-subview"><div class="iaq-exam-return-nav"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline iaq-back-btn">' . $this->get_back_arrow_svg() . '<span>' . esc_html__( 'Back to Student Dashboard', 'indianagri-quiz-engine' ) . '</span></a></div>' . $quiz_html . '</div></div>';
 		}
 
 		// Determine initial active view pane early so guest login gates skip all dashboard & module queries
 		$active_tab = 'dashboard';
-		if ( isset( $_GET['iaq_ps_view'] ) || isset( $_GET['book_id'] ) || ( isset( $_GET['iaq_tab'] ) && 'practice-sets' === $_GET['iaq_tab'] ) ) {
+		if ( isset( $_GET['iaq_pyq_view'] ) || isset( $_GET['pyq_year'] ) || ( isset( $_GET['iaq_tab'] ) && 'pyq' === $_GET['iaq_tab'] ) ) {
+			$active_tab = 'pyq';
+		} elseif ( isset( $_GET['iaq_ps_view'] ) || isset( $_GET['book_id'] ) || ( isset( $_GET['iaq_tab'] ) && 'practice-sets' === $_GET['iaq_tab'] ) ) {
 			$active_tab = 'practice-sets';
 		} elseif ( isset( $_GET['iaq_mt_view'] ) || isset( $_GET['category_id'] ) || isset( $_GET['exam_id'] ) || isset( $_GET['state_id'] ) || isset( $_GET['univ_id'] ) || isset( $_GET['vacancy_id'] ) || isset( $_GET['series_id'] ) || ( isset( $_GET['iaq_tab'] ) && 'mock-tests' === $_GET['iaq_tab'] ) ) {
 			$active_tab = 'mock-tests';
-		} elseif ( isset( $_GET['iaq_pyq_view'] ) || isset( $_GET['pyq_year'] ) || ( isset( $_GET['iaq_tab'] ) && 'pyq' === $_GET['iaq_tab'] ) ) {
-			$active_tab = 'pyq';
 		} elseif ( isset( $_GET['iaq_tab'] ) ) {
 			$active_tab = sanitize_key( $_GET['iaq_tab'] );
 		}
@@ -867,7 +905,7 @@ class IAQ_Frontend {
 		if ( ! $user_id && ! $is_guest_allowed_view ) {
 			ob_start();
 			include IAQ_PLUGIN_DIR . 'templates/frontend/student-dashboard.php';
-			return ob_get_clean();
+			return self::clean_shortcode_html( ob_get_clean() );
 		}
 
 		$stats            = IAQ_Quiz_Attempt::get_user_dashboard_stats( $user_id );
@@ -896,14 +934,14 @@ class IAQ_Frontend {
 		$leaderboard_data    = $leaderboard_enabled ? IAQ_Leaderboard::get_leaderboard( array( 'limit' => 10, 'current_user' => $user_id ) ) : null;
 
 		// Render integrated modules into dashboard panes
-		$practice_sets_html      = $this->render_practice_sets_shortcode();
+		$practice_sets_html      = $this->render_practice_sets_shortcode( array( 'in_dashboard' => 1 ) );
 		$mock_tests_html         = $this->render_mock_tests_shortcode();
 		$pyq_html                = $this->render_pyq_shortcode();
 		$subscription_plans_html = $this->render_subscription_plans_shortcode();
 
 		ob_start();
 		include IAQ_PLUGIN_DIR . 'templates/frontend/student-dashboard.php';
-		return ob_get_clean();
+		return self::clean_shortcode_html( ob_get_clean() );
 	}
 
 	/**
@@ -972,6 +1010,8 @@ class IAQ_Frontend {
 			$args['iaq_tab'] = 'practice-sets';
 		} elseif ( 'mock' === $type ) {
 			$args['iaq_tab'] = 'mock-tests';
+		} elseif ( 'previous_year' === $type ) {
+			$args['iaq_tab'] = 'pyq';
 		} else {
 			$args['iaq_tab'] = 'examinations';
 		}
@@ -982,6 +1022,29 @@ class IAQ_Frontend {
 			$args['page'] = 'iaq-preview-student-list';
 		}
 		return apply_filters( 'iaq_quiz_list_url', add_query_arg( $args, get_permalink() ), $type, $category );
+	}
+
+	/**
+	 * Build a clean URL preserving current page/view/filter parameters while stripping quiz session args.
+	 *
+	 * @param array $strip_keys Query parameter keys to remove.
+	 * @return string
+	 */
+	public static function get_preserved_base_url( array $strip_keys = array( 'iaq_quiz_id', 'iaq_action', 'attempt_id', 'iaq_take', 'iaq_mode' ) ) {
+		$current_uri = '';
+		if ( ! empty( $_SERVER['REQUEST_URI'] ) ) {
+			$current_uri = wp_unslash( $_SERVER['REQUEST_URI'] );
+		} elseif ( function_exists( 'get_permalink' ) && get_permalink() ) {
+			$current_uri = get_permalink();
+		} else {
+			$current_uri = '/';
+		}
+
+		if ( false !== strpos( $current_uri, '#' ) ) {
+			$current_uri = strtok( $current_uri, '#' );
+		}
+
+		return remove_query_arg( $strip_keys, $current_uri );
 	}
 
 	/**
@@ -1009,6 +1072,89 @@ class IAQ_Frontend {
 			$args['page'] = 'iaq-preview-subscription-plans';
 		}
 		return apply_filters( 'iaq_pricing_page_url', add_query_arg( $args, get_permalink() ) );
+	}
+
+	/**
+	 * Strip standalone HTML comments and line-break whitespace between tags so
+	 * WordPress/Elementor wpautop() cannot inject <p> or <br> elements inside Grid/Flex layouts.
+	 *
+	 * @param string $html Rendered HTML markup.
+	 * @return string
+	 */
+	public static function clean_shortcode_html( $html ) {
+		if ( empty( $html ) || ! is_string( $html ) ) {
+			return $html;
+		}
+
+		$placeholders = array();
+		$html = preg_replace_callback(
+			'/<(textarea|pre|script|style)\b[^>]*>.*?<\/\1>/is',
+			function( $m ) use ( &$placeholders ) {
+				$key                  = '<!--IAQ_RAW_' . count( $placeholders ) . '-->';
+				$placeholders[ $key ] = $m[0];
+				return $key;
+			},
+			$html
+		);
+
+		$html = preg_replace( '/<!--(?!IAQ_RAW_|\[if).*?-->/s', '', $html );
+		$html = preg_replace( '/[ \t]*\r?\n[ \t\r\n]*/', ' ', $html );
+
+		if ( ! empty( $placeholders ) ) {
+			$html = strtr( $html, $placeholders );
+		}
+
+		return $html;
+	}
+
+	/**
+	 * Resolve the student login / registration portal URL (prefers Tutor LMS /dashboard/).
+	 *
+	 * @param string $redirect_to Optional URL to return to after login.
+	 * @return string
+	 */
+	public static function get_student_login_url( $redirect_to = '' ) {
+		if ( empty( $redirect_to ) ) {
+			$req_url = self::get_preserved_base_url( array() );
+			if ( ! empty( $req_url ) && '/' === substr( $req_url, 0, 1 ) && function_exists( 'home_url' ) ) {
+				$redirect_to = home_url( $req_url );
+			} elseif ( ! empty( $req_url ) ) {
+				$redirect_to = $req_url;
+			} elseif ( function_exists( 'get_permalink' ) && get_permalink() ) {
+				$redirect_to = get_permalink();
+			} elseif ( function_exists( 'home_url' ) ) {
+				$redirect_to = home_url( '/' );
+			} else {
+				$redirect_to = '/';
+			}
+		}
+
+		$portal_login_url = '';
+		if ( function_exists( 'tutor_utils' ) && is_callable( array( tutor_utils(), 'tutor_dashboard_url' ) ) ) {
+			$portal_login_url = tutor_utils()->tutor_dashboard_url();
+		} elseif ( function_exists( 'get_page_by_path' ) ) {
+			$dash_page = get_page_by_path( 'dashboard' );
+			if ( $dash_page && ! empty( $dash_page->ID ) && function_exists( 'get_permalink' ) ) {
+				$portal_login_url = get_permalink( (int) $dash_page->ID );
+			}
+		}
+
+		if ( empty( $portal_login_url ) && function_exists( 'home_url' ) ) {
+			$portal_login_url = home_url( '/dashboard/' );
+		}
+
+		$current_path = function_exists( 'wp_parse_url' ) ? wp_parse_url( $redirect_to, PHP_URL_PATH ) : parse_url( $redirect_to, PHP_URL_PATH );
+		$login_path   = function_exists( 'wp_parse_url' ) ? wp_parse_url( $portal_login_url, PHP_URL_PATH ) : parse_url( $portal_login_url, PHP_URL_PATH );
+
+		if ( $current_path && $login_path && trim( (string) $current_path, '/' ) === trim( (string) $login_path, '/' ) ) {
+			$login_url = wp_login_url( $redirect_to );
+		} elseif ( ! empty( $portal_login_url ) ) {
+			$login_url = ! empty( $redirect_to ) ? add_query_arg( 'redirect_to', $redirect_to, $portal_login_url ) : $portal_login_url;
+		} else {
+			$login_url = wp_login_url( $redirect_to );
+		}
+
+		return apply_filters( 'iaq_student_login_url', $login_url, $redirect_to );
 	}
 
 	/**
@@ -1079,7 +1225,7 @@ class IAQ_Frontend {
 
 		ob_start();
 		include IAQ_PLUGIN_DIR . 'templates/frontend/quiz-scorecard.php';
-		return ob_get_clean();
+		return self::clean_shortcode_html( ob_get_clean() );
 	}
 
 	/**
@@ -1093,7 +1239,7 @@ class IAQ_Frontend {
 
 		ob_start();
 		include IAQ_PLUGIN_DIR . 'templates/frontend/subscription-plans.php';
-		return ob_get_clean();
+		return self::clean_shortcode_html( ob_get_clean() );
 	}
 
 	/**

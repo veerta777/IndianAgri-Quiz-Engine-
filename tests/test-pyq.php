@@ -97,6 +97,51 @@ class Test_PYQ {
 		$subject_quiz_ids = array_map( function( $sq ) { return (int) $sq->id; }, $subject_quizzes );
 		self::assert_true( ! in_array( $pyq_id, $subject_quiz_ids, true ), 'PYQ paper must NEVER appear in Practice Sets' );
 
+		// A Mock Test attached to a different category must NEVER appear in PYQ, and an empty category must return empty (no cross-category fallback leakage)
+		$empty_cat_id = isset( $categories[4] ) ? (int) $categories[4]->id : 5;
+		$mock_only_id = IAQ_Quiz_Builder::save_quiz(
+			array(
+				'title'            => 'Horticulture Mock Test Strictly Mock',
+				'quiz_type'        => 'mock',
+				'duration_minutes' => 60,
+				'status'           => 'published',
+			)
+		);
+		IAQ_Mock_Tests::attach_quiz_to_mock_context( $mock_only_id, array( 'category_id' => $empty_cat_id ) );
+
+		$pyq_empty_cat = IAQ_PYQ::get_context_pyq_papers( array( 'category_id' => $empty_cat_id ) );
+		self::assert_true( empty( $pyq_empty_cat ), 'PYQ category with only Mock Tests must not show Mock Tests or leak PYQs from other categories' );
+
+		$pyq_cat1_mocks = IAQ_Mock_Tests::get_context_mock_tests( array( 'category_id' => $cat_id ) );
+		$cat1_mock_ids  = array_map( function( $m ) { return (int) $m->id; }, $pyq_cat1_mocks );
+		self::assert_true( ! in_array( $pyq_id, $cat1_mock_ids, true ), 'Mock Tests in Category 1 must exclude PYQs' );
+
+		$empty_mock_cat_id = isset( $categories[3] ) ? (int) $categories[3]->id : 4;
+		$empty_mocks = IAQ_Mock_Tests::get_context_mock_tests( array( 'category_id' => $empty_mock_cat_id ) );
+		self::assert_true( empty( $empty_mocks ), 'Empty Mock Test category must not leak Mock Tests from unrelated categories' );
+
+		// Horticulture-titled Mock Tests & PYQs under /practice-quiz/ must NOT become practice drills
+		$orig_uri = isset( $_SERVER['REQUEST_URI'] ) ? $_SERVER['REQUEST_URI'] : null;
+		$_SERVER['REQUEST_URI'] = '/practice-quiz/?iaq_tab=pyq';
+		$hort_pyq = IAQ_Quiz_Builder::get_quiz( $pyq_id, true );
+		$hort_mock = IAQ_Quiz_Builder::get_quiz( $mock_only_id, true );
+		self::assert_true( ! IAQ_Quiz_Builder::is_practice_quiz( $hort_pyq ), 'PYQ must not be treated as Practice Mode on /practice-quiz/' );
+		self::assert_true( ! IAQ_Quiz_Builder::is_practice_quiz( $hort_mock ), 'Horticulture Mock Test must not be treated as Practice Mode on /practice-quiz/' );
+		if ( null === $orig_uri ) {
+			unset( $_SERVER['REQUEST_URI'] );
+		} else {
+			$_SERVER['REQUEST_URI'] = $orig_uri;
+		}
+
+		// Student dashboard URL routing: ?iaq_pyq_view=category&category_id=X must activate PYQ pane, not Mock Tests
+		$_GET['iaq_pyq_view'] = 'category';
+		$_GET['category_id']  = (string) $cat_id;
+		$frontend   = new IAQ_Frontend();
+		$dash_html  = $frontend->render_student_dashboard();
+		unset( $_GET['iaq_pyq_view'], $_GET['category_id'] );
+		self::assert_true( strpos( $dash_html, 'id="iaq-pane-pyq"' ) !== false, 'Dashboard must include PYQ pane' );
+		self::assert_true( preg_match( '/class="iaq-dashboard-view-pane\s+is-active"\s+id="iaq-pane-pyq"/', $dash_html ) === 1, 'PYQ category drilldown must keep PYQ pane active instead of switching to Mock Tests' );
+
 		echo "  [PASS] Strict primary content type separation verified: zero cross-contamination.\n";
 	}
 
