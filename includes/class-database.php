@@ -1238,11 +1238,23 @@ CREATE TABLE {$table_mock_test_relations} (
 			'six-month-all-access-2d'=> array( 239.00 ),
 		);
 
+		$slug_aliases = array(
+			'7-day-trial-pass-2d'     => '7-day-trial-pass-2-devices',
+			'monthly-all-access-2d'   => 'monthly-all-access-2-devices',
+			'quarterly-all-access-2d' => 'quarterly-all-access-2-devices',
+			'six-month-all-access-2d' => 'six-month-all-access-2-devices',
+		);
+
 		// Ensure all default 1-Device and 2-Device plans exist, reactivate 5-day-trial-pass if archived, and align prior default prices.
 		foreach ( self::get_default_device_tier_plans() as $pl ) {
 			$existing_row = $wpdb->get_row(
 				$wpdb->prepare( "SELECT id, price, max_devices, status FROM {$table_plans} WHERE slug = %s LIMIT 1", $pl['slug'] )
 			);
+			if ( ! $existing_row && isset( $slug_aliases[ $pl['slug'] ] ) ) {
+				$existing_row = $wpdb->get_row(
+					$wpdb->prepare( "SELECT id, price, max_devices, status FROM {$table_plans} WHERE slug = %s LIMIT 1", $slug_aliases[ $pl['slug'] ] )
+				);
+			}
 			if ( ! $existing_row ) {
 				$wpdb->insert(
 					$table_plans,
