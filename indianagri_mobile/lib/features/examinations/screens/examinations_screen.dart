@@ -152,7 +152,12 @@ class _ExaminationsScreenState extends State<ExaminationsScreen> {
                       Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => const PracticeSetsScreen(initialTab: 2),
+                          builder: (_) => ExamSubjectsScreen(
+                            examId: id,
+                            examTitle: name,
+                            examCode: code,
+                            examDescription: description,
+                          ),
                         ),
                       );
                     },

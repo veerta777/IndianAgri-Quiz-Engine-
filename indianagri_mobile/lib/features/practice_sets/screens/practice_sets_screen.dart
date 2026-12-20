@@ -369,6 +369,8 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> {
             final name = (e['name'] ?? 'Exam').toString();
             final code = (e['code'] ?? '').toString();
             final desc = (e['description'] ?? '').toString();
+            final subjCount = SafeParse.toInt(e['assigned_subjects_count']);
+            final setsCount = SafeParse.toInt(e['practice_sets_count']);
 
             return Container(
               margin: const EdgeInsets.only(bottom: 12),
@@ -377,7 +379,7 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> {
                 color: Colors.transparent,
                 borderRadius: AppStyles.borderRadiusL,
                 child: InkWell(
-                  onTap: () => _openExamSets(id, name),
+                  onTap: () => _openExamSets(id, name, code: code, description: desc),
                   borderRadius: AppStyles.borderRadiusL,
                   child: Padding(
                     padding: const EdgeInsets.all(16),
@@ -426,14 +428,36 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ],
-                              const SizedBox(height: 6),
-                              const Text(
-                                'Syllabus & Exam Mock Drills →',
-                                style: TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w600),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  if (subjCount > 0 || setsCount > 0) ...[
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primarySubtle,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        '$subjCount ${subjCount == 1 ? 'Subject' : 'Subjects'} • $setsCount ${setsCount == 1 ? 'Set' : 'Sets'}',
+                                        style: const TextStyle(fontSize: 11, color: AppColors.primaryDark, fontWeight: FontWeight.bold),
+                                      ),
+                                    ),
+                                  ] else
+                                    const Text(
+                                      'Subject-wise Exam Syllabus →',
+                                      style: TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w600),
+                                    ),
+                                ],
                               ),
                             ],
                           ),
                         ),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.arrow_forward_ios, size: 14, color: AppColors.textSecondaryLight),
                       ],
                     ),
                   ),
@@ -1142,15 +1166,825 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> {
     );
   }
 
-  void _openExamSets(int examId, String title) {
+  void _openExamSets(int examId, String title, {String code = '', String description = ''}) {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => GenericSetsListScreen(
-          title: title,
-          fetchUrl: ApiEndpoints.examSets(examId),
-          dataKey: 'hierarchy',
+        builder: (_) => ExamSubjectsScreen(
+          examId: examId,
+          examTitle: title,
+          examCode: code,
+          examDescription: description,
         ),
+      ),
+    );
+  }
+}
+
+/// Level 2 of Practice by Exams: Exam -> Subjects List (grouped with Chapters & Sets).
+class ExamSubjectsScreen extends StatefulWidget {
+  final int examId;
+  final String examTitle;
+  final String examCode;
+  final String examDescription;
+
+  const ExamSubjectsScreen({
+    super.key,
+    required this.examId,
+    required this.examTitle,
+    this.examCode = '',
+    this.examDescription = '',
+  });
+
+  @override
+  State<ExamSubjectsScreen> createState() => _ExamSubjectsScreenState();
+}
+
+class _ExamSubjectsScreenState extends State<ExamSubjectsScreen> {
+  bool _isLoading = true;
+  String? _error;
+  String _examTitle = '';
+  String _examCode = '';
+  String _examDesc = '';
+  List<Map<String, dynamic>> _subjectEntries = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _examTitle = widget.examTitle;
+    _examCode = widget.examCode;
+    _examDesc = widget.examDescription;
+    _fetch();
+  }
+
+  Future<void> _fetch() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final res = await ApiClient.get(ApiEndpoints.examSets(widget.examId), forceRefresh: true);
+      final List<Map<String, dynamic>> parsedSubjects = [];
+
+      if (res is Map<String, dynamic>) {
+        if (res['examination'] is Map) {
+          final ex = Map<String, dynamic>.from(res['examination'] as Map);
+          if ((ex['name'] ?? '').toString().isNotEmpty) _examTitle = ex['name'].toString();
+          if ((ex['code'] ?? '').toString().isNotEmpty) _examCode = ex['code'].toString();
+          if ((ex['description'] ?? '').toString().isNotEmpty) _examDesc = ex['description'].toString();
+        }
+
+        // Case A: Server returned structured subject_hierarchy (v3.4.9+)
+        if (res['subject_hierarchy'] is List && (res['subject_hierarchy'] as List).isNotEmpty) {
+          for (final rawSub in (res['subject_hierarchy'] as List)) {
+            if (rawSub is! Map) continue;
+            final sub = Map<String, dynamic>.from(rawSub);
+            final rawChaps = (sub['chapters'] is List) ? (sub['chapters'] as List) : const [];
+            final List<Map<String, dynamic>> chapters = [];
+            int totalSets = 0;
+
+            for (final rawCh in rawChaps) {
+              if (rawCh is! Map) continue;
+              final ch = Map<String, dynamic>.from(rawCh);
+              final rawSets = (ch['practice_sets'] is List)
+                  ? (ch['practice_sets'] as List)
+                  : ((ch['quizzes'] is List) ? (ch['quizzes'] as List) : const []);
+              if (rawSets.isEmpty) continue;
+              final setsList = rawSets.whereType<Map>().map((q) => Map<String, dynamic>.from(q)).toList();
+              totalSets += setsList.length;
+              chapters.add({
+                'id': SafeParse.toInt(ch['id']),
+                'title': (ch['title'] ?? 'Practice Sets').toString(),
+                'display_order': SafeParse.toInt(ch['display_order'], 999999),
+                'practice_sets': setsList,
+              });
+            }
+
+            parsedSubjects.add({
+              'subject_id': SafeParse.toInt(sub['subject_id'] ?? sub['id']),
+              'subject_name': (sub['subject_name'] ?? sub['name'] ?? 'Subject').toString(),
+              'description': (sub['description'] ?? '').toString(),
+              'practice_sets_count': totalSets > 0 ? totalSets : SafeParse.toInt(sub['practice_sets_count']),
+              'chapters': chapters,
+            });
+          }
+        }
+
+        // Case B: Group flat `hierarchy` items client-side into Subject -> Main Title -> Sets
+        if (parsedSubjects.isEmpty && res['hierarchy'] is List && (res['hierarchy'] as List).isNotEmpty) {
+          final Map<String, Map<String, dynamic>> subjBuckets = {};
+          final Map<String, int> subjOrderMap = {};
+          int subjOrderSeq = 0;
+
+          // Seed subject ordering from `subjects` if present
+          if (res['subjects'] is List) {
+            for (final rs in (res['subjects'] as List)) {
+              if (rs is Map) {
+                final sid = SafeParse.toInt(rs['id']);
+                final sname = (rs['name'] ?? '').toString();
+                if (sid > 0) subjOrderMap['id:$sid'] = subjOrderSeq++;
+                if (sname.isNotEmpty) subjOrderMap['name:${sname.toLowerCase()}'] = subjOrderSeq++;
+              }
+            }
+          }
+
+          for (final rawItem in (res['hierarchy'] as List)) {
+            if (rawItem is! Map) continue;
+            final q = Map<String, dynamic>.from(rawItem);
+            final sid = SafeParse.toInt(q['subject_id']);
+            final sname = (q['subject_name'] ?? '').toString().trim();
+            final subjectKey = sid > 0 ? 'id:$sid' : 'name:${sname.toLowerCase()}';
+            final displaySubjectName = sname.isNotEmpty ? sname : 'General Practice Sets';
+
+            subjBuckets.putIfAbsent(subjectKey, () {
+              return {
+                'subject_id': sid,
+                'subject_name': displaySubjectName,
+                'description': '',
+                'order_hint': subjOrderMap[subjectKey] ?? subjOrderMap['name:${sname.toLowerCase()}'] ?? 999999,
+                'chapters_map': <String, Map<String, dynamic>>{},
+              };
+            });
+
+            final mid = SafeParse.toInt(q['main_title_id']);
+            final mname = (q['main_title_name'] ?? '').toString().trim();
+            final morder = SafeParse.toInt(q['main_title_order'], mid > 0 ? 100 : 999999);
+            final chapKey = mid > 0 ? 'mt:$mid' : (mname.isNotEmpty ? 'mt_name:$mname' : 'mt:0');
+            final chapTitle = mname.isNotEmpty ? mname : (mid > 0 ? 'Unit $mid' : 'General Practice Sets');
+
+            final chaptersMap = subjBuckets[subjectKey]!['chapters_map'] as Map<String, Map<String, dynamic>>;
+            chaptersMap.putIfAbsent(chapKey, () {
+              return {
+                'id': mid,
+                'title': chapTitle,
+                'display_order': morder,
+                'practice_sets': <Map<String, dynamic>>[],
+              };
+            });
+
+            (chaptersMap[chapKey]!['practice_sets'] as List<Map<String, dynamic>>).add(q);
+          }
+
+          // Also include explicitly assigned subjects that currently have 0 sets if nothing had sets
+          if (res['subjects'] is List) {
+            for (final rs in (res['subjects'] as List)) {
+              if (rs is! Map) continue;
+              final sid = SafeParse.toInt(rs['id']);
+              final sname = (rs['name'] ?? 'Subject').toString();
+              final subjectKey = sid > 0 ? 'id:$sid' : 'name:${sname.toLowerCase()}';
+              subjBuckets.putIfAbsent(subjectKey, () {
+                return {
+                  'subject_id': sid,
+                  'subject_name': sname,
+                  'description': (rs['description'] ?? '').toString(),
+                  'order_hint': subjOrderMap[subjectKey] ?? 999999,
+                  'chapters_map': <String, Map<String, dynamic>>{},
+                };
+              });
+            }
+          }
+
+          final entriesList = subjBuckets.values.toList()
+            ..sort((a, b) {
+              final ca = (a['chapters_map'] as Map).isNotEmpty;
+              final cb = (b['chapters_map'] as Map).isNotEmpty;
+              if (ca != cb) return cb ? 1 : -1;
+              final oa = SafeParse.toInt(a['order_hint'], 999999);
+              final ob = SafeParse.toInt(b['order_hint'], 999999);
+              if (oa != ob) return oa.compareTo(ob);
+              return (a['subject_name'] as String).compareTo(b['subject_name'] as String);
+            });
+
+          for (final entry in entriesList) {
+            final chaps = (entry['chapters_map'] as Map<String, Map<String, dynamic>>).values.toList()
+              ..sort((a, b) {
+                final oa = SafeParse.toInt(a['display_order'], 999999);
+                final ob = SafeParse.toInt(b['display_order'], 999999);
+                if (oa != ob) return oa.compareTo(ob);
+                return SafeParse.toInt(a['id']).compareTo(SafeParse.toInt(b['id']));
+              });
+
+            int totalSets = 0;
+            for (final ch in chaps) {
+              final sets = ch['practice_sets'] as List<Map<String, dynamic>>;
+              sets.sort((a, b) {
+                final sa = SafeParse.toInt(a['exam_sort_order'] ?? a['display_order'], 999999);
+                final sb = SafeParse.toInt(b['exam_sort_order'] ?? b['display_order'], 999999);
+                if (sa != sb) return sa.compareTo(sb);
+                return SafeParse.toInt(a['id']).compareTo(SafeParse.toInt(b['id']));
+              });
+              for (int i = 0; i < sets.length; i++) {
+                sets[i]['practice_set_number'] = i + 1;
+              }
+              totalSets += sets.length;
+            }
+
+            parsedSubjects.add({
+              'subject_id': entry['subject_id'],
+              'subject_name': entry['subject_name'],
+              'description': entry['description'],
+              'practice_sets_count': totalSets,
+              'chapters': chaps,
+            });
+          }
+        } else if (parsedSubjects.isEmpty && res['subjects'] is List) {
+          // Exam has assigned subjects with 0 sets yet
+          for (final rs in (res['subjects'] as List)) {
+            if (rs is! Map) continue;
+            parsedSubjects.add({
+              'subject_id': SafeParse.toInt(rs['id']),
+              'subject_name': (rs['name'] ?? 'Subject').toString(),
+              'description': (rs['description'] ?? '').toString(),
+              'practice_sets_count': SafeParse.toInt(rs['practice_sets_count']),
+              'chapters': <Map<String, dynamic>>[],
+            });
+          }
+        }
+      }
+
+      // Put subjects that actually have sets first cleanly
+      parsedSubjects.sort((a, b) {
+        final ca = SafeParse.toInt(a['practice_sets_count']) > 0;
+        final cb = SafeParse.toInt(b['practice_sets_count']) > 0;
+        if (ca != cb) return cb ? 1 : -1;
+        return 0;
+      });
+
+      setState(() {
+        _subjectEntries = parsedSubjects;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
+    }
+  }
+
+  IconData _getSubjectIcon(String name) {
+    final lower = name.toLowerCase();
+    if (lower.contains('agronomy') || lower.contains('crop')) return Icons.grass;
+    if (lower.contains('soil')) return Icons.terrain;
+    if (lower.contains('genetics') || lower.contains('breeding')) return Icons.biotech;
+    if (lower.contains('horticulture')) return Icons.local_florist;
+    if (lower.contains('pathology')) return Icons.healing;
+    if (lower.contains('entomology') || lower.contains('insect')) return Icons.pest_control;
+    if (lower.contains('economic') || lower.contains('market')) return Icons.account_balance;
+    if (lower.contains('extension') || lower.contains('social')) return Icons.connect_without_contact;
+    return Icons.menu_book_outlined;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(_examTitle, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+      ),
+      body: _buildBody(),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) return const LoadingView(message: 'Loading examination subjects...');
+    if (_error != null) return ErrorStateView(message: _error!, onRetry: _fetch);
+
+    if (_subjectEntries.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _fetch,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: const [
+            SizedBox(height: 60),
+            EmptyStateView(
+              title: 'No Subjects Configured Yet',
+              description: 'Subjects and practice sets for this examination will appear here once published.',
+            ),
+          ],
+        ),
+      );
+    }
+
+    int totalExamSets = 0;
+    for (final s in _subjectEntries) {
+      totalExamSets += SafeParse.toInt(s['practice_sets_count']);
+    }
+
+    return RefreshIndicator(
+      onRefresh: _fetch,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            margin: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: AppColors.heroEmeraldGradient,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_examCode.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.18),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      _examCode,
+                      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                Text(
+                  _examTitle,
+                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                if (_examDesc.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    _examDesc,
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                Text(
+                  '${_subjectEntries.length} Subjects • $totalExamSets Practice Sets',
+                  style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+          ),
+          ..._subjectEntries.map((sub) {
+            final subName = (sub['subject_name'] ?? 'Subject').toString();
+            final subDesc = (sub['description'] ?? '').toString();
+            final setsCount = SafeParse.toInt(sub['practice_sets_count']);
+            final chapters = (sub['chapters'] as List<dynamic>).whereType<Map<String, dynamic>>().toList();
+
+            return Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: AppStyles.glassCardDecoration(context),
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: AppStyles.borderRadiusL,
+                child: InkWell(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ExamSubjectChaptersScreen(
+                          examTitle: _examTitle,
+                          examCode: _examCode,
+                          subjectName: subName,
+                          chapters: chapters,
+                        ),
+                      ),
+                    );
+                  },
+                  borderRadius: AppStyles.borderRadiusL,
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          decoration: BoxDecoration(
+                            color: AppColors.primarySubtle,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(_getSubjectIcon(subName), color: AppColors.primaryDark, size: 24),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(subName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                              if (subDesc.isNotEmpty) ...[
+                                const SizedBox(height: 3),
+                                Text(
+                                  subDesc,
+                                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                              const SizedBox(height: 6),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 4,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                                    decoration: BoxDecoration(
+                                      color: setsCount > 0 ? AppColors.primarySubtle : const Color(0xFFF1F5F9),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      setsCount > 0
+                                          ? '$setsCount ${setsCount == 1 ? 'Practice Set' : 'Practice Sets'}'
+                                          : 'Coming Soon',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: setsCount > 0 ? AppColors.primaryDark : const Color(0xFF64748B),
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  if (chapters.isNotEmpty)
+                                    Text(
+                                      '• ${chapters.length} ${chapters.length == 1 ? 'Chapter' : 'Chapters'}',
+                                      style: const TextStyle(fontSize: 11, color: AppColors.textSecondaryLight, fontWeight: FontWeight.w500),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        const Icon(Icons.arrow_forward_ios, size: 14, color: AppColors.textSecondaryLight),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+}
+
+/// Level 3 & 4 of Practice by Exams: Subject -> Collapsible Chapters (Main Titles) -> Practice Sets.
+class ExamSubjectChaptersScreen extends StatefulWidget {
+  final String examTitle;
+  final String examCode;
+  final String subjectName;
+  final List<Map<String, dynamic>> chapters;
+
+  const ExamSubjectChaptersScreen({
+    super.key,
+    required this.examTitle,
+    this.examCode = '',
+    required this.subjectName,
+    required this.chapters,
+  });
+
+  @override
+  State<ExamSubjectChaptersScreen> createState() => _ExamSubjectChaptersScreenState();
+}
+
+class _ExamSubjectChaptersScreenState extends State<ExamSubjectChaptersScreen> {
+  String _searchQuery = '';
+  String _statusFilter = 'all';
+  late List<bool> _expanded;
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _expanded = List<bool>.generate(widget.chapters.length, (i) => i == 0);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final allSets = <Map<String, dynamic>>[];
+    for (final ch in widget.chapters) {
+      final list = (ch['practice_sets'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>();
+      allSets.addAll(list);
+    }
+
+    int completedCount = 0;
+    for (final s in allSets) {
+      if (SafeParse.toBool(s['has_completed']) || s['attempt_status'] == 'completed') {
+        completedCount++;
+      }
+    }
+    final progressPct = allSets.isNotEmpty ? (completedCount / allSets.length) : 0.0;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('${widget.subjectName} Practice Sets', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+      ),
+      body: allSets.isEmpty
+          ? const EmptyStateView(
+              title: 'No Practice Sets Yet',
+              description: 'Practice sets for this examination subject will appear here once published.',
+            )
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                // Header & Progress card
+                Container(
+                  margin: const EdgeInsets.only(bottom: 14),
+                  padding: const EdgeInsets.all(14),
+                  decoration: AppStyles.glassCardDecoration(context),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${widget.examTitle} › ${widget.subjectName}',
+                        style: const TextStyle(fontSize: 11.5, color: AppColors.primaryDark, fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          const Text('Your Progress', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                          Text(
+                            '$completedCount / ${allSets.length} Completed (${(progressPct * 100).round()}%)',
+                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.primaryDark),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: progressPct,
+                          minHeight: 7,
+                          backgroundColor: const Color(0xFFE2E8F0),
+                          valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Search bar
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: AppStyles.glassCardDecoration(context),
+                  child: TextField(
+                    controller: _searchController,
+                    onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
+                    decoration: InputDecoration(
+                      hintText: 'Search chapters or practice sets...',
+                      hintStyle: const TextStyle(fontSize: 13),
+                      prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.primary),
+                      suffixIcon: _searchQuery.isNotEmpty
+                          ? IconButton(
+                              icon: const Icon(Icons.clear, size: 16),
+                              onPressed: () {
+                                _searchController.clear();
+                                setState(() => _searchQuery = '');
+                              },
+                            )
+                          : null,
+                      border: InputBorder.none,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                    ),
+                  ),
+                ),
+
+                // Status Filter Pills
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: Row(
+                    children: [
+                      _filterChip('all', 'All Sets'),
+                      const SizedBox(width: 8),
+                      _filterChip('not_attempted', 'Not Started'),
+                      const SizedBox(width: 8),
+                      _filterChip('in_progress', 'In Progress'),
+                      const SizedBox(width: 8),
+                      _filterChip('completed', 'Completed'),
+                    ],
+                  ),
+                ),
+
+                // Expandable Chapters (Main Titles)
+                ...List.generate(widget.chapters.length, (idx) {
+                  final ch = widget.chapters[idx];
+                  final chTitle = (ch['title'] ?? 'Practice Sets').toString();
+                  final rawList = (ch['practice_sets'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>().toList();
+
+                  final filteredSets = rawList.where((q) {
+                    final status = (q['attempt_status'] ?? 'not_attempted').toString();
+                    final isDone = SafeParse.toBool(q['has_completed']) || status == 'completed';
+                    if (_statusFilter == 'completed' && !isDone) return false;
+                    if (_statusFilter == 'in_progress' && (isDone || status != 'in_progress')) return false;
+                    if (_statusFilter == 'not_attempted' && (isDone || status == 'in_progress')) return false;
+                    if (_searchQuery.isNotEmpty) {
+                      final qTitle = (q['title'] ?? '').toString().toLowerCase();
+                      if (!qTitle.contains(_searchQuery) && !chTitle.toLowerCase().contains(_searchQuery)) {
+                        return false;
+                      }
+                    }
+                    return true;
+                  }).toList();
+
+                  if (filteredSets.isEmpty) return const SizedBox.shrink();
+
+                  final isOpen = _searchQuery.isNotEmpty || _statusFilter != 'all' ? true : _expanded[idx];
+                  int chDone = 0;
+                  for (final item in rawList) {
+                    if (SafeParse.toBool(item['has_completed']) || item['attempt_status'] == 'completed') {
+                      chDone++;
+                    }
+                  }
+
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    decoration: AppStyles.glassCardDecoration(context),
+                    child: Column(
+                      children: [
+                        InkWell(
+                          onTap: () {
+                            setState(() {
+                              _expanded[idx] = !_expanded[idx];
+                            });
+                          },
+                          borderRadius: AppStyles.borderRadiusL,
+                          child: Padding(
+                            padding: const EdgeInsets.all(14),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primarySubtle,
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: const Icon(Icons.folder_open_outlined, size: 19, color: AppColors.primaryDark),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(chTitle, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${filteredSets.length} Practice ${filteredSets.length == 1 ? 'Set' : 'Sets'} • $chDone/${rawList.length} Done',
+                                        style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondaryLight),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Icon(
+                                  isOpen ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
+                                  color: AppColors.textSecondaryLight,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (isOpen) ...[
+                          const Divider(height: 1),
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                            child: Column(
+                              children: filteredSets.asMap().entries.map((e) => _buildSetRowCard(context, e.value, e.key)).toList(),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  );
+                }),
+              ],
+            ),
+    );
+  }
+
+  Widget _filterChip(String key, String label) {
+    final active = _statusFilter == key;
+    return ChoiceChip(
+      label: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: active ? Colors.white : AppColors.textPrimaryLight)),
+      selected: active,
+      selectedColor: AppColors.primary,
+      backgroundColor: Colors.white,
+      onSelected: (_) => setState(() => _statusFilter = key),
+    );
+  }
+
+  Widget _buildSetRowCard(BuildContext context, Map<String, dynamic> item, int index) {
+    final quizId = SafeParse.toInt(item['quiz_id'] ?? item['id']);
+    final setNumber = SafeParse.toInt(item['practice_set_number'], index + 1);
+    final rawTitle = item['title']?.toString() ?? 'Practice Set $setNumber';
+    final totalQ = SafeParse.toInt(item['total_questions'], 25);
+    final duration = SafeParse.toInt(item['duration_minutes'], 0);
+    final isLocked = SafeParse.toBool(item['is_locked']);
+    final isCompleted = SafeParse.toBool(item['has_completed']) || item['attempt_status'] == 'completed';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 42,
+                height: 46,
+                decoration: BoxDecoration(
+                  gradient: isLocked
+                      ? const LinearGradient(colors: [Color(0xFFF59E0B), Color(0xFFD97706)])
+                      : AppColors.heroEmeraldGradient,
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text('SET', style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, color: Colors.white70)),
+                    Text('$setNumber', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white)),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Practice Set $setNumber: $rawTitle',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5, height: 1.25),
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        Text('$totalQ Qs', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.primaryDark)),
+                        Text(duration > 0 ? '• $duration Mins' : '• Practice Drill', style: const TextStyle(fontSize: 11, color: AppColors.textSecondaryLight)),
+                        if (isCompleted)
+                          Text(
+                            '• Completed (${item['latest_percentage'] ?? 0}%)',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.correctGreen),
+                          )
+                        else if (item['attempt_status'] == 'in_progress')
+                          const Text('• In Progress', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.warningAmber)),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => CbtExamScreen(quizId: quizId, isDemoMode: true)),
+                    );
+                  },
+                  icon: const Icon(Icons.remove_red_eye_outlined, size: 14),
+                  label: const Text('Sample (10 Qs)', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    side: const BorderSide(color: AppColors.primary),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => QuizInstructionsScreen(quizId: quizId)),
+                    );
+                  },
+                  icon: Icon(isLocked ? Icons.lock_open : Icons.play_arrow, size: 15),
+                  label: Text(
+                    isCompleted ? 'Result / Retake' : (isLocked ? 'Unlock ($totalQ Qs)' : 'Full Drill ($totalQ Qs)'),
+                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Colors.white),
+                  ),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isLocked ? AppColors.accent : AppColors.primary,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -1196,9 +2030,10 @@ class _GenericSetsListScreenState extends State<GenericSetsListScreen> {
           extractedSets = res['sets'];
         } else if (res['chapters'] is List<dynamic> && (res['chapters'] as List).isNotEmpty) {
           for (final ch in (res['chapters'] as List<dynamic>)) {
-            if (ch is Map && ch['quizzes'] is List) {
+            if (ch is Map && (ch['practice_sets'] is List || ch['quizzes'] is List)) {
               final chTitle = (ch['title'] ?? ch['main_title_name'] ?? '').toString();
-              for (final q in (ch['quizzes'] as List)) {
+              final chItems = (ch['practice_sets'] is List ? ch['practice_sets'] : ch['quizzes']) as List;
+              for (final q in chItems) {
                 if (q is Map) {
                   final copy = Map<String, dynamic>.from(q);
                   if (chTitle.isNotEmpty && (copy['main_title_name'] ?? '').toString().isEmpty) {

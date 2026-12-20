@@ -866,7 +866,7 @@ class IAQ_Rest_Api {
 		if ( ! function_exists( 'delete_transient' ) ) {
 			return;
 		}
-		foreach ( array( 'iaq_rest_books_v3', 'iaq_rest_subjects_min2', 'iaq_rest_subjects', 'iaq_rest_examinations', 'iaq_rest_mock_cats' ) as $t_key ) {
+		foreach ( array( 'iaq_rest_books_v3', 'iaq_rest_subjects_min2', 'iaq_rest_subjects', 'iaq_rest_examinations', 'iaq_rest_examinations_v2', 'iaq_rest_mock_cats' ) as $t_key ) {
 			delete_transient( $t_key );
 		}
 	}
@@ -932,10 +932,13 @@ class IAQ_Rest_Api {
 	 */
 	public static function get_examinations() {
 		self::send_cache_headers( 30 );
-		$cache_key = 'iaq_rest_examinations';
+		$cache_key = 'iaq_rest_examinations_v2';
 		$exams     = get_transient( $cache_key );
 		if ( false === $exams ) {
-			$exams = IAQ_Examinations::get_examinations( array( 'status' => 'active' ) );
+			$exams = IAQ_Practice_Sets::get_exams_catalog();
+			if ( empty( $exams ) ) {
+				$exams = IAQ_Examinations::get_examinations( array( 'status' => 'active' ) );
+			}
 			set_transient( $cache_key, $exams, MINUTE_IN_SECONDS );
 		}
 		return rest_ensure_response( $exams );
@@ -955,7 +958,7 @@ class IAQ_Rest_Api {
 			return new WP_Error( 'not_found', __( 'Examination not found.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
 		}
 
-		$subjects = IAQ_Examinations::get_examination_subjects( $id );
+		$subjects = IAQ_Practice_Sets::get_exam_subjects( $id );
 
 		return rest_ensure_response(
 			array(
@@ -1095,22 +1098,68 @@ class IAQ_Rest_Api {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function get_exam_practice_sets( $request ) {
-		$id      = absint( $request->get_param( 'id' ) );
-		$user_id = get_current_user_id();
-		$exam    = IAQ_Examinations::get_examination( $id );
+		$id         = absint( $request->get_param( 'id' ) );
+		$subject_id = absint( $request->get_param( 'subject_id' ) );
+		$user_id    = get_current_user_id();
+		$exam       = IAQ_Examinations::get_examination( $id );
 
 		if ( ! $exam ) {
 			return new WP_Error( 'not_found', __( 'Examination not found.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
 		}
 
-		$hierarchy = IAQ_Practice_Sets::get_exam_practice_hierarchy( $id, $user_id );
-		$subjects  = IAQ_Practice_Sets::get_exam_subjects( $id );
+		if ( $subject_id > 0 ) {
+			$subject  = IAQ_Question_Bank::get_subject( $subject_id );
+			$sets     = IAQ_Practice_Sets::get_exam_subject_quizzes( $id, $subject_id, 'published', $user_id );
+			$chapters = IAQ_Practice_Sets::get_exam_subject_grouped_hierarchy( $id, $subject_id, 'published', $user_id );
+
+			return rest_ensure_response(
+				array(
+					'examination' => $exam,
+					'subject'     => $subject,
+					'chapters'    => $chapters,
+					'sets'        => $sets,
+					'total_sets'  => count( $sets ),
+				)
+			);
+		}
+
+		$subjects          = IAQ_Practice_Sets::get_exam_subjects( $id );
+		$hierarchy         = IAQ_Practice_Sets::get_exam_practice_hierarchy( $id, $user_id );
+		$subject_hierarchy = array();
+
+		if ( ! empty( $subjects ) && is_array( $subjects ) ) {
+			foreach ( $subjects as $subj ) {
+				$chapters   = IAQ_Practice_Sets::get_exam_subject_grouped_hierarchy( $id, (int) $subj->id, 'published', $user_id );
+				$sets_count = 0;
+				$non_empty_chapters = array();
+				foreach ( $chapters as $ch ) {
+					$ch_sets = isset( $ch['practice_sets'] ) && is_array( $ch['practice_sets'] ) ? $ch['practice_sets'] : array();
+					if ( ! empty( $ch_sets ) ) {
+						$sets_count += count( $ch_sets );
+						$non_empty_chapters[] = $ch;
+					}
+				}
+				if ( $sets_count > 0 || ( isset( $subj->practice_sets_count ) && (int) $subj->practice_sets_count > 0 ) ) {
+					$subj->practice_sets_count = max( $sets_count, (int) ( $subj->practice_sets_count ?? 0 ) );
+				}
+				$subject_hierarchy[] = array(
+					'id'                  => (int) $subj->id,
+					'subject_id'          => (int) $subj->id,
+					'subject_name'        => $subj->name,
+					'description'         => isset( $subj->description ) ? $subj->description : '',
+					'practice_sets_count' => $sets_count,
+					'chapters_count'      => count( $non_empty_chapters ),
+					'chapters'            => $non_empty_chapters,
+				);
+			}
+		}
 
 		return rest_ensure_response(
 			array(
-				'examination' => $exam,
-				'subjects'    => $subjects,
-				'hierarchy'   => $hierarchy,
+				'examination'       => $exam,
+				'subjects'          => $subjects,
+				'subject_hierarchy' => $subject_hierarchy,
+				'hierarchy'         => $hierarchy,
 			)
 		);
 	}

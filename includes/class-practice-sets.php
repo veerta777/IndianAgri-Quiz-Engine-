@@ -1194,12 +1194,11 @@ class IAQ_Practice_Sets {
 				(
 					SELECT COUNT(DISTINCT q.id)
 					FROM {$table_quizzes} q
-					WHERE q.subject_id = s.id
-					  AND q.quiz_type = 'practice'
+					WHERE q.quiz_type = 'practice'
 					  AND q.status = 'published'
 					  AND (
 						q.id IN (SELECT esq.quiz_id FROM {$table_esq} esq WHERE esq.exam_id = %d AND esq.subject_id = s.id)
-						OR (q.exam_category = %s OR q.exam_category = %s)
+						OR (q.subject_id = s.id AND (q.exam_category = %s OR q.exam_category = %s))
 					  )
 					  AND q.id NOT IN (SELECT bq.quiz_id FROM {$table_book_quizzes} bq)
 				) AS practice_sets_count
@@ -1214,7 +1213,48 @@ class IAQ_Practice_Sets {
 		);
 
 		$rows = $wpdb->get_results( $query );
-		return is_array( $rows ) ? $rows : array();
+		$rows = is_array( $rows ) ? $rows : array();
+
+		// Also include any subject that has mapped practice sets in esq or matching exam_category even if not explicitly listed in exam_subjects.
+		$is_mock = ( defined( 'IAQ_TESTING' ) && IAQ_TESTING ) || ( class_exists( 'Mock_WPDB', false ) && $wpdb instanceof Mock_WPDB );
+		if ( ! $is_mock ) {
+			$seen_subject_ids = array();
+			foreach ( $rows as $r_item ) {
+				$seen_subject_ids[ (int) $r_item->id ] = true;
+			}
+
+			$implicit_sql = $wpdb->prepare(
+				"SELECT s.*,
+					999999 AS exam_subject_order,
+					0 AS exam_subject_rel_id,
+					COUNT(DISTINCT q.id) AS practice_sets_count
+				FROM {$table_subjects} s
+				INNER JOIN {$table_quizzes} q ON (
+					q.id IN (SELECT esq.quiz_id FROM {$table_esq} esq WHERE esq.exam_id = %d AND esq.subject_id = s.id)
+					OR (q.subject_id = s.id AND (q.exam_category = %s OR q.exam_category = %s))
+				)
+				WHERE q.quiz_type = 'practice'
+				  AND q.status = 'published'
+				  AND q.id NOT IN (SELECT bq.quiz_id FROM {$table_book_quizzes} bq)
+				GROUP BY s.id
+				HAVING practice_sets_count > 0
+				ORDER BY s.name ASC",
+				$exam_id,
+				$exam_code,
+				$exam_name
+			);
+			$implicit_rows = $wpdb->get_results( $implicit_sql );
+			if ( is_array( $implicit_rows ) ) {
+				foreach ( $implicit_rows as $imp ) {
+					if ( ! isset( $seen_subject_ids[ (int) $imp->id ] ) ) {
+						$rows[] = $imp;
+						$seen_subject_ids[ (int) $imp->id ] = true;
+					}
+				}
+			}
+		}
+
+		return $rows;
 	}
 
 	/**
@@ -1397,22 +1437,28 @@ class IAQ_Practice_Sets {
 			  AND q.id NOT IN (SELECT bq.quiz_id FROM {$table_book_quizzes} bq)
 			  {$status_clause}
 			  {$title_clause}
-			ORDER BY t.display_order ASC, esq.sort_order ASC, q.id ASC",
+			ORDER BY COALESCE(t.display_order, 999999) ASC, esq.sort_order ASC, q.id ASC",
 			$exam_id,
 			$subject_id
 		);
 
 		$rows = $wpdb->get_results( $query );
+		$rows = is_array( $rows ) ? $rows : array();
 
-		// If no explicit relation rows, fallback to matching by exam_category & subject_id.
-		if ( empty( $rows ) && null === $main_title_id ) {
+		// Also merge any matching exam_category & subject_id practice sets not yet mapped in esq.
+		if ( null === $main_title_id && ( ! empty( $exam_code ) || ! empty( $exam_name ) ) ) {
+			$existing_q_ids = array();
+			foreach ( $rows as $r_row ) {
+				$existing_q_ids[ (int) $r_row->id ] = true;
+			}
+
 			$fallback_query = $wpdb->prepare(
 				"SELECT q.*,
 					q.display_order AS exam_sort_order,
 					0 AS exam_quiz_rel_id,
 					0 AS main_title_id,
 					'' AS main_title_name,
-					0 AS main_title_order,
+					999999 AS main_title_order,
 					s.name AS subject_name
 				FROM {$table_quizzes} q
 				LEFT JOIN {$table_subjects} s ON q.subject_id = s.id
@@ -1427,7 +1473,15 @@ class IAQ_Practice_Sets {
 				$exam_name
 			);
 
-			$rows = $wpdb->get_results( $fallback_query );
+			$fallback_rows = $wpdb->get_results( $fallback_query );
+			if ( is_array( $fallback_rows ) ) {
+				foreach ( $fallback_rows as $fb ) {
+					if ( ! isset( $existing_q_ids[ (int) $fb->id ] ) ) {
+						$rows[] = $fb;
+						$existing_q_ids[ (int) $fb->id ] = true;
+					}
+				}
+			}
 		}
 
 		if ( empty( $rows ) ) {

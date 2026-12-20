@@ -835,8 +835,27 @@ $render_ps_folder_hierarchy = function( $grouped_list, $flat_quizzes, $fallback_
 				</a>
 			</div>
 		<?php else : ?>
+			<?php
+			$exam_subjects_sorted = $exam_subjects;
+			usort(
+				$exam_subjects_sorted,
+				function( $a, $b ) {
+					$ca = (int) ( $a->practice_sets_count ?? 0 );
+					$cb = (int) ( $b->practice_sets_count ?? 0 );
+					if ( ( $ca > 0 ) !== ( $cb > 0 ) ) {
+						return ( $cb > 0 ) <=> ( $ca > 0 );
+					}
+					$oa = isset( $a->exam_subject_order ) ? (int) $a->exam_subject_order : 999999;
+					$ob = isset( $b->exam_subject_order ) ? (int) $b->exam_subject_order : 999999;
+					if ( $oa !== $ob ) {
+						return $oa <=> $ob;
+					}
+					return strcasecmp( (string) ( $a->name ?? '' ), (string) ( $b->name ?? '' ) );
+				}
+			);
+			?>
 			<div class="iaq-ps-clean-grid-3 iaq-ps-subjects-grid">
-				<?php foreach ( $exam_subjects as $esub ) :
+				<?php foreach ( $exam_subjects_sorted as $esub ) :
 					$scount    = (int) $esub->practice_sets_count;
 					$esub_link = $page_url( 'exam_subject', array( 'exam_id' => $exam->id, 'subject_id' => $esub->id ) );
 				?>

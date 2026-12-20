@@ -243,11 +243,35 @@ class Test_Rest_Api {
 	}
 
 	private static function test_examinations_endpoint() {
+		global $wpdb;
 		$res  = IAQ_Rest_Api::get_examinations();
 		$data = $res->get_data();
-		assert( is_array( $data ), 'Examinations list did not return an array' );
+		assert( is_array( $data ) && count( $data ) >= 10, 'Examinations list must include all competitive examinations' );
+		assert( isset( $data[0]->assigned_subjects_count ) && isset( $data[0]->practice_sets_count ), 'Examination catalog items must include subject & set counts' );
 
-		echo "  [PASS] Examination catalog REST endpoint verified\n";
+		$first_exam_id = (int) $data[0]->id;
+		$req_det       = new WP_REST_Request( 'GET', '/iaq/v1/examinations/' . $first_exam_id );
+		$req_det->set_param( 'id', $first_exam_id );
+		$det_res = IAQ_Rest_Api::get_examination_details( $req_det )->get_data();
+		assert( isset( $det_res['examination'] ) && isset( $det_res['subjects'] ) && is_array( $det_res['subjects'] ), 'Examination details endpoint must return examination and subjects without error' );
+
+		$req_ep = new WP_REST_Request( 'GET', '/iaq/v1/practice-sets/exams/' . $first_exam_id );
+		$req_ep->set_param( 'id', $first_exam_id );
+		$ep_res = IAQ_Rest_Api::get_exam_practice_sets( $req_ep )->get_data();
+		assert( isset( $ep_res['subject_hierarchy'] ) && is_array( $ep_res['subject_hierarchy'] ), 'Exam practice sets endpoint must include structured subject_hierarchy' );
+
+		// Simulate partial live DB (only 1 exam & 1 mock category) and confirm ensure_default_examinations_and_categories restores all missing ones idempotently.
+		$t_ex = IAQ_Database::get_table_name( 'examinations' );
+		$t_mc = IAQ_Database::get_table_name( 'mock_categories' );
+		$kept_ex = array_slice( $wpdb->tables[ $t_ex ], 0, 1, true );
+		$kept_mc = array_slice( $wpdb->tables[ $t_mc ], 0, 1, true );
+		$wpdb->tables[ $t_ex ] = $kept_ex;
+		$wpdb->tables[ $t_mc ] = $kept_mc;
+		IAQ_Database::ensure_default_examinations_and_categories();
+		assert( count( $wpdb->tables[ $t_ex ] ) >= 10, 'Default examinations must be restored when only partial exams exist' );
+		assert( count( $wpdb->tables[ $t_mc ] ) >= 10, 'All 10 default mock categories must be restored when only partial categories exist' );
+
+		echo "  [PASS] Examination catalog, hierarchy & partial-DB seed recovery REST endpoint verified\n";
 	}
 
 	private static function test_practice_sets_endpoints() {

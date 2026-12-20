@@ -680,39 +680,8 @@ CREATE TABLE {$table_mock_test_relations} (
 			}
 		}
 
-		// 2. Seed Default Examinations if examinations table is empty.
-		$existing_exams = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table_examinations}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		if ( 0 === $existing_exams ) {
-			$default_exams = array(
-				array( 'name' => 'ICAR AIEEA (UG / PG)', 'code' => 'ICAR-AIEEA', 'desc' => 'All India Entrance Examination for Admission in Agriculture' ),
-				array( 'name' => 'ICAR JRF / SRF / NET', 'code' => 'ICAR-JRF', 'desc' => 'Junior & Senior Research Fellowship and National Eligibility Test' ),
-				array( 'name' => 'ASRB NET Agronomy', 'code' => 'ASRB-AGRO', 'desc' => 'Agricultural Scientists Recruitment Board NET - Agronomy' ),
-				array( 'name' => 'ASRB NET Agricultural Extension', 'code' => 'ASRB-EXT', 'desc' => 'Agricultural Scientists Recruitment Board NET - Agricultural Extension' ),
-				array( 'name' => 'UPCATET PG', 'code' => 'UPCATET-PG', 'desc' => 'Uttar Pradesh Combined Agriculture and Technology Entrance Test' ),
-				array( 'name' => 'CUET PG Agriculture', 'code' => 'CUET-PG', 'desc' => 'Common University Entrance Test PG - Agricultural Sciences' ),
-				array( 'name' => 'State Agriculture PSC (ADO / ADA / AEO)', 'code' => 'STATE-PSC', 'desc' => 'State Public Service Commission Agricultural Officer Examinations' ),
-				array( 'name' => 'IBPS AFO (Agricultural Field Officer)', 'code' => 'IBPS-AFO', 'desc' => 'Institute of Banking Personnel Selection - Specialist Officer Agriculture' ),
-				array( 'name' => 'General Agriculture Mock Examination', 'code' => 'GEN-AGRI', 'desc' => 'Comprehensive practice mock tests for all competitive agricultural examinations' ),
-			);
-
-			$order = 1;
-			foreach ( $default_exams as $ex ) {
-				$wpdb->insert(
-					$table_examinations,
-					array(
-						'name'          => $ex['name'],
-						'slug'          => sanitize_title( $ex['name'] ),
-						'code'          => $ex['code'],
-						'description'   => $ex['desc'],
-						'instructions'  => 'Attempt all questions in accordance with examination guidelines. Negative marking applies where specified.',
-						'display_order' => $order++,
-						'status'        => 'active',
-						'created_at'    => current_time( 'mysql' ),
-					),
-					array( '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s' )
-				);
-			}
-		}
+		// 2. Ensure All Default Competitive Examinations & 10 Mock Categories Exist (idempotent across upgrades).
+		self::ensure_default_examinations_and_categories();
 
 		// 3. Seed Default Subscription Plans (1-Device & 2-Device Tiers) if not already existing.
 		$default_plans = self::get_default_device_tier_plans();
@@ -829,121 +798,7 @@ CREATE TABLE {$table_mock_test_relations} (
 			}
 		}
 
-		// 7. Seed Default Mock Categories (The 10 Main Categories).
-		$table_mock_cats = self::get_table_name( 'mock_categories' );
-		$existing_mc     = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table_mock_cats}" );
-		if ( 0 === $existing_mc ) {
-			$default_mc = array(
-				array(
-					'name'          => '1. ICAR Exams',
-					'slug'          => 'icar-exams',
-					'code'          => 'ICAR',
-					'description'   => 'ICAR AIEEA PG / JRF, ICAR Ph.D. / SRF, and ASRB (ARS & NET) Agricultural Mock Tests.',
-					'icon'          => 'dashicons-awards',
-					'badge_text'    => 'National Entrance',
-					'display_order' => 1,
-				),
-				array(
-					'name'          => '2. CUET',
-					'slug'          => 'cuet',
-					'code'          => 'CUET',
-					'description'   => 'Common University Entrance Test Mock Tests for CUET UG and CUET PG Agricultural Sciences.',
-					'icon'          => 'dashicons-welcome-learn-more',
-					'badge_text'    => 'UG & PG Entrance',
-					'display_order' => 2,
-				),
-				array(
-					'name'          => '3. UP Agriculture Exams',
-					'slug'          => 'up-agriculture-exams',
-					'code'          => 'UP-AGRI',
-					'description'   => 'UPPCS, UPSSSC (AGTA, Sugarcane Officer), UPCATET, and other Uttar Pradesh state agricultural exams.',
-					'icon'          => 'dashicons-location-alt',
-					'badge_text'    => 'UP State Recruitment',
-					'display_order' => 3,
-				),
-				array(
-					'name'          => '4. Teaching Exams',
-					'slug'          => 'teaching-exams',
-					'code'          => 'TEACHING',
-					'description'   => 'TGT, PGT, Assistant Professor, and College Lecturer Competitive Agricultural Mock Tests.',
-					'icon'          => 'dashicons-welcome-write-blog',
-					'badge_text'    => 'TGT / PGT / Faculty',
-					'display_order' => 4,
-				),
-				array(
-					'name'          => '5. Banking & AFO',
-					'slug'          => 'banking-afo',
-					'code'          => 'BANKING',
-					'description'   => 'IBPS AFO (Agricultural Field Officer), NABARD Grade A, and Public Sector Bank Agricultural Specialist Officer exams.',
-					'icon'          => 'dashicons-chart-line',
-					'badge_text'    => 'IBPS / NABARD',
-					'display_order' => 5,
-				),
-				array(
-					'name'          => '6. State Agriculture Exams',
-					'slug'          => 'state-agriculture-exams',
-					'code'          => 'STATE-EXAMS',
-					'description'   => 'State PSC and Agricultural Department recruitments: Rajasthan, MP, Bihar, UP, Maharashtra & more.',
-					'icon'          => 'dashicons-admin-site-alt3',
-					'badge_text'    => 'State PSC & ADO',
-					'display_order' => 6,
-				),
-				array(
-					'name'          => '7. University Entrance',
-					'slug'          => 'university-entrance',
-					'code'          => 'UNIV-ENTRANCE',
-					'description'   => 'State Agricultural Universities (SAUs), PG and Ph.D. Entrance Examination Mock Tests.',
-					'icon'          => 'dashicons-building',
-					'badge_text'    => 'SAUs / PG / Ph.D',
-					'display_order' => 7,
-				),
-				array(
-					'name'          => '8. Subject-Wise Mock Tests',
-					'slug'          => 'subject-wise-mocks',
-					'code'          => 'SUBJECTS',
-					'description'   => 'In-depth Subject-Wise Full Length Tests: Agronomy, Soil Science, Horticulture, Pathology, Entomology & more.',
-					'icon'          => 'dashicons-category',
-					'badge_text'    => '11+ Core Disciplines',
-					'display_order' => 8,
-				),
-				array(
-					'name'          => '9. General Agriculture',
-					'slug'          => 'general-agriculture',
-					'code'          => 'GEN-AGRI',
-					'description'   => 'General Agriculture, Agricultural GK, National Agricultural Current Affairs & Mixed Mock Drills.',
-					'icon'          => 'dashicons-book-alt',
-					'badge_text'    => 'General Drills',
-					'display_order' => 9,
-				),
-				array(
-					'name'          => '10. Other Government Exams',
-					'slug'          => 'other-govt-exams',
-					'code'          => 'OTHER-GOVT',
-					'description'   => 'FCI, CCI, National Seeds Corporation (NSC), IFFCO AGT, KRIBHCO and Central Agri PSUs.',
-					'icon'          => 'dashicons-groups',
-					'badge_text'    => 'PSU & Boards',
-					'display_order' => 10,
-				),
-			);
-
-			foreach ( $default_mc as $cat ) {
-				$wpdb->insert(
-					$table_mock_cats,
-					array(
-						'name'          => $cat['name'],
-						'slug'          => $cat['slug'],
-						'code'          => $cat['code'],
-						'description'   => $cat['description'],
-						'icon'          => $cat['icon'],
-						'badge_text'    => $cat['badge_text'],
-						'display_order' => $cat['display_order'],
-						'status'        => 'active',
-						'created_at'    => current_time( 'mysql' ),
-					),
-					array( '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s' )
-				);
-			}
-		}
+		// 7. Mock Categories are ensured idempotently by ensure_default_examinations_and_categories() above.
 
 		// 8. Seed Default States & Universities.
 		$table_states_univs = self::get_table_name( 'mock_states_universities' );
@@ -1166,6 +1021,230 @@ CREATE TABLE {$table_mock_test_relations} (
 				'features'       => "6 Months Comprehensive Access\n2 Registered Devices\nAll Agricultural Examinations\nPrintable Scorecards & Solutions",
 			),
 		);
+	}
+
+	/**
+	 * Ensure all 10 Mock Categories and default Competitive Examinations exist cleanly without overwriting customizations.
+	 */
+	public static function ensure_default_examinations_and_categories() {
+		global $wpdb;
+		$table_mock_cats     = self::get_table_name( 'mock_categories' );
+		$table_examinations  = self::get_table_name( 'examinations' );
+
+		if ( empty( $table_mock_cats ) || empty( $table_examinations ) ) {
+			return;
+		}
+
+		$default_mc = array(
+			array(
+				'name'          => '1. ICAR Exams',
+				'slug'          => 'icar-exams',
+				'code'          => 'ICAR',
+				'description'   => 'ICAR AIEEA PG / JRF, ICAR Ph.D. / SRF, and ASRB (ARS & NET) Agricultural Mock Tests.',
+				'icon'          => 'dashicons-awards',
+				'badge_text'    => 'National Entrance',
+				'display_order' => 1,
+			),
+			array(
+				'name'          => '2. CUET',
+				'slug'          => 'cuet',
+				'code'          => 'CUET',
+				'description'   => 'Common University Entrance Test Mock Tests for CUET UG and CUET PG Agricultural Sciences.',
+				'icon'          => 'dashicons-welcome-learn-more',
+				'badge_text'    => 'UG & PG Entrance',
+				'display_order' => 2,
+			),
+			array(
+				'name'          => '3. UP Agriculture Exams',
+				'slug'          => 'up-agriculture-exams',
+				'code'          => 'UP-AGRI',
+				'description'   => 'UPPCS, UPSSSC (AGTA, Sugarcane Officer), UPCATET, and other Uttar Pradesh state agricultural exams.',
+				'icon'          => 'dashicons-location-alt',
+				'badge_text'    => 'UP State Recruitment',
+				'display_order' => 3,
+			),
+			array(
+				'name'          => '4. Teaching Exams',
+				'slug'          => 'teaching-exams',
+				'code'          => 'TEACHING',
+				'description'   => 'TGT, PGT, Assistant Professor, and College Lecturer Competitive Agricultural Mock Tests.',
+				'icon'          => 'dashicons-welcome-write-blog',
+				'badge_text'    => 'TGT / PGT / Faculty',
+				'display_order' => 4,
+			),
+			array(
+				'name'          => '5. Banking & AFO',
+				'slug'          => 'banking-afo',
+				'code'          => 'BANKING',
+				'description'   => 'IBPS AFO (Agricultural Field Officer), NABARD Grade A, and Public Sector Bank Agricultural Specialist Officer exams.',
+				'icon'          => 'dashicons-chart-line',
+				'badge_text'    => 'IBPS / NABARD',
+				'display_order' => 5,
+			),
+			array(
+				'name'          => '6. State Agriculture Exams',
+				'slug'          => 'state-agriculture-exams',
+				'code'          => 'STATE-EXAMS',
+				'description'   => 'State PSC and Agricultural Department recruitments: Rajasthan, MP, Bihar, UP, Maharashtra & more.',
+				'icon'          => 'dashicons-admin-site-alt3',
+				'badge_text'    => 'State PSC & ADO',
+				'display_order' => 6,
+			),
+			array(
+				'name'          => '7. University Entrance',
+				'slug'          => 'university-entrance',
+				'code'          => 'UNIV-ENTRANCE',
+				'description'   => 'State Agricultural Universities (SAUs), PG and Ph.D. Entrance Examination Mock Tests.',
+				'icon'          => 'dashicons-building',
+				'badge_text'    => 'SAUs / PG / Ph.D',
+				'display_order' => 7,
+			),
+			array(
+				'name'          => '8. Subject-Wise Mock Tests',
+				'slug'          => 'subject-wise-mocks',
+				'code'          => 'SUBJECTS',
+				'description'   => 'In-depth Subject-Wise Full Length Tests: Agronomy, Soil Science, Horticulture, Pathology, Entomology & more.',
+				'icon'          => 'dashicons-category',
+				'badge_text'    => '11+ Core Disciplines',
+				'display_order' => 8,
+			),
+			array(
+				'name'          => '9. General Agriculture',
+				'slug'          => 'general-agriculture',
+				'code'          => 'GEN-AGRI',
+				'description'   => 'General Agriculture, Agricultural GK, National Agricultural Current Affairs & Mixed Mock Drills.',
+				'icon'          => 'dashicons-book-alt',
+				'badge_text'    => 'General Drills',
+				'display_order' => 9,
+			),
+			array(
+				'name'          => '10. Other Government Exams',
+				'slug'          => 'other-govt-exams',
+				'code'          => 'OTHER-GOVT',
+				'description'   => 'FCI, CCI, National Seeds Corporation (NSC), IFFCO AGT, KRIBHCO and Central Agri PSUs.',
+				'icon'          => 'dashicons-groups',
+				'badge_text'    => 'PSU & Boards',
+				'display_order' => 10,
+			),
+		);
+
+		$existing_mc_rows = $wpdb->get_results( "SELECT id, slug, code FROM {$table_mock_cats}" );
+		$mc_by_slug       = array();
+		if ( is_array( $existing_mc_rows ) ) {
+			foreach ( $existing_mc_rows as $mc ) {
+				if ( ! empty( $mc->slug ) ) {
+					$mc_by_slug[ $mc->slug ] = (int) $mc->id;
+				}
+			}
+		}
+
+		foreach ( $default_mc as $cat ) {
+			if ( ! isset( $mc_by_slug[ $cat['slug'] ] ) ) {
+				$wpdb->insert(
+					$table_mock_cats,
+					array(
+						'name'          => $cat['name'],
+						'slug'          => $cat['slug'],
+						'code'          => $cat['code'],
+						'description'   => $cat['description'],
+						'icon'          => $cat['icon'],
+						'badge_text'    => $cat['badge_text'],
+						'display_order' => $cat['display_order'],
+						'status'        => 'active',
+						'created_at'    => current_time( 'mysql' ),
+					),
+					array( '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%s', '%s' )
+				);
+				if ( $wpdb->insert_id ) {
+					$mc_by_slug[ $cat['slug'] ] = (int) $wpdb->insert_id;
+				}
+			}
+		}
+
+		$default_exams = array(
+			array( 'name' => 'ICAR AIEEA (UG / PG)', 'code' => 'ICAR-AIEEA', 'slug' => 'icar-aieea', 'cat_slug' => 'icar-exams', 'order' => 1, 'desc' => 'All India Entrance Examination for Admission in Agriculture' ),
+			array( 'name' => 'ICAR JRF / SRF / NET', 'code' => 'ICAR-JRF', 'slug' => 'icar-jrf', 'cat_slug' => 'icar-exams', 'order' => 2, 'desc' => 'Junior & Senior Research Fellowship and National Eligibility Test' ),
+			array( 'name' => 'ICAR SRF (Senior Research Fellowship)', 'code' => 'ICAR-SRF', 'slug' => 'icar-srf', 'cat_slug' => 'icar-exams', 'order' => 3, 'desc' => 'ICAR All India Competitive Examination for Ph.D. Admission & Senior Research Fellowship' ),
+			array( 'name' => 'ICAR NET / ASRB NET', 'code' => 'ICAR-NET', 'slug' => 'icar-net', 'cat_slug' => 'icar-exams', 'order' => 4, 'desc' => 'Agricultural Scientists Recruitment Board National Eligibility Test' ),
+			array( 'name' => 'ASRB NET Agronomy', 'code' => 'ASRB-AGRO', 'slug' => 'asrb-net-agronomy', 'cat_slug' => 'icar-exams', 'order' => 5, 'desc' => 'Agricultural Scientists Recruitment Board NET - Agronomy' ),
+			array( 'name' => 'ASRB NET Agricultural Extension', 'code' => 'ASRB-EXT', 'slug' => 'asrb-net-agricultural-extension', 'cat_slug' => 'icar-exams', 'order' => 6, 'desc' => 'Agricultural Scientists Recruitment Board NET - Agricultural Extension' ),
+			array( 'name' => 'CUET PG Agriculture', 'code' => 'CUET-PG', 'slug' => 'cuet-pg-agriculture', 'cat_slug' => 'cuet', 'order' => 7, 'desc' => 'Common University Entrance Test PG - Agricultural Sciences' ),
+			array( 'name' => 'CUET UG Agriculture', 'code' => 'CUET-UG', 'slug' => 'cuet-ug-agriculture', 'cat_slug' => 'cuet', 'order' => 8, 'desc' => 'Common University Entrance Test UG - B.Sc. Agriculture' ),
+			array( 'name' => 'UPCATET PG', 'code' => 'UPCATET-PG', 'slug' => 'upcatet-pg', 'cat_slug' => 'up-agriculture-exams', 'order' => 9, 'desc' => 'Uttar Pradesh Combined Agriculture and Technology Entrance Test' ),
+			array( 'name' => 'UP Agriculture Exams (UPPCS / UPSSSC AGTA)', 'code' => 'UP-AGRI', 'slug' => 'up-agriculture-exams', 'cat_slug' => 'up-agriculture-exams', 'order' => 10, 'desc' => 'UPPSC, UPSSSC Technical Assistant (AGTA), and Sugarcane Officer Exams' ),
+			array( 'name' => 'State Agriculture PSC (ADO / ADA / AEO)', 'code' => 'STATE-PSC', 'slug' => 'state-agriculture-psc', 'cat_slug' => 'state-agriculture-exams', 'order' => 11, 'desc' => 'State Public Service Commission Agricultural Officer Examinations' ),
+			array( 'name' => 'IBPS AFO (Agricultural Field Officer)', 'code' => 'IBPS-AFO', 'slug' => 'ibps-afo', 'cat_slug' => 'banking-afo', 'order' => 12, 'desc' => 'Institute of Banking Personnel Selection - Specialist Officer Agriculture' ),
+			array( 'name' => 'NABARD Grade A & B', 'code' => 'NABARD', 'slug' => 'nabard-grade-a-b', 'cat_slug' => 'banking-afo', 'order' => 13, 'desc' => 'National Bank for Agriculture and Rural Development Assistant Manager Exams' ),
+			array( 'name' => 'Teaching Exams (TGT / PGT / Assistant Professor)', 'code' => 'TEACHING', 'slug' => 'teaching-agriculture-exams', 'cat_slug' => 'teaching-exams', 'order' => 14, 'desc' => 'TGT, PGT, and Agricultural College Lecturer Recruitment Examinations' ),
+			array( 'name' => 'Other Government Exams (FCI / NSC / IFFCO / KRIBHCO)', 'code' => 'OTHER-GOVT', 'slug' => 'other-govt-agri-exams', 'cat_slug' => 'other-govt-exams', 'order' => 15, 'desc' => 'FCI Technical, National Seeds Corporation, IFFCO AGT, and KRIBHCO Exams' ),
+			array( 'name' => 'General Agriculture Competitive Examination', 'code' => 'GEN-AGRI', 'slug' => 'general-agriculture-exam', 'cat_slug' => 'general-agriculture', 'order' => 16, 'desc' => 'Comprehensive practice sets and tests across all competitive agricultural examinations' ),
+		);
+
+		$existing_exams_rows = $wpdb->get_results( "SELECT id, code, slug, status, category_id FROM {$table_examinations}" );
+		$exams_by_code       = array();
+		$exams_by_slug       = array();
+		if ( is_array( $existing_exams_rows ) ) {
+			foreach ( $existing_exams_rows as $exr ) {
+				if ( ! empty( $exr->code ) ) {
+					$exams_by_code[ strtoupper( trim( $exr->code ) ) ] = $exr;
+				}
+				if ( ! empty( $exr->slug ) ) {
+					$exams_by_slug[ strtolower( trim( $exr->slug ) ) ] = $exr;
+				}
+			}
+		}
+
+		foreach ( $default_exams as $ex ) {
+			$code_key = strtoupper( $ex['code'] );
+			$slug_key = strtolower( $ex['slug'] );
+			$cat_id   = isset( $mc_by_slug[ $ex['cat_slug'] ] ) ? $mc_by_slug[ $ex['cat_slug'] ] : null;
+
+			$matched = isset( $exams_by_code[ $code_key ] ) ? $exams_by_code[ $code_key ] : ( isset( $exams_by_slug[ $slug_key ] ) ? $exams_by_slug[ $slug_key ] : null );
+
+			if ( $matched ) {
+				$updates = array();
+				if ( empty( $matched->status ) || ! in_array( $matched->status, array( 'active', 'inactive', 'archived' ), true ) ) {
+					$updates['status'] = 'active';
+				}
+				if ( empty( $matched->category_id ) && $cat_id ) {
+					$updates['category_id'] = $cat_id;
+				}
+				if ( ! empty( $updates ) ) {
+					$wpdb->update( $table_examinations, $updates, array( 'id' => (int) $matched->id ) );
+				}
+				continue;
+			}
+
+			$insert_slug = $ex['slug'];
+			if ( isset( $exams_by_slug[ $insert_slug ] ) ) {
+				$insert_slug .= '-' . strtolower( $ex['code'] );
+			}
+
+			$wpdb->insert(
+				$table_examinations,
+				array(
+					'name'          => $ex['name'],
+					'slug'          => $insert_slug,
+					'code'          => $ex['code'],
+					'description'   => $ex['desc'],
+					'instructions'  => 'Attempt all questions in accordance with examination guidelines. Negative marking applies where specified.',
+					'category_id'   => $cat_id,
+					'display_order' => $ex['order'],
+					'status'        => 'active',
+					'created_at'    => current_time( 'mysql' ),
+				),
+				array( '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%s', '%s' )
+			);
+			$exams_by_code[ $code_key ]    = (object) array( 'id' => (int) $wpdb->insert_id, 'status' => 'active' );
+			$exams_by_slug[ $insert_slug ] = $exams_by_code[ $code_key ];
+		}
+
+		if ( class_exists( 'IAQ_Examinations' ) && method_exists( 'IAQ_Examinations', 'clear_cache' ) ) {
+			IAQ_Examinations::clear_cache();
+		}
+		if ( class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'flush_catalog_transients' ) ) {
+			IAQ_Rest_Api::flush_catalog_transients();
+		}
 	}
 
 	/**

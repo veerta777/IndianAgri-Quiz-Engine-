@@ -152,7 +152,13 @@ class IAQ_Examinations {
 		$desc    = ! empty( $data['description'] ) ? sanitize_textarea_field( $data['description'] ) : '';
 		$inst    = ! empty( $data['instructions'] ) ? wp_kses_post( $data['instructions'] ) : '';
 		$order   = isset( $data['sort_order'] ) ? intval( $data['sort_order'] ) : ( isset( $data['display_order'] ) ? intval( $data['display_order'] ) : 0 );
-		$status  = ! empty( $data['status'] ) && in_array( $data['status'], array( 'active', 'inactive', 'archived' ), true ) ? $data['status'] : 'active';
+		$raw_status = ! empty( $data['status'] ) ? sanitize_key( $data['status'] ) : 'active';
+		if ( 'published' === $raw_status ) {
+			$raw_status = 'active';
+		} elseif ( 'draft' === $raw_status ) {
+			$raw_status = 'inactive';
+		}
+		$status  = in_array( $raw_status, array( 'active', 'inactive', 'archived' ), true ) ? $raw_status : 'active';
 
 		if ( empty( $code ) ) {
 			return new WP_Error( 'missing_code', __( 'Examination code is required.', 'indianagri-quiz-engine' ) );
@@ -195,12 +201,18 @@ class IAQ_Examinations {
 			$payload['updated_at'] = current_time( 'mysql' );
 			$wpdb->update( $table_name, $payload, array( 'id' => $exam_id ) );
 			self::clear_cache( $exam_id );
+			if ( class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'flush_catalog_transients' ) ) {
+				IAQ_Rest_Api::flush_catalog_transients();
+			}
 			return $exam_id;
 		}
 
 		$payload['created_at'] = current_time( 'mysql' );
 		$wpdb->insert( $table_name, $payload );
 		self::clear_cache();
+		if ( class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'flush_catalog_transients' ) ) {
+			IAQ_Rest_Api::flush_catalog_transients();
+		}
 		return (int) $wpdb->insert_id;
 	}
 
@@ -242,16 +254,20 @@ class IAQ_Examinations {
 		self::clear_cache( $exam_id );
 
 		if ( $permanent ) {
-			return (bool) $wpdb->delete( $table_name, array( 'id' => $exam_id ), array( '%d' ) );
+			$res = (bool) $wpdb->delete( $table_name, array( 'id' => $exam_id ), array( '%d' ) );
+		} else {
+			$res = (bool) $wpdb->update(
+				$table_name,
+				array( 'status' => 'archived', 'updated_at' => current_time( 'mysql' ) ),
+				array( 'id' => $exam_id ),
+				array( '%s', '%s' ),
+				array( '%d' )
+			);
 		}
-
-		return (bool) $wpdb->update(
-			$table_name,
-			array( 'status' => 'archived', 'updated_at' => current_time( 'mysql' ) ),
-			array( 'id' => $exam_id ),
-			array( '%s', '%s' ),
-			array( '%d' )
-		);
+		if ( class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'flush_catalog_transients' ) ) {
+			IAQ_Rest_Api::flush_catalog_transients();
+		}
+		return $res;
 	}
 
 	/**
@@ -281,6 +297,10 @@ class IAQ_Examinations {
 			array( '%s', '%s' ),
 			array( '%d' )
 		);
+
+		if ( class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'flush_catalog_transients' ) ) {
+			IAQ_Rest_Api::flush_catalog_transients();
+		}
 
 		return $new_status;
 	}

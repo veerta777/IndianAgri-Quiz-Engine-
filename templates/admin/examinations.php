@@ -713,10 +713,11 @@ $exams     = IAQ_Examinations::get_examinations();
 
 						<div class="iaq-form-group">
 							<label for="exam-status"><?php esc_html_e( 'Status', 'indianagri-quiz-engine' ); ?></label>
+							<?php $selected_exam_status = $edit_exam && ! empty( $edit_exam->status ) ? $edit_exam->status : 'active'; ?>
 							<select name="status" id="exam-status" class="iaq-select iaq-full-width">
-								<option value="published" <?php selected( $edit_exam ? $edit_exam->status : 'published', 'published' ); ?>><?php esc_html_e( 'Published (Live)', 'indianagri-quiz-engine' ); ?></option>
-								<option value="draft" <?php selected( $edit_exam ? $edit_exam->status : '', 'draft' ); ?>><?php esc_html_e( 'Draft (Hidden)', 'indianagri-quiz-engine' ); ?></option>
-								<option value="archived" <?php selected( $edit_exam ? $edit_exam->status : '', 'archived' ); ?>><?php esc_html_e( 'Archived', 'indianagri-quiz-engine' ); ?></option>
+								<option value="active" <?php selected( $selected_exam_status, 'active' ); ?>><?php esc_html_e( 'Active (Live)', 'indianagri-quiz-engine' ); ?></option>
+								<option value="inactive" <?php selected( $selected_exam_status, 'inactive' ); ?>><?php esc_html_e( 'Inactive (Hidden)', 'indianagri-quiz-engine' ); ?></option>
+								<option value="archived" <?php selected( $selected_exam_status, 'archived' ); ?>><?php esc_html_e( 'Archived', 'indianagri-quiz-engine' ); ?></option>
 							</select>
 						</div>
 
