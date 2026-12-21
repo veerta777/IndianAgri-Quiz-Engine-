@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_styles.dart';
 import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/display_mode_toggle.dart';
 import '../../../core/widgets/language_toggle.dart';
 import '../../auth/auth_provider.dart';
 import '../../auth/screens/login_screen.dart';
@@ -160,16 +161,46 @@ class ProfileScreen extends StatelessWidget {
               decoration: AppStyles.cardDecoration(context),
               child: Column(
                 children: [
-                  ListTile(
-                    leading: const Icon(Icons.translate, color: AppColors.primary),
-                    title: const Text('Language (English / हिन्दी)'),
-                    trailing: const LanguageToggle(),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            const Icon(Icons.brightness_6_rounded, color: AppColors.primary, size: 22),
+                            const SizedBox(width: 14),
+                            Text(
+                              'Display Mode',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimaryOf(context),
+                              ),
+                            ),
+                            const Spacer(),
+                            Text(
+                              'Study • Light • Dark',
+                              style: TextStyle(fontSize: 11.5, color: AppColors.textSecondaryOf(context)),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        const DisplayModeToggle(compact: false),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  const ListTile(
+                    leading: Icon(Icons.translate, color: AppColors.primary),
+                    title: Text('Language (English / हिन्दी)'),
+                    trailing: LanguageToggle(),
                   ),
                   const Divider(height: 1),
                   ListTile(
                     leading: const Icon(Icons.system_update_alt, color: AppColors.primary),
                     title: const Text('App Updates & Release Notes'),
-                    subtitle: const Text('v1.0.0 • Tap to check for latest updates', style: TextStyle(fontSize: 12, color: AppColors.textSecondaryLight)),
+                    subtitle: Text('v1.1.0 • Tap to check for latest updates', style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context))),
                     trailing: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(

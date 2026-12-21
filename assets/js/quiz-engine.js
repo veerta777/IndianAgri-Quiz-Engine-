@@ -3379,6 +3379,30 @@
 
 			window.location.href = checkoutUrl;
 		});
+
+		// Study / Light / Dark Display Mode switcher (persisted across plugin pages).
+		function applyIaqDisplayMode(mode) {
+			var normalized = (mode === 'study' || mode === 'dark') ? mode : 'light';
+			document.documentElement.setAttribute('data-iaq-display-mode', normalized);
+			try {
+				localStorage.setItem('iaq_display_mode', normalized);
+			} catch (e) {}
+			$('[data-iaq-mode-btn]').removeClass('is-active');
+			$('[data-iaq-mode-btn="' + normalized + '"]').addClass('is-active');
+		}
+		window.iaqSetDisplayMode = applyIaqDisplayMode;
+
+		var savedDisplayMode = 'light';
+		try {
+			savedDisplayMode = localStorage.getItem('iaq_display_mode') || document.documentElement.getAttribute('data-iaq-display-mode') || 'light';
+		} catch (e) {}
+		applyIaqDisplayMode(savedDisplayMode);
+
+		$(document).on('click', '[data-iaq-mode-btn]', function (e) {
+			e.preventDefault();
+			var mode = ($(this).attr('data-iaq-mode-btn') || 'light').toString();
+			applyIaqDisplayMode(mode);
+		});
 	});
 
 })(jQuery);

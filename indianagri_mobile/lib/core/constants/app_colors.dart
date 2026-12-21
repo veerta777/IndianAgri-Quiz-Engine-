@@ -39,6 +39,50 @@ class AppColors {
   static const Color cardBorderDark = Color(0xFF334155);
   static const Color dividerDark = Color(0xFF334155);
 
+  // Backgrounds & Surfaces (Study — warm eye-comfort sepia)
+  static const Color backgroundStudy = Color(0xFFFBF6EA);
+  static const Color surfaceStudy = Color(0xFFFFFDF7);
+  static const Color cardBorderStudy = Color(0xFFE5DAC2);
+  static const Color studyTintBg = Color(0xFFF3EAD6);
+  static const Color textPrimaryStudy = Color(0xFF292524);
+  static const Color textSecondaryStudy = Color(0xFF57534E);
+
+  static bool isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  static bool isStudy(BuildContext context) =>
+      Theme.of(context).scaffoldBackgroundColor == backgroundStudy;
+
+  static Color canvasOf(BuildContext context) {
+    if (isDark(context)) return backgroundDark;
+    if (isStudy(context)) return backgroundStudy;
+    return Colors.white;
+  }
+
+  static Color surfaceOf(BuildContext context) {
+    if (isDark(context)) return surfaceDark;
+    if (isStudy(context)) return surfaceStudy;
+    return surfaceLight;
+  }
+
+  static Color borderOf(BuildContext context) {
+    if (isDark(context)) return cardBorderDark;
+    if (isStudy(context)) return cardBorderStudy;
+    return cardBorderLight;
+  }
+
+  static Color textPrimaryOf(BuildContext context) {
+    if (isDark(context)) return textPrimaryDark;
+    if (isStudy(context)) return textPrimaryStudy;
+    return textPrimaryLight;
+  }
+
+  static Color textSecondaryOf(BuildContext context) {
+    if (isDark(context)) return textSecondaryDark;
+    if (isStudy(context)) return textSecondaryStudy;
+    return textSecondaryLight;
+  }
+
   // Text Colors
   static const Color textPrimaryLight = Color(0xFF0F172A);
   static const Color textSecondaryLight = Color(0xFF64748B);

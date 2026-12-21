@@ -5081,14 +5081,25 @@ body.iaq-portal-active {
 }
 
 .iaq-logo-icon-box {
-	width: 36px;
-	height: 36px;
-	background: rgba(255, 255, 255, 0.18);
-	border: 1px solid rgba(255, 255, 255, 0.3);
-	border-radius: 9px;
+	width: 40px;
+	height: 40px;
+	background: #ffffff;
+	border: 1px solid rgba(255, 255, 255, 0.4);
+	border-radius: 10px;
+	padding: 2px;
+	overflow: hidden;
 	display: flex;
 	align-items: center;
 	justify-content: center;
+	flex-shrink: 0;
+}
+
+.iaq-brand-logo-img {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	border-radius: 8px;
+	display: block;
 }
 
 .iaq-logo-text-block {
@@ -14305,6 +14316,204 @@ body.iaq-noscroll-mobile {
 	.iaq-subscribe-helper {
 		font-size: 12px;
 	}
+}
+
+/* ============================================================================
+   DISPLAY MODE SWITCHER (STUDY / LIGHT / DARK)
+   ============================================================================ */
+.iaq-display-mode-group {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	border-radius: 999px;
+	background: rgba(15, 23, 42, 0.06);
+	border: 1px solid rgba(15, 23, 42, 0.12);
+	flex-shrink: 0;
+}
+
+.iaq-dash-topbar .iaq-display-mode-group,
+.iaq-exam-topbar .iaq-display-mode-group,
+.iaq-crs-player-topbar .iaq-display-mode-group {
+	background: rgba(255, 255, 255, 0.14);
+	border-color: rgba(255, 255, 255, 0.25);
+}
+
+.iaq-mode-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 5px 10px;
+	border: none;
+	border-radius: 999px;
+	background: transparent;
+	color: #334155;
+	font-size: 11.5px;
+	font-weight: 600;
+	font-family: inherit;
+	cursor: pointer;
+	line-height: 1.1;
+	transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.iaq-dash-topbar .iaq-mode-btn,
+.iaq-exam-topbar .iaq-mode-btn,
+.iaq-crs-player-topbar .iaq-mode-btn {
+	color: rgba(255, 255, 255, 0.86);
+}
+
+.iaq-mode-btn:hover {
+	background: rgba(255, 255, 255, 0.18);
+}
+
+.iaq-mode-btn.is-active {
+	background: #ffffff !important;
+	color: #08783F !important;
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+
+@media (max-width: 640px) {
+	.iaq-mode-btn span {
+		display: none;
+	}
+	.iaq-mode-btn {
+		padding: 6px 8px;
+	}
+}
+
+/* ============================================================================
+   STUDY MODE (WARM SEPIA EYE-COMFORT PALETTE)
+   ============================================================================ */
+html[data-iaq-display-mode="study"] .iaq-student-portal,
+html[data-iaq-display-mode="study"] .iaq-dash-main,
+html[data-iaq-display-mode="study"] .iaq-portal-wrapper,
+html[data-iaq-display-mode="study"] .iaq-ps-wrapper,
+html[data-iaq-display-mode="study"] .iaq-mt-wrapper,
+html[data-iaq-display-mode="study"] .iaq-pyq-wrapper {
+	background-color: #fbf6ea !important;
+	color: #292524 !important;
+}
+
+html[data-iaq-display-mode="study"] .iaq-dash-sidebar,
+html[data-iaq-display-mode="study"] .iaq-portal-card,
+html[data-iaq-display-mode="study"] .iaq-sd-hero-card,
+html[data-iaq-display-mode="study"] .iaq-sd-stat-tile,
+html[data-iaq-display-mode="study"] .iaq-sd-pathway-card,
+html[data-iaq-display-mode="study"] .iaq-folder-card,
+html[data-iaq-display-mode="study"] .iaq-quiz-card,
+html[data-iaq-display-mode="study"] .iaq-ps-book-hero-card,
+html[data-iaq-display-mode="study"] .iaq-ps-catalog-card,
+html[data-iaq-display-mode="study"] .iaq-ps-chapter-card,
+html[data-iaq-display-mode="study"] .iaq-mt-category-card,
+html[data-iaq-display-mode="study"] .iaq-mt-cat-card,
+html[data-iaq-display-mode="study"] .iaq-mt-exam-card,
+html[data-iaq-display-mode="study"] .iaq-question-card,
+html[data-iaq-display-mode="study"] .iaq-exam-palette,
+html[data-iaq-display-mode="study"] .iaq-question-meta-bar,
+html[data-iaq-display-mode="study"] .iaq-plan-card,
+html[data-iaq-display-mode="study"] .iaq-selectable-plan-card {
+	background-color: #fffdf7 !important;
+	border-color: #e5dac2 !important;
+	color: #292524 !important;
+}
+
+html[data-iaq-display-mode="study"] .iaq-option-label {
+	background-color: #fbf6ea !important;
+	border-color: #e5dac2 !important;
+	color: #292524 !important;
+}
+
+html[data-iaq-display-mode="study"] .iaq-sd-stat-lbl,
+html[data-iaq-display-mode="study"] .iaq-sd-section-sub,
+html[data-iaq-display-mode="study"] .iaq-side-link {
+	color: #57534e !important;
+}
+
+/* ============================================================================
+   DARK MODE (NIGHT FOCUS SLATE PALETTE)
+   ============================================================================ */
+html[data-iaq-display-mode="dark"] .iaq-student-portal,
+html[data-iaq-display-mode="dark"] .iaq-dash-main,
+html[data-iaq-display-mode="dark"] .iaq-portal-wrapper,
+html[data-iaq-display-mode="dark"] .iaq-ps-wrapper,
+html[data-iaq-display-mode="dark"] .iaq-mt-wrapper,
+html[data-iaq-display-mode="dark"] .iaq-pyq-wrapper {
+	background-color: #0f172a !important;
+	color: #f1f5f9 !important;
+}
+
+html[data-iaq-display-mode="dark"] .iaq-dash-sidebar,
+html[data-iaq-display-mode="dark"] .iaq-portal-card,
+html[data-iaq-display-mode="dark"] .iaq-sd-hero-card,
+html[data-iaq-display-mode="dark"] .iaq-sd-stat-tile,
+html[data-iaq-display-mode="dark"] .iaq-sd-pathway-card,
+html[data-iaq-display-mode="dark"] .iaq-folder-card,
+html[data-iaq-display-mode="dark"] .iaq-quiz-card,
+html[data-iaq-display-mode="dark"] .iaq-ps-book-hero-card,
+html[data-iaq-display-mode="dark"] .iaq-ps-catalog-card,
+html[data-iaq-display-mode="dark"] .iaq-ps-chapter-card,
+html[data-iaq-display-mode="dark"] .iaq-mt-category-card,
+html[data-iaq-display-mode="dark"] .iaq-mt-cat-card,
+html[data-iaq-display-mode="dark"] .iaq-mt-exam-card,
+html[data-iaq-display-mode="dark"] .iaq-question-card,
+html[data-iaq-display-mode="dark"] .iaq-exam-palette,
+html[data-iaq-display-mode="dark"] .iaq-question-meta-bar,
+html[data-iaq-display-mode="dark"] .iaq-plan-card,
+html[data-iaq-display-mode="dark"] .iaq-selectable-plan-card {
+	background-color: #1e293b !important;
+	border-color: #334155 !important;
+	color: #f1f5f9 !important;
+}
+
+html[data-iaq-display-mode="dark"] .iaq-portal-card h1,
+html[data-iaq-display-mode="dark"] .iaq-portal-card h2,
+html[data-iaq-display-mode="dark"] .iaq-portal-card h3,
+html[data-iaq-display-mode="dark"] .iaq-sd-section-title,
+html[data-iaq-display-mode="dark"] .iaq-sd-stat-num,
+html[data-iaq-display-mode="dark"] .iaq-sd-pathway-title,
+html[data-iaq-display-mode="dark"] .iaq-ps-page-title,
+html[data-iaq-display-mode="dark"] .iaq-ps-cat-title,
+html[data-iaq-display-mode="dark"] .iaq-ps-cat-title a,
+html[data-iaq-display-mode="dark"] .iaq-mt-cat-title a,
+html[data-iaq-display-mode="dark"] .iaq-mt-exam-title a,
+html[data-iaq-display-mode="dark"] .iaq-question-text {
+	color: #f8fafc !important;
+}
+
+html[data-iaq-display-mode="dark"] .iaq-sd-stat-lbl,
+html[data-iaq-display-mode="dark"] .iaq-sd-section-sub,
+html[data-iaq-display-mode="dark"] .iaq-sd-pathway-desc,
+html[data-iaq-display-mode="dark"] .iaq-side-link,
+html[data-iaq-display-mode="dark"] .iaq-ps-cat-desc,
+html[data-iaq-display-mode="dark"] .iaq-mt-cat-desc,
+html[data-iaq-display-mode="dark"] .iaq-mt-exam-desc {
+	color: #cbd5e1 !important;
+}
+
+html[data-iaq-display-mode="dark"] .iaq-option-label {
+	background-color: #0f172a !important;
+	border-color: #334155 !important;
+	color: #f1f5f9 !important;
+}
+
+html[data-iaq-display-mode="dark"] .iaq-option-label:hover {
+	border-color: #22c55e !important;
+	background-color: #16253b !important;
+}
+
+html[data-iaq-display-mode="dark"] .iaq-side-link:hover,
+html[data-iaq-display-mode="dark"] .iaq-side-nav-item.is-active .iaq-side-link {
+	background-color: rgba(34, 197, 94, 0.16) !important;
+	color: #4ade80 !important;
+}
+
+html[data-iaq-display-mode="dark"] input,
+html[data-iaq-display-mode="dark"] select,
+html[data-iaq-display-mode="dark"] .iaq-ps-live-search-input,
+html[data-iaq-display-mode="dark"] .iaq-mt-search-input {
+	background-color: #0f172a !important;
+	border-color: #334155 !important;
+	color: #f8fafc !important;
 }
 
 

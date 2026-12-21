@@ -1188,3 +1188,73 @@
     height: auto;
     border-radius: 10px;
 }
+
+/* ============================================================================
+   COURSES DISPLAY MODE (STUDY / LIGHT / DARK)
+   ============================================================================ */
+html[data-iaq-display-mode="study"] .iaq-crs-wrap,
+html[data-iaq-display-mode="study"] .iaq-crs-reader-layout {
+    background-color: #fbf6ea !important;
+    color: #292524 !important;
+}
+
+html[data-iaq-display-mode="study"] .iaq-crs-card,
+html[data-iaq-display-mode="study"] .iaq-crs-acc-card,
+html[data-iaq-display-mode="study"] .iaq-crs-acc-head,
+html[data-iaq-display-mode="study"] .iaq-crs-article-card,
+html[data-iaq-display-mode="study"] .iaq-crs-reader-sidebar,
+html[data-iaq-display-mode="study"] .iaq-crs-pdf-card,
+html[data-iaq-display-mode="study"] .iaq-crs-banner {
+    background-color: #fffdf7 !important;
+    border-color: #e5dac2 !important;
+    color: #292524 !important;
+}
+
+html[data-iaq-display-mode="study"] .iaq-crs-article-body,
+html[data-iaq-display-mode="study"] .iaq-crs-notes-body,
+html[data-iaq-display-mode="study"] .iaq-crs-acc-row {
+    color: #292524 !important;
+}
+
+html[data-iaq-display-mode="dark"] .iaq-crs-wrap,
+html[data-iaq-display-mode="dark"] .iaq-crs-reader-layout {
+    background-color: #0f172a !important;
+    color: #f1f5f9 !important;
+}
+
+html[data-iaq-display-mode="dark"] .iaq-crs-card,
+html[data-iaq-display-mode="dark"] .iaq-crs-acc-card,
+html[data-iaq-display-mode="dark"] .iaq-crs-acc-head,
+html[data-iaq-display-mode="dark"] .iaq-crs-article-card,
+html[data-iaq-display-mode="dark"] .iaq-crs-reader-sidebar,
+html[data-iaq-display-mode="dark"] .iaq-crs-pdf-card,
+html[data-iaq-display-mode="dark"] .iaq-crs-banner,
+html[data-iaq-display-mode="dark"] .iaq-crs-lock-card {
+    background-color: #1e293b !important;
+    border-color: #334155 !important;
+    color: #f1f5f9 !important;
+}
+
+html[data-iaq-display-mode="dark"] .iaq-crs-title,
+html[data-iaq-display-mode="dark"] .iaq-crs-article-title,
+html[data-iaq-display-mode="dark"] .iaq-crs-acc-title,
+html[data-iaq-display-mode="dark"] .iaq-crs-article-body,
+html[data-iaq-display-mode="dark"] .iaq-crs-notes-body,
+html[data-iaq-display-mode="dark"] .iaq-crs-acc-row {
+    color: #f1f5f9 !important;
+}
+
+html[data-iaq-display-mode="dark"] .iaq-crs-sub,
+html[data-iaq-display-mode="dark"] .iaq-crs-acc-right,
+html[data-iaq-display-mode="dark"] .iaq-crs-side-topic {
+    color: #cbd5e1 !important;
+}
+
+html[data-iaq-display-mode="dark"] .iaq-crs-acc-unit-lbl {
+    background-color: #0f172a !important;
+    color: #4ade80 !important;
+}
+
+html[data-iaq-display-mode="dark"] .iaq-crs-acc-row:hover {
+    background-color: #273549 !important;
+}

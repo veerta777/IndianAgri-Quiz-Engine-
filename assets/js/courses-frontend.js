@@ -199,4 +199,28 @@
             $btn.prop('disabled', false);
         });
     });
+
+    // Display Mode sync for standalone [iaq_courses] pages when quiz-engine.js is not loaded.
+    function syncCourseDisplayMode(mode) {
+        var m = (mode === 'study' || mode === 'dark') ? mode : 'light';
+        document.documentElement.setAttribute('data-iaq-display-mode', m);
+        try {
+            localStorage.setItem('iaq_display_mode', m);
+        } catch (e) {}
+        $('[data-iaq-mode-btn]').removeClass('is-active');
+        $('[data-iaq-mode-btn="' + m + '"]').addClass('is-active');
+    }
+
+    if (typeof window.iaqSetDisplayMode !== 'function') {
+        window.iaqSetDisplayMode = syncCourseDisplayMode;
+        var initialMode = 'light';
+        try {
+            initialMode = localStorage.getItem('iaq_display_mode') || document.documentElement.getAttribute('data-iaq-display-mode') || 'light';
+        } catch (e) {}
+        syncCourseDisplayMode(initialMode);
+        $(document).on('click', '[data-iaq-mode-btn]', function (e) {
+            e.preventDefault();
+            syncCourseDisplayMode($(this).attr('data-iaq-mode-btn') || 'light');
+        });
+    }
 })(jQuery);

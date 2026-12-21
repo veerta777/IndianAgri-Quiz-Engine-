@@ -27,6 +27,11 @@ $is_practice_mode = class_exists( 'IAQ_Quiz_Builder' ) ? IAQ_Quiz_Builder::is_pr
 		</div>
 
 		<div class="iaq-topbar-controls">
+			<?php
+			if ( class_exists( 'IAQ_Frontend' ) && method_exists( 'IAQ_Frontend', 'render_display_mode_switcher' ) ) {
+				echo IAQ_Frontend::render_display_mode_switcher();
+			}
+			?>
 			<!-- Return to Dashboard Control -->
 			<button type="button" class="iaq-btn-exam-back" id="iaq-exam-back-dashboard-btn" title="<?php esc_attr_e( 'Pause & Return to Dashboard', 'indianagri-quiz-engine' ); ?>">
 				<svg class="iaq-icon" viewBox="0 0 20 20" fill="currentColor" width="14" height="14" aria-hidden="true"><path fill-rule="evenodd" d="M9.707 16.707a1 1 0 01-1.414 0l-6-6a1 1 0 010-1.414l6-6a1 1 0 011.414 1.414L5.414 9H17a1 1 0 110 2H5.414l4.293 4.293a1 1 0 010 1.414z" clip-rule="evenodd" /></svg> <span class="iaq-btn-text"><?php esc_html_e( 'Dashboard', 'indianagri-quiz-engine' ); ?></span>

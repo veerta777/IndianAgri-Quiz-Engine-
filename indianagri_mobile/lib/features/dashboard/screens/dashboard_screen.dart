@@ -8,6 +8,7 @@ import '../../../core/constants/app_styles.dart';
 import '../../../core/models/app_update_info.dart';
 import '../../../core/services/app_update_service.dart';
 import '../../../core/utils/safe_parse.dart';
+import '../../../core/widgets/display_mode_toggle.dart';
 import '../../../core/widgets/language_toggle.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../auth/auth_provider.dart';
@@ -180,7 +181,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     ];
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.canvasOf(context),
       body: IndexedStack(
         index: _currentNavIndex,
         children: pages,
@@ -198,10 +199,13 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       (icon: Icons.person_outline_rounded, activeIcon: Icons.person_rounded, label: 'Profile'),
     ];
 
+    final navAccent = AppColors.isDark(context) ? const Color(0xFF4ADE80) : _forestGreen;
+    final navMuted = AppColors.textPrimaryOf(context);
+
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: const Border(top: BorderSide(color: Color(0xFFE5E7EB), width: 1)),
+        color: AppColors.surfaceOf(context),
+        border: Border(top: BorderSide(color: AppColors.borderOf(context), width: 1)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.04),
@@ -218,7 +222,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             children: List.generate(items.length, (idx) {
               final item = items[idx];
               final isSelected = _currentNavIndex == idx;
-              final color = isSelected ? _forestGreen : const Color(0xFF1E293B);
+              final color = isSelected ? navAccent : navMuted;
 
               return Expanded(
                 child: InkWell(
@@ -264,7 +268,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                         height: 3,
                         width: isSelected ? 46 : 0,
                         decoration: BoxDecoration(
-                          color: _forestGreen,
+                          color: navAccent,
                           borderRadius: BorderRadius.circular(2),
                         ),
                       ),
@@ -280,16 +284,17 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   }
 
   Widget _buildHomeView(Map<String, dynamic>? user, List<dynamic> authSubscriptions) {
+    final canvasBg = AppColors.canvasOf(context);
     if (_isLoading && _summary == null) {
-      return const Scaffold(
-        backgroundColor: Colors.white,
-        body: LoadingView(message: 'Loading student dashboard...'),
+      return Scaffold(
+        backgroundColor: canvasBg,
+        body: const LoadingView(message: 'Loading student dashboard...'),
       );
     }
 
     if (_errorMessage != null && _summary == null) {
       return Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: canvasBg,
         appBar: AppBar(title: const Text('IndianAgriExam')),
         body: ErrorStateView(
           message: _errorMessage!,
@@ -323,7 +328,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     final firstName = _resolveFirstName(user);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: canvasBg,
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
@@ -430,8 +435,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   ) {
     final screenWidth = MediaQuery.of(context).size.width;
     final topBannerHeight = screenWidth < 360 ? 204.0 : 216.0;
-
     final totalHeight = topBannerHeight + 28.0;
+    final canvasBg = AppColors.canvasOf(context);
+    final isDark = AppColors.isDark(context);
 
     return SizedBox(
       height: totalHeight,
@@ -456,37 +462,37 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                     'assets/images/home_student_hero.jpg',
                     fit: BoxFit.cover,
                     alignment: const Alignment(0.7, -0.2),
-                    errorBuilder: (_, __, ___) => Container(color: const Color(0xFFF0FDF4)),
+                    errorBuilder: (_, __, ___) => Container(color: canvasBg),
                   ),
                 ),
-                // Horizontal white fade on left so Logo + Greeting remain sharp
+                // Horizontal fade into active theme canvas so Logo + Greeting remain crisp in Light, Study, and Dark modes
                 Container(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.centerLeft,
                       end: Alignment.centerRight,
-                      stops: const [0.0, 0.42, 0.58, 1.0],
+                      stops: const [0.0, 0.44, 0.62, 1.0],
                       colors: [
-                        Colors.white,
-                        Colors.white.withOpacity(0.95),
-                        Colors.white.withOpacity(0.28),
-                        Colors.white.withOpacity(0.0),
+                        canvasBg,
+                        canvasBg.withOpacity(0.96),
+                        canvasBg.withOpacity(isDark ? 0.52 : 0.30),
+                        canvasBg.withOpacity(isDark ? 0.25 : 0.0),
                       ],
                     ),
                   ),
                 ),
-                // Subtle top white veil on left side for clean logo/tagline contrast
+                // Subtle top veil for clean logo/tagline contrast
                 Align(
                   alignment: Alignment.topCenter,
                   child: Container(
-                    height: 62,
+                    height: 64,
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Colors.white.withOpacity(0.85),
-                          Colors.white.withOpacity(0.0),
+                          canvasBg.withOpacity(0.88),
+                          canvasBg.withOpacity(0.0),
                         ],
                       ),
                     ),
@@ -500,13 +506,26 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                     children: [
                       Row(
                         children: [
-                          SizedBox(
-                            width: 36,
-                            height: 32,
-                            child: CustomPaint(painter: _LeafLogoPainter()),
+                          Container(
+                            width: 38,
+                            height: 38,
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(color: AppColors.primary.withOpacity(0.22)),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(8),
+                              child: Image.asset(
+                                'assets/images/indianagri_logo.jpg',
+                                fit: BoxFit.contain,
+                                errorBuilder: (_, __, ___) => CustomPaint(painter: _LeafLogoPainter()),
+                              ),
+                            ),
                           ),
-                          const SizedBox(width: 10),
-                          const Expanded(
+                          const SizedBox(width: 9),
+                          Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
@@ -516,9 +535,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 19,
+                                    fontSize: screenWidth < 360 ? 16 : 18,
                                     fontWeight: FontWeight.w800,
-                                    color: _forestGreen,
+                                    color: isDark ? const Color(0xFF4ADE80) : _forestGreen,
                                     letterSpacing: -0.3,
                                     height: 1.15,
                                   ),
@@ -528,16 +547,18 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 11,
+                                    fontSize: 10.5,
                                     fontWeight: FontWeight.w500,
-                                    color: Color(0xFF1E293B),
+                                    color: AppColors.textPrimaryOf(context),
                                     height: 1.2,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6),
+                          const DisplayModeToggle(compact: true),
+                          const SizedBox(width: 5),
                           const LanguageToggle(),
                         ],
                       ),
@@ -559,7 +580,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                                     style: TextStyle(
                                       fontSize: screenWidth < 360 ? 20 : 22.5,
                                       fontWeight: FontWeight.w800,
-                                      color: const Color(0xFF0F172A),
+                                      color: AppColors.textPrimaryOf(context),
                                       letterSpacing: -0.4,
                                       height: 1.15,
                                     ),
@@ -570,14 +591,14 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                               ],
                             ),
                             const SizedBox(height: 6),
-                            const Text(
+                            Text(
                               'Keep learning and achieve\nyour goals!',
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w500,
-                                color: Color(0xFF1E293B),
+                                color: AppColors.textPrimaryOf(context),
                                 height: 1.32,
                               ),
                             ),
@@ -1167,7 +1188,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     VoidCallback? onTap,
   }) {
     return Material(
-      color: Colors.white,
+      color: AppColors.surfaceOf(context),
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onTap,
@@ -1176,7 +1197,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: _cardBorder),
+            border: Border.all(color: AppColors.borderOf(context)),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withOpacity(0.03),
@@ -1203,10 +1224,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 child: Text(
                   value,
                   maxLines: 1,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 15.5,
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF0F172A),
+                    color: AppColors.textPrimaryOf(context),
                   ),
                 ),
               ),
@@ -1216,10 +1237,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 10,
                   fontWeight: FontWeight.w500,
-                  color: Color(0xFF64748B),
+                  color: AppColors.textSecondaryOf(context),
                 ),
               ),
             ],
@@ -1233,13 +1254,14 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     required String title,
     required VoidCallback onViewAll,
   }) {
+    final accent = AppColors.isDark(context) ? const Color(0xFF4ADE80) : _forestGreen;
     return Row(
       children: [
         Container(
           width: 3.5,
           height: 18,
           decoration: BoxDecoration(
-            color: _forestGreen,
+            color: accent,
             borderRadius: BorderRadius.circular(2),
           ),
         ),
@@ -1247,10 +1269,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
         Expanded(
           child: Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 16.5,
               fontWeight: FontWeight.w800,
-              color: Color(0xFF0F172A),
+              color: AppColors.textPrimaryOf(context),
               letterSpacing: -0.2,
             ),
           ),
@@ -1376,7 +1398,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     required VoidCallback onTap,
   }) {
     return Material(
-      color: Colors.white,
+      color: AppColors.surfaceOf(context),
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         onTap: onTap,
@@ -1385,7 +1407,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: _cardBorder),
+            border: Border.all(color: AppColors.borderOf(context)),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withOpacity(0.03),
@@ -1412,10 +1434,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF0F172A),
+                  color: AppColors.textPrimaryOf(context),
                 ),
               ),
               const SizedBox(height: 2),
@@ -1424,9 +1446,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 textAlign: TextAlign.center,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 9.5,
-                  color: Color(0xFF64748B),
+                  color: AppColors.textSecondaryOf(context),
                 ),
               ),
             ],
@@ -1448,9 +1470,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       return Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppColors.surfaceOf(context),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: _cardBorder),
+          border: Border.all(color: AppColors.borderOf(context)),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withOpacity(0.03),
@@ -1471,18 +1493,18 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               child: const Icon(Icons.menu_book_rounded, color: _forestGreen, size: 22),
             ),
             const SizedBox(width: 12),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'Explore Practice Sets',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimaryOf(context)),
                   ),
-                  SizedBox(height: 2),
+                  const SizedBox(height: 2),
                   Text(
                     'Books, Subjects & Examination Drills',
-                    style: TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+                    style: TextStyle(fontSize: 11.5, color: AppColors.textSecondaryOf(context)),
                   ),
                 ],
               ),
@@ -1532,9 +1554,9 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppColors.surfaceOf(context),
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _cardBorder),
+        border: Border.all(color: AppColors.borderOf(context)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.03),
@@ -1563,10 +1585,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 13.5,
-                    color: Color(0xFF0F172A),
+                    color: AppColors.textPrimaryOf(context),
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -1574,8 +1596,8 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   metaParts.join(' • '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Color(0xFF64748B),
+                  style: TextStyle(
+                    color: AppColors.textSecondaryOf(context),
                     fontSize: 11.5,
                   ),
                 ),

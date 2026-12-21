@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'core/localization/app_localizations.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/display_mode_provider.dart';
 import 'core/constants/app_colors.dart';
 import 'core/api/api_endpoints.dart';
 import 'core/storage/secure_storage.dart';
@@ -56,6 +57,7 @@ void main() async {
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()),
         ChangeNotifierProvider(create: (_) => LanguageProvider()),
+        ChangeNotifierProvider(create: (_) => DisplayModeProvider()..loadSavedMode()),
       ],
       child: const IndianAgriExamApp(),
     ),
@@ -68,11 +70,12 @@ class IndianAgriExamApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final langProvider = Provider.of<LanguageProvider>(context);
+    final displayProvider = Provider.of<DisplayModeProvider>(context);
 
     return MaterialApp(
       title: 'IndianAgriExam',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
+      theme: displayProvider.themeData,
       darkTheme: AppTheme.darkTheme,
       themeMode: ThemeMode.light,
       locale: langProvider.locale,

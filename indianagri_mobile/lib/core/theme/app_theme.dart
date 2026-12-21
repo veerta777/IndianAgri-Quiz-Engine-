@@ -159,4 +159,81 @@ class AppTheme {
       ),
     );
   }
+
+  /// Warm sepia/cream Study Mode engineered for comfortable long-duration reading & MCQ drills.
+  static ThemeData get studyTheme {
+    TextTheme baseTextTheme;
+    try {
+      baseTextTheme = GoogleFonts.poppinsTextTheme();
+    } catch (_) {
+      baseTextTheme = ThemeData.light().textTheme;
+    }
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.light,
+      primaryColor: AppColors.primary,
+      scaffoldBackgroundColor: AppColors.backgroundStudy,
+      colorScheme: const ColorScheme.light(
+        primary: AppColors.primary,
+        secondary: AppColors.primaryLight,
+        surface: AppColors.surfaceStudy,
+        background: AppColors.backgroundStudy,
+        error: AppColors.incorrectRed,
+        onPrimary: Colors.white,
+        onSurface: AppColors.textPrimaryStudy,
+      ),
+      textTheme: baseTextTheme.apply(
+        bodyColor: AppColors.textPrimaryStudy,
+        displayColor: AppColors.textPrimaryStudy,
+      ),
+      appBarTheme: const AppBarTheme(
+        backgroundColor: AppColors.surfaceStudy,
+        foregroundColor: AppColors.textPrimaryStudy,
+        elevation: 0,
+        centerTitle: false,
+        scrolledUnderElevation: 1,
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.primary,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          padding: AppStyles.paddingButton,
+          shape: RoundedRectangleBorder(
+            borderRadius: AppStyles.borderRadiusM,
+          ),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.primary,
+          side: const BorderSide(color: AppColors.primary, width: 1.5),
+          padding: AppStyles.paddingButton,
+          shape: RoundedRectangleBorder(
+            borderRadius: AppStyles.borderRadiusM,
+          ),
+          textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppColors.surfaceStudy,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        border: OutlineInputBorder(
+          borderRadius: AppStyles.borderRadiusM,
+          borderSide: const BorderSide(color: AppColors.cardBorderStudy),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: AppStyles.borderRadiusM,
+          borderSide: const BorderSide(color: AppColors.cardBorderStudy),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: AppStyles.borderRadiusM,
+          borderSide: const BorderSide(color: AppColors.primary, width: 2),
+        ),
+      ),
+    );
+  }
 }

@@ -59,8 +59,8 @@ $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_pla
 	?>
 		<!-- Non-Logged In Guest State (Server-Side Enforced) -->
 		<div class="iaq-portal-card iaq-guest-gate">
-			<div class="iaq-gate-icon">
-				<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#117E3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+			<div class="iaq-gate-icon" style="background:#ffffff;border:1px solid #e2e8f0;padding:4px;overflow:hidden;width:68px;height:68px;">
+				<img src="<?php echo esc_url( IAQ_PLUGIN_URL . 'assets/images/indianagri-logo.jpg' ); ?>" alt="IndianAgriExam.com" style="width:100%;height:100%;object-fit:contain;border-radius:10px;display:block;" />
 			</div>
 			<h2><?php esc_html_e( 'Student Examination Dashboard', 'indianagri-quiz-engine' ); ?></h2>
 			<?php if ( ! empty( $_GET['iaq_single_device'] ) ) : ?>
@@ -126,11 +126,7 @@ $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_pla
 				</button>
 				<div class="iaq-topbar-logo">
 					<div class="iaq-logo-icon-box">
-						<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-							<path d="M12 10a6 6 0 0 0-6-6H3v2a6 6 0 0 0 6 6h3Z"/>
-							<path d="M12 14a6 6 0 0 1 6-6h3v2a6 6 0 0 1-6 6h-3Z"/>
-							<path d="M12 2v20"/>
-						</svg>
+						<img src="<?php echo esc_url( IAQ_PLUGIN_URL . 'assets/images/indianagri-logo.jpg' ); ?>" alt="IndianAgriExam.com" class="iaq-brand-logo-img" />
 					</div>
 					<div class="iaq-logo-text-block">
 						<span class="iaq-logo-site-title">IndianAgriExam.com</span>
@@ -148,6 +144,11 @@ $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_pla
 			</div>
 
 			<div class="iaq-topbar-right-controls">
+				<?php
+				if ( class_exists( 'IAQ_Frontend' ) && method_exists( 'IAQ_Frontend', 'render_display_mode_switcher' ) ) {
+					echo IAQ_Frontend::render_display_mode_switcher();
+				}
+				?>
 				<?php $notif_count = ( ! empty( $active_attempt ) ? 1 : 0 ) + ( (int) $total_wrong_active > 0 ? 1 : 0 ); ?>
 				<div class="iaq-top-notif-wrapper">
 					<button type="button" class="iaq-top-icon-btn iaq-dash-nav-trigger" data-target="<?php echo ! empty( $active_attempt ) ? 'history' : 'study-streaks'; ?>" title="<?php esc_attr_e( 'Activity & Study Alerts', 'indianagri-quiz-engine' ); ?>">
@@ -173,11 +174,7 @@ $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_pla
 				<div class="iaq-sidebar-mobile-header">
 					<div class="iaq-sidebar-mobile-brand">
 						<div class="iaq-logo-icon-box">
-							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-								<path d="M12 10a6 6 0 0 0-6-6H3v2a6 6 0 0 0 6 6h3Z"/>
-								<path d="M12 14a6 6 0 0 1 6-6h3v2a6 6 0 0 1-6 6h-3Z"/>
-								<path d="M12 2v20"/>
-							</svg>
+							<img src="<?php echo esc_url( IAQ_PLUGIN_URL . 'assets/images/indianagri-logo.jpg' ); ?>" alt="IndianAgriExam.com" class="iaq-brand-logo-img" />
 						</div>
 						<span class="iaq-sidebar-mobile-title"><?php esc_html_e( 'Menu', 'indianagri-quiz-engine' ); ?></span>
 					</div>

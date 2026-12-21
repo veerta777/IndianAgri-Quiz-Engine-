@@ -38,12 +38,13 @@ class AppStyles {
 
   // Common BoxDecorations
   static BoxDecoration cardDecoration(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isDark = AppColors.isDark(context);
+    final isStudy = AppColors.isStudy(context);
     return BoxDecoration(
-      color: isDark ? AppColors.surfaceDark : AppColors.surfaceLight,
+      color: isDark ? AppColors.surfaceDark : (isStudy ? AppColors.surfaceStudy : AppColors.surfaceLight),
       borderRadius: borderRadiusL,
       border: Border.all(
-        color: isDark ? AppColors.cardBorderDark : AppColors.cardBorderLight,
+        color: isDark ? AppColors.cardBorderDark : (isStudy ? AppColors.cardBorderStudy : AppColors.cardBorderLight),
         width: 1.0,
       ),
       boxShadow: cardShadow,
@@ -52,19 +53,20 @@ class AppStyles {
 
   /// Ultra-premium Glassmorphic card decoration with subtle specular highlight
   static BoxDecoration glassCardDecoration(BuildContext context, {bool isSelected = false, bool isHighlighted = false}) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    
+    final isDark = AppColors.isDark(context);
+    final isStudy = AppColors.isStudy(context);
+
     Color borderClr;
     if (isHighlighted) {
       borderClr = AppColors.accent;
     } else if (isSelected) {
       borderClr = AppColors.primary;
     } else {
-      borderClr = isDark ? const Color(0x2EFFFFFF) : const Color(0x38000000);
+      borderClr = isDark ? const Color(0x2EFFFFFF) : (isStudy ? AppColors.cardBorderStudy : const Color(0x38000000));
     }
 
     return BoxDecoration(
-      color: isDark ? const Color(0xE61E293B) : const Color(0xF7FFFFFF),
+      color: isDark ? const Color(0xE61E293B) : (isStudy ? AppColors.surfaceStudy : const Color(0xF7FFFFFF)),
       borderRadius: borderRadiusL,
       border: Border.all(
         color: borderClr,

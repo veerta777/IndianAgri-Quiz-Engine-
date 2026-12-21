@@ -1433,6 +1433,47 @@ class IAQ_Frontend {
 	}
 
 	/**
+	 * Render reusable Study / Light / Dark Display Mode switcher pill.
+	 *
+	 * @return string HTML markup.
+	 */
+	public static function render_display_mode_switcher() {
+		static $script_emitted = false;
+		ob_start();
+		?>
+		<div class="iaq-display-mode-group" role="group" aria-label="<?php esc_attr_e( 'Display Mode', 'indianagri-quiz-engine' ); ?>">
+			<button type="button" class="iaq-mode-btn" data-iaq-mode-btn="study" title="<?php esc_attr_e( 'Study Mode (Warm Sepia Eye Comfort)', 'indianagri-quiz-engine' ); ?>">
+				<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+				<span><?php esc_html_e( 'Study', 'indianagri-quiz-engine' ); ?></span>
+			</button>
+			<button type="button" class="iaq-mode-btn is-active" data-iaq-mode-btn="light" title="<?php esc_attr_e( 'Light Mode', 'indianagri-quiz-engine' ); ?>">
+				<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+				<span><?php esc_html_e( 'Light', 'indianagri-quiz-engine' ); ?></span>
+			</button>
+			<button type="button" class="iaq-mode-btn" data-iaq-mode-btn="dark" title="<?php esc_attr_e( 'Dark Mode', 'indianagri-quiz-engine' ); ?>">
+				<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+				<span><?php esc_html_e( 'Dark', 'indianagri-quiz-engine' ); ?></span>
+			</button>
+		</div>
+		<?php
+		if ( ! $script_emitted ) {
+			$script_emitted = true;
+			?>
+			<script>
+			(function(){
+				try {
+					var m = localStorage.getItem('iaq_display_mode') || 'light';
+					if (m !== 'study' && m !== 'dark' && m !== 'light') m = 'light';
+					document.documentElement.setAttribute('data-iaq-display-mode', m);
+				} catch(e) {}
+			})();
+			</script>
+			<?php
+		}
+		return ob_get_clean();
+	}
+
+	/**
 	 * Handle redirect for mobile app download requests.
 	 * Redirects requests for /mobile-app/ or ?iaq_download_app=1 to the direct APK download asset.
 	 */

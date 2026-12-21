@@ -46,6 +46,11 @@ if ( 'catalog' === $view ) :
 			<?php endif; ?>
 			<input type="search" name="crs_search" value="<?php echo esc_attr( $search_val ); ?>" class="iaq-crs-input" placeholder="<?php esc_attr_e( 'Search courses or codes...', 'indianagri-quiz-engine' ); ?>">
 			<button type="submit" class="iaq-crs-btn iaq-crs-btn-primary"><?php esc_html_e( 'Search', 'indianagri-quiz-engine' ); ?></button>
+			<?php
+			if ( class_exists( 'IAQ_Frontend' ) && method_exists( 'IAQ_Frontend', 'render_display_mode_switcher' ) ) {
+				echo IAQ_Frontend::render_display_mode_switcher();
+			}
+			?>
 		</form>
 	</div>
 
@@ -430,6 +435,11 @@ elseif ( 'topic' === $view && ! empty( $course ) && ! empty( $topic ) ) :
 				<span class="iaq-crs-player-course-name" title="<?php echo esc_attr( $course->title ); ?>"><?php echo esc_html( $course->title ); ?></span>
 			</div>
 			<div class="iaq-crs-player-top-right">
+				<?php
+				if ( class_exists( 'IAQ_Frontend' ) && method_exists( 'IAQ_Frontend', 'render_display_mode_switcher' ) ) {
+					echo IAQ_Frontend::render_display_mode_switcher();
+				}
+				?>
 				<?php if ( $user_id > 0 && ! empty( $access['allowed'] ) ) : ?>
 					<form method="post" action="" style="margin:0;">
 						<?php wp_nonce_field( 'iaq_course_topic_complete_nonce' ); ?>

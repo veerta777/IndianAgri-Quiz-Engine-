@@ -188,13 +188,28 @@ class _LoginScreenState extends State<LoginScreen> {
                 const SizedBox(height: 12),
                 Center(
                   child: Container(
-                    width: 72,
-                    height: 72,
+                    width: 94,
+                    height: 94,
+                    padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
-                      color: AppColors.primarySubtle,
+                      color: Colors.white,
                       shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.primary.withOpacity(0.25), width: 1.5),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppColors.primary.withOpacity(0.12),
+                          blurRadius: 14,
+                          offset: const Offset(0, 4),
+                        ),
+                      ],
                     ),
-                    child: const Icon(Icons.school, size: 40, color: AppColors.primary),
+                    child: ClipOval(
+                      child: Image.asset(
+                        'assets/images/indianagri_logo.jpg',
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => const Icon(Icons.school, size: 42, color: AppColors.primary),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 20),

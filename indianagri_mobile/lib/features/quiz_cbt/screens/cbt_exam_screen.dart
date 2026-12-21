@@ -9,6 +9,7 @@ import '../../../core/localization/app_localizations.dart';
 import '../../../core/utils/citation_cleaner.dart';
 import '../../../core/utils/safe_parse.dart';
 import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/display_mode_toggle.dart';
 import '../../../core/widgets/language_toggle.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../auth/screens/login_screen.dart';
@@ -894,6 +895,11 @@ class _CbtExamScreenState extends State<CbtExamScreen> {
       appBar: AppBar(
         title: Text('Q ${_currentIndex + 1} of ${_questions.length}', style: const TextStyle(fontWeight: FontWeight.bold)),
         actions: [
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8.0),
+            child: DisplayModeToggle(compact: true),
+          ),
+          const SizedBox(width: 6),
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 8.0),
             child: LanguageToggle(),

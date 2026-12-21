@@ -68,6 +68,19 @@ class SecureStorage {
     return prefs.getString(_keyLanguage);
   }
 
+  // Display Mode Preference ('study' | 'light' | 'dark')
+  static const String _keyDisplayMode = 'iaq_display_mode';
+
+  static Future<void> saveDisplayMode(String mode) async {
+    final prefs = await _instance;
+    await prefs.setString(_keyDisplayMode, mode);
+  }
+
+  static Future<String?> getDisplayMode() async {
+    final prefs = await _instance;
+    return prefs.getString(_keyDisplayMode);
+  }
+
   // Server Base URL Management
   static const String _keyBaseUrl = 'iaq_custom_base_url';
 
