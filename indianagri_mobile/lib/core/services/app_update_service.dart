@@ -9,7 +9,7 @@ import '../models/app_update_info.dart';
 /// Service responsible for querying backend update notifications,
 /// comparing application versions, and displaying update modals.
 class AppUpdateService {
-  static const String currentAppVersion = '1.1.0';
+  static const String currentAppVersion = '1.2.0';
 
   static AppUpdateInfo? _cachedUpdateInfo;
   static bool _hasDismissedBannerThisSession = false;
@@ -29,7 +29,10 @@ class AppUpdateService {
     }
 
     try {
-      final res = await ApiClient.get(ApiEndpoints.appVersion(currentVersion));
+      final res = await ApiClient.get(
+        ApiEndpoints.appVersion(currentVersion),
+        forceRefresh: forceRefresh,
+      );
       if (res is Map) {
         final safeMap = Map<String, dynamic>.from(res);
         final info = AppUpdateInfo.fromJson(safeMap);

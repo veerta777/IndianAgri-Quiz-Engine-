@@ -2198,12 +2198,12 @@ class IAQ_Rest_Api {
 			$client_version = '1.0.0';
 		}
 
-		$latest_version = get_option( 'iaq_app_latest_version', '1.1.0' );
+		$latest_version = get_option( 'iaq_app_latest_version', '1.2.0' );
 		$min_version    = get_option( 'iaq_app_min_version', '1.0.0' );
 		$force_update   = (bool) get_option( 'iaq_app_force_update', 0 );
-		$update_title   = get_option( 'iaq_app_update_title', __( 'Exciting New Update Available!', 'indianagri-quiz-engine' ) );
-		$update_message = get_option( 'iaq_app_update_message', __( 'We have updated the IndianAgri mobile app with new Subject-Wise Practice Sets (Set 1, 2, 3), revamped Examination pathways, and enhanced exam speed.', 'indianagri-quiz-engine' ) );
-		$release_notes  = get_option( 'iaq_app_release_notes', "• New Subject-wise Practice Sets (Set 1, 2, 3)\n• Revamped Practice by Books & Examinations\n• Ultra-fast CBT quiz timer and instant review\n• Enhanced login stability and offline crash prevention" );
+		$update_title   = get_option( 'iaq_app_update_title', __( 'IndianAgriExam v1.2.0 Update Available!', 'indianagri-quiz-engine' ) );
+		$update_message = get_option( 'iaq_app_update_message', __( 'Update now for the redesigned Home Dashboard, Study / Light / Dark Display Mode, updated logo, and live website content sync.', 'indianagri-quiz-engine' ) );
+		$release_notes  = get_option( 'iaq_app_release_notes', "• Redesigned Home Dashboard with Greeting Hero & Continue Learning\n• Study (Warm Sepia), Light & Dark Display Modes\n• Updated Official Indianagriexam.com Logo\n• Live website content sync with zero dummy Mock Tests, PYQs or Exam sets" );
 		$default_update_url = 'https://github.com/veerta777/IndianAgri-Quiz-Engine-/releases/latest/download/IndianAgriExam.apk';
 		$update_url         = get_option( 'iaq_app_update_url', $default_update_url );
 		if ( empty( $update_url ) || false !== strpos( $update_url, 'indianagriexam.com/mobile-app' ) ) {

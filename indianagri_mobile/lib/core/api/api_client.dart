@@ -55,13 +55,10 @@ class ApiClient {
   }
 
   /// Automatic TTL determination for cacheable endpoints.
-  /// Catalog, dashboard, mock, and PYQ endpoints stay live (null TTL) so
-  /// website updates reflect immediately; in-memory copies are kept solely for
-  /// offline fallback on network failure.
+  /// Catalog, dashboard, mock, PYQ, and version endpoints stay live (null TTL)
+  /// so website updates and APK releases reflect immediately; in-memory copies
+  /// are kept solely for offline fallback on network failure.
   static Duration? _defaultTtlForUrl(String url) {
-    if (url.contains('/app/version')) {
-      return const Duration(minutes: 15);
-    }
     return null;
   }
 

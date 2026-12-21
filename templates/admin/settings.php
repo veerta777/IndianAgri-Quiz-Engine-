@@ -36,12 +36,12 @@ $bulk_import_max           = isset( $settings['bulk_import_max_limit'] ) ? (int)
 $streak_qualifying         = isset( $settings['streak_qualifying_activity'] ) ? $settings['streak_qualifying_activity'] : 'quiz_completed';
 
 // Mobile Application Updates & Version Control
-$app_latest_version        = isset( $settings['app_latest_version'] ) ? $settings['app_latest_version'] : get_option( 'iaq_app_latest_version', '1.1.0' );
+$app_latest_version        = isset( $settings['app_latest_version'] ) ? $settings['app_latest_version'] : get_option( 'iaq_app_latest_version', '1.2.0' );
 $app_min_version           = isset( $settings['app_min_version'] ) ? $settings['app_min_version'] : get_option( 'iaq_app_min_version', '1.0.0' );
 $app_force_update          = isset( $settings['app_force_update'] ) ? (int) $settings['app_force_update'] : (int) get_option( 'iaq_app_force_update', 0 );
-$app_update_title          = isset( $settings['app_update_title'] ) ? $settings['app_update_title'] : get_option( 'iaq_app_update_title', __( 'Exciting New Update Available!', 'indianagri-quiz-engine' ) );
-$app_update_message        = isset( $settings['app_update_message'] ) ? $settings['app_update_message'] : get_option( 'iaq_app_update_message', __( 'We have updated the IndianAgri mobile app with new Subject-Wise Practice Sets (Set 1, 2, 3), revamped Examination pathways, and enhanced exam speed.', 'indianagri-quiz-engine' ) );
-$app_release_notes         = isset( $settings['app_release_notes'] ) ? $settings['app_release_notes'] : get_option( 'iaq_app_release_notes', "• New Subject-wise Practice Sets (Set 1, 2, 3)\n• Revamped Practice by Books & Examinations\n• Ultra-fast CBT quiz timer and instant review\n• Enhanced login stability and offline crash prevention" );
+$app_update_title          = isset( $settings['app_update_title'] ) ? $settings['app_update_title'] : get_option( 'iaq_app_update_title', __( 'IndianAgriExam v1.2.0 Update Available!', 'indianagri-quiz-engine' ) );
+$app_update_message        = isset( $settings['app_update_message'] ) ? $settings['app_update_message'] : get_option( 'iaq_app_update_message', __( 'Update now for the redesigned Home Dashboard, Study / Light / Dark Display Mode, updated logo, and live website content sync.', 'indianagri-quiz-engine' ) );
+$app_release_notes         = isset( $settings['app_release_notes'] ) ? $settings['app_release_notes'] : get_option( 'iaq_app_release_notes', "• Redesigned Home Dashboard with Greeting Hero & Continue Learning\n• Study (Warm Sepia), Light & Dark Display Modes\n• Updated Official Indianagriexam.com Logo\n• Live website content sync with zero dummy Mock Tests, PYQs or Exam sets" );
 $app_update_url            = isset( $settings['app_update_url'] ) ? $settings['app_update_url'] : get_option( 'iaq_app_update_url', 'https://github.com/veerta777/IndianAgri-Quiz-Engine-/releases/latest/download/IndianAgriExam.apk' );
 $app_update_date           = isset( $settings['app_update_date'] ) ? $settings['app_update_date'] : get_option( 'iaq_app_update_date', current_time( 'Y-m-d' ) );
 ?>

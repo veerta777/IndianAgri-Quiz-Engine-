@@ -200,7 +200,7 @@ class ProfileScreen extends StatelessWidget {
                   ListTile(
                     leading: const Icon(Icons.system_update_alt, color: AppColors.primary),
                     title: const Text('App Updates & Release Notes'),
-                    subtitle: Text('v1.1.0 • Tap to check for latest updates', style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context))),
+                    subtitle: Text('v${AppUpdateService.currentAppVersion} • Tap to check for latest updates', style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context))),
                     trailing: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                       decoration: BoxDecoration(
