@@ -193,7 +193,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     const items = [
       (icon: Icons.home_outlined, activeIcon: Icons.home_rounded, label: 'Home'),
       (icon: Icons.school_outlined, activeIcon: Icons.school_rounded, label: 'Practice'),
-      (icon: Icons.assignment_outlined, activeIcon: Icons.assignment_rounded, label: 'Mocks & PYQ'),
+      (icon: Icons.assignment_outlined, activeIcon: Icons.assignment_rounded, label: 'Mocks &\nPYQ'),
       (icon: Icons.psychology_outlined, activeIcon: Icons.psychology_rounded, label: 'Learning'),
       (icon: Icons.person_outline_rounded, activeIcon: Icons.person_rounded, label: 'Profile'),
     ];
@@ -213,12 +213,12 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       child: SafeArea(
         top: false,
         child: SizedBox(
-          height: 64,
+          height: 68,
           child: Row(
             children: List.generate(items.length, (idx) {
               final item = items[idx];
               final isSelected = _currentNavIndex == idx;
-              final color = isSelected ? _forestGreen : const Color(0xFF334155);
+              final color = isSelected ? _forestGreen : const Color(0xFF1E293B);
 
               return Expanded(
                 child: InkWell(
@@ -234,27 +234,35 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
+                      const SizedBox(height: 4),
                       Icon(
                         isSelected ? item.activeIcon : item.icon,
                         size: 24,
                         color: color,
                       ),
                       const SizedBox(height: 3),
-                      Text(
-                        item.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                          color: color,
+                      SizedBox(
+                        height: 24,
+                        child: Center(
+                          child: Text(
+                            item.label,
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              height: 1.1,
+                              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                              color: color,
+                            ),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 3),
                       AnimatedContainer(
                         duration: const Duration(milliseconds: 180),
-                        height: 2.5,
-                        width: isSelected ? 42 : 0,
+                        height: 3,
+                        width: isSelected ? 46 : 0,
                         decoration: BoxDecoration(
                           color: _forestGreen,
                           borderRadius: BorderRadius.circular(2),
@@ -331,15 +339,12 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // Top Brand Row: Logo + IndianAgriExam + Tagline + Language Selector
-                _buildTopBrandBar(),
-
-                // Welcoming Hero Banner + Overlapping Premium Membership Strip
-                _buildHeroAndMembershipSection(firstName, effectiveSubscriptions),
+                // Seamless Top Brand Header + Welcoming Hero Banner + Overlapping Membership Strip
+                _buildHeroHeaderAndMembership(firstName, effectiveSubscriptions),
 
                 // Main Content Sections on Clean White Canvas
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -419,127 +424,128 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     return clean;
   }
 
-  Widget _buildTopBrandBar() {
-    return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 34,
-            height: 30,
-            child: CustomPaint(painter: _LeafLogoPainter()),
-          ),
-          const SizedBox(width: 10),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'IndianAgriExam',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 18.5,
-                    fontWeight: FontWeight.w800,
-                    color: _forestGreen,
-                    letterSpacing: -0.3,
-                    height: 1.15,
-                  ),
-                ),
-                Text(
-                  "Let's Learn and Grow Together",
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: Color(0xFF334155),
-                    height: 1.2,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          const LanguageToggle(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHeroAndMembershipSection(
+  Widget _buildHeroHeaderAndMembership(
     String firstName,
     List<Map<String, dynamic>> subscriptions,
   ) {
     final screenWidth = MediaQuery.of(context).size.width;
-    final heroHeight = screenWidth < 360 ? 148.0 : 162.0;
+    final topBannerHeight = screenWidth < 360 ? 204.0 : 216.0;
 
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Column(
-          children: [
-            SizedBox(
-              height: heroHeight,
-              width: double.infinity,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  Positioned(
-                    right: 0,
-                    top: 0,
-                    bottom: 0,
-                    width: screenWidth * 0.92,
-                    child: Image.asset(
-                      'assets/images/home_student_hero.jpg',
-                      fit: BoxFit.cover,
-                      alignment: Alignment.centerRight,
-                      errorBuilder: (_, __, ___) => Container(color: const Color(0xFFF0FDF4)),
+    final totalHeight = topBannerHeight + 28.0;
+
+    return SizedBox(
+      height: totalHeight,
+      width: double.infinity,
+      child: Stack(
+        children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: topBannerHeight,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // Right-side student & agricultural field seamlessly spanning behind header + hero
+                Positioned(
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: screenWidth * 0.96,
+                  child: Image.asset(
+                    'assets/images/home_student_hero.jpg',
+                    fit: BoxFit.cover,
+                    alignment: const Alignment(0.7, -0.2),
+                    errorBuilder: (_, __, ___) => Container(color: const Color(0xFFF0FDF4)),
+                  ),
+                ),
+                // Horizontal white fade on left so Logo + Greeting remain sharp
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerLeft,
+                      end: Alignment.centerRight,
+                      stops: const [0.0, 0.42, 0.58, 1.0],
+                      colors: [
+                        Colors.white,
+                        Colors.white.withOpacity(0.95),
+                        Colors.white.withOpacity(0.28),
+                        Colors.white.withOpacity(0.0),
+                      ],
                     ),
                   ),
-                  // Left-to-right and bottom fade into white so greeting always stays crisp
-                  Container(
+                ),
+                // Subtle top white veil on left side for clean logo/tagline contrast
+                Align(
+                  alignment: Alignment.topCenter,
+                  child: Container(
+                    height: 62,
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
-                        begin: Alignment.centerLeft,
-                        end: Alignment.centerRight,
-                        stops: const [0.0, 0.44, 0.62, 1.0],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
                         colors: [
-                          Colors.white,
-                          Colors.white.withOpacity(0.96),
-                          Colors.white.withOpacity(0.35),
+                          Colors.white.withOpacity(0.85),
                           Colors.white.withOpacity(0.0),
                         ],
                       ),
                     ),
                   ),
-                  Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Container(
-                      height: 36,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.white.withOpacity(0.0),
-                            Colors.white.withOpacity(0.95),
-                          ],
-                        ),
+                ),
+                // Foreground content: Brand header at top + Personalized Greeting below left
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          SizedBox(
+                            width: 36,
+                            height: 32,
+                            child: CustomPaint(painter: _LeafLogoPainter()),
+                          ),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'IndianAgriExam',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 19,
+                                    fontWeight: FontWeight.w800,
+                                    color: _forestGreen,
+                                    letterSpacing: -0.3,
+                                    height: 1.15,
+                                  ),
+                                ),
+                                Text(
+                                  "Let's Learn and Grow Together",
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                    color: Color(0xFF1E293B),
+                                    height: 1.2,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const LanguageToggle(),
+                        ],
                       ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 26),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: SizedBox(
+                      const Spacer(),
+                      SizedBox(
                         width: screenWidth * 0.56,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Row(
@@ -551,7 +557,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
-                                      fontSize: screenWidth < 360 ? 20 : 22,
+                                      fontSize: screenWidth < 360 ? 20 : 22.5,
                                       fontWeight: FontWeight.w800,
                                       color: const Color(0xFF0F172A),
                                       letterSpacing: -0.4,
@@ -559,7 +565,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 6),
+                                const SizedBox(width: 5),
                                 const Text('👋', style: TextStyle(fontSize: 19)),
                               ],
                             ),
@@ -571,40 +577,35 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                               style: TextStyle(
                                 fontSize: 13.5,
                                 fontWeight: FontWeight.w500,
-                                color: Color(0xFF334155),
+                                color: Color(0xFF1E293B),
                                 height: 1.32,
                               ),
                             ),
-                            const SizedBox(height: 8),
-                            Container(
-                              width: 96,
-                              height: 3,
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  colors: [_forestGreen, Color(0xFF4ADE80), Colors.transparent],
-                                ),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
+                            const SizedBox(height: 5),
+                            SizedBox(
+                              width: 108,
+                              height: 8,
+                              child: CustomPaint(painter: _CurvedSwoopPainter()),
                             ),
                           ],
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 4),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            // 1. Premium Membership Card nestled tightly beneath hero
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Transform.translate(
-                offset: const Offset(0, -10),
-                child: _buildPremiumMembershipCard(subscriptions),
-              ),
-            ),
-          ],
-        ),
-      ],
+          ),
+          // 1. Premium Membership Card overlapping cleanly across bottom of hero banner within hit-test bounds
+          Positioned(
+            left: 14,
+            right: 14,
+            bottom: 0,
+            child: _buildPremiumMembershipCard(subscriptions),
+          ),
+        ],
+      ),
     );
   }
 
@@ -651,10 +652,18 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               color: iconBg,
               shape: BoxShape.circle,
             ),
-            child: Icon(
-              hasActive ? Icons.workspace_premium_rounded : Icons.card_membership_rounded,
-              color: accentColor,
-              size: 20,
+            child: Center(
+              child: hasActive
+                  ? SizedBox(
+                      width: 20,
+                      height: 16,
+                      child: CustomPaint(painter: _CrownIconPainter(color: accentColor)),
+                    )
+                  : Icon(
+                      Icons.card_membership_rounded,
+                      color: accentColor,
+                      size: 20,
+                    ),
             ),
           ),
           const SizedBox(width: 10),
@@ -967,13 +976,17 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
               children: [
                 const Row(
                   children: [
-                    Icon(Icons.play_circle_filled_rounded, color: Colors.white, size: 17),
-                    SizedBox(width: 6),
+                    CircleAvatar(
+                      radius: 10,
+                      backgroundColor: Colors.white,
+                      child: Icon(Icons.play_arrow_rounded, color: _forestGreen, size: 15),
+                    ),
+                    SizedBox(width: 7),
                     Text(
                       'Continue Learning',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 12.5,
+                        fontSize: 13.5,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -1047,13 +1060,25 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 Row(
                   children: [
                     Expanded(
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: LinearProgressIndicator(
-                          value: progressFraction,
-                          minHeight: 7,
-                          backgroundColor: Colors.white.withOpacity(0.24),
-                          valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF4ADE80)),
+                      child: Container(
+                        height: 9,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.20),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FractionallySizedBox(
+                            widthFactor: progressFraction > 0 ? progressFraction : 0.02,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [Color(0xFF7BE842), Color(0xFF28C746)],
+                                ),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -1062,7 +1087,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                       '$progressPct%',
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 12,
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -1823,6 +1848,62 @@ class _LeafLogoPainter extends CustomPainter {
 
     canvas.drawPath(leftLeaf, leftPaint);
     canvas.drawPath(rightLeaf, rightPaint);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// 3-point crown vector emblem matching the Premium Access strip.
+class _CrownIconPainter extends CustomPainter {
+  final Color color;
+  const _CrownIconPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+
+    final path = Path()
+      ..moveTo(size.width * 0.08, size.height * 0.86)
+      ..lineTo(0, size.height * 0.25)
+      ..lineTo(size.width * 0.28, size.height * 0.56)
+      ..lineTo(size.width * 0.50, size.height * 0.08)
+      ..lineTo(size.width * 0.72, size.height * 0.56)
+      ..lineTo(size.width, size.height * 0.25)
+      ..lineTo(size.width * 0.92, size.height * 0.86)
+      ..close();
+
+    canvas.drawPath(path, paint);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(size.width * 0.10, size.height * 0.90, size.width * 0.80, size.height * 0.12),
+        const Radius.circular(2),
+      ),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _CrownIconPainter oldDelegate) => oldDelegate.color != color;
+}
+
+/// Curved green brush swoop underline beneath hero subheading.
+class _CurvedSwoopPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0xFF08783F)
+      ..style = PaintingStyle.fill;
+
+    final path = Path()
+      ..moveTo(0, size.height * 0.85)
+      ..quadraticBezierTo(size.width * 0.45, 0, size.width, size.height * 0.35)
+      ..quadraticBezierTo(size.width * 0.48, size.height * 0.42, 0, size.height * 0.98)
+      ..close();
+
+    canvas.drawPath(path, paint);
   }
 
   @override
