@@ -294,48 +294,24 @@ class _QuizInstructionsScreenState extends State<QuizInstructionsScreen> {
                             style: const TextStyle(fontSize: 13, height: 1.4),
                           ),
                           const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              // 1-Click Free Sample Drill Button
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: () {
-                                    Navigator.pushReplacement(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => CbtExamScreen(quizId: widget.quizId, isDemoMode: true),
-                                      ),
-                                    );
-                                  },
-                                  icon: const Icon(Icons.play_circle_outline, size: 16),
-                                  label: const Text('Try 10 Free Qs', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                                  style: OutlinedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(vertical: 8),
-                                    side: const BorderSide(color: AppColors.primary),
+                          SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton.icon(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const SubscriptionPlansScreen(),
                                   ),
-                                ),
+                                );
+                              },
+                              icon: const Icon(Icons.star, size: 16),
+                              label: const Text('Unlock All (Subscribe)', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Colors.white)),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.accent,
+                                padding: const EdgeInsets.symmetric(vertical: 10),
                               ),
-                              const SizedBox(width: 10),
-                              // Subscribe Plans Button
-                              Expanded(
-                                child: ElevatedButton.icon(
-                                  onPressed: () {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => const SubscriptionPlansScreen(),
-                                      ),
-                                    );
-                                  },
-                                  icon: const Icon(Icons.star, size: 16),
-                                  label: const Text('Unlock All (Subscribe)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white)),
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: AppColors.accent,
-                                    padding: const EdgeInsets.symmetric(vertical: 8),
-                                  ),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ],
                       ),
@@ -410,21 +386,17 @@ class _QuizInstructionsScreenState extends State<QuizInstructionsScreen> {
                           }
                         : null,
                   )
-                : OutlinedButton.icon(
+                : AppButton(
+                    label: 'Subscribe to Unlock',
+                    icon: Icons.lock_open,
                     onPressed: () {
-                      Navigator.pushReplacement(
+                      Navigator.push(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => CbtExamScreen(quizId: widget.quizId, isDemoMode: true),
+                          builder: (_) => const SubscriptionPlansScreen(),
                         ),
                       );
                     },
-                    icon: const Icon(Icons.science_outlined),
-                    label: const Text('Launch Free Practice Drill (Sample Questions)', style: TextStyle(fontWeight: FontWeight.bold)),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      side: const BorderSide(color: AppColors.primary, width: 1.8),
-                    ),
                   ),
           ),
         ],

@@ -9,7 +9,7 @@ import '../models/app_update_info.dart';
 /// Service responsible for querying backend update notifications,
 /// comparing application versions, and displaying update modals.
 class AppUpdateService {
-  static const String currentAppVersion = '1.0.0';
+  static const String currentAppVersion = '1.1.0';
 
   static AppUpdateInfo? _cachedUpdateInfo;
   static bool _hasDismissedBannerThisSession = false;

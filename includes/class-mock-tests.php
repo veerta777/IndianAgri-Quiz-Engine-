@@ -192,7 +192,45 @@ class IAQ_Mock_Tests {
 
 		$wpdb->delete( $table_cats, array( 'id' => $category_id ), array( '%d' ) );
 		self::$category_cache = array();
+		if ( class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'flush_catalog_transients' ) ) {
+			IAQ_Rest_Api::flush_catalog_transients();
+		}
 		return true;
+	}
+
+	/**
+	 * Batch count published Mock Tests grouped by category_id.
+	 *
+	 * @return array Map of category_id => count.
+	 */
+	public static function get_category_mock_counts() {
+		global $wpdb;
+		if ( class_exists( 'Mock_WPDB', false ) && ( $wpdb instanceof Mock_WPDB ) ) {
+			$map  = array();
+			$cats = self::get_categories( array( 'status' => 'active' ) );
+			foreach ( $cats as $c ) {
+				$mocks               = self::get_context_mock_tests( array( 'category_id' => $c->id ) );
+				$map[ (int) $c->id ] = is_array( $mocks ) ? count( $mocks ) : 0;
+			}
+			return $map;
+		}
+		$table_quizzes   = IAQ_Database::get_table_name( 'quizzes' );
+		$table_relations = IAQ_Database::get_table_name( 'mock_test_relations' );
+
+		$sql = "SELECT r.category_id, COUNT(DISTINCT q.id) AS cnt
+		        FROM {$table_quizzes} q
+		        INNER JOIN {$table_relations} r ON q.id = r.quiz_id
+		        WHERE q.quiz_type = 'mock' AND q.status = 'published'
+		        GROUP BY r.category_id";
+
+		$rows = $wpdb->get_results( $sql );
+		$map  = array();
+		if ( is_array( $rows ) ) {
+			foreach ( $rows as $r ) {
+				$map[ (int) $r->category_id ] = (int) $r->cnt;
+			}
+		}
+		return $map;
 	}
 
 
@@ -1063,6 +1101,9 @@ class IAQ_Mock_Tests {
 		global $wpdb;
 		$table_rel = IAQ_Database::get_table_name( 'mock_test_relations' );
 		$wpdb->delete( $table_rel, array( 'id' => absint( $relation_id ) ), array( '%d' ) );
+		if ( class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'flush_catalog_transients' ) ) {
+			IAQ_Rest_Api::flush_catalog_transients();
+		}
 		return true;
 	}
 

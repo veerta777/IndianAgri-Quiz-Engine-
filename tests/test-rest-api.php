@@ -34,6 +34,7 @@ class Test_Rest_Api {
 		self::test_learning_features_endpoints();
 		self::test_subscriptions_endpoints();
 		self::test_app_version_endpoint();
+		self::test_live_catalog_parity_and_no_cache();
 
 		echo "Test_Rest_Api: ALL PASS\n\n";
 	}
@@ -592,5 +593,102 @@ class Test_Rest_Api {
 		assert( isset( $data['is_force_update'] ), 'is_force_update flag missing' );
 
 		echo "  [PASS] Mobile App Version & Update Information REST endpoint verified\n";
+	}
+
+	private static function test_live_catalog_parity_and_no_cache() {
+		global $wpdb;
+
+		// 1. Draft books must NEVER leak into /practice-sets/books even if 0 published books exist.
+		$existing_books = IAQ_Practice_Sets::get_books( array( 'status' => '' ) );
+		foreach ( $existing_books as $eb ) {
+			IAQ_Practice_Sets::delete_book( (int) $eb->id, true );
+		}
+
+		$draft_book_id = IAQ_Practice_Sets::save_book(
+			array(
+				'title'  => 'Unpublished Draft Book',
+				'author' => 'Draft Author',
+				'status' => 'draft',
+			)
+		);
+		assert( $draft_book_id > 0, 'Failed to seed draft book' );
+
+		$books_res = IAQ_Rest_Api::get_practice_books();
+		assert( ! is_wp_error( $books_res ), 'get_practice_books returned error' );
+		$books_data = $books_res->get_data();
+		assert( is_array( $books_data ) && empty( $books_data ), 'Draft book leaked into /practice-sets/books!' );
+
+		// 2. Immediately publishing a book must appear immediately in REST without transient lag.
+		$pub_book_id = IAQ_Practice_Sets::save_book(
+			array(
+				'title'  => 'Live Published Textbook',
+				'author' => 'Live Author',
+				'status' => 'published',
+			)
+		);
+		$books_live_res = IAQ_Rest_Api::get_practice_books();
+		$books_live     = $books_live_res->get_data();
+		assert( count( $books_live ) === 1 && (int) $books_live[0]->id === $pub_book_id, 'Newly published book did not appear immediately' );
+
+		// Archiving/deleting immediately removes it from mobile REST response.
+		IAQ_Practice_Sets::delete_book( $pub_book_id );
+		$books_after_del = IAQ_Rest_Api::get_practice_books()->get_data();
+		assert( empty( $books_after_del ), 'Deleted book still returned in REST response' );
+
+		// 3. Strict no-cache headers are applied to /iaq/v1 REST responses.
+		$sample_resp = new WP_REST_Response( array( 'ok' => true ), 200 );
+		$sample_req  = new WP_REST_Request( 'GET', '/iaq/v1/mock-tests/categories' );
+		$filtered    = IAQ_Rest_Api::apply_no_cache_rest_headers( $sample_resp, null, $sample_req );
+		$headers     = $filtered->get_headers();
+		assert( isset( $headers['Cache-Control'] ) && strpos( $headers['Cache-Control'], 'no-store' ) !== false, 'Missing no-store Cache-Control header on REST response' );
+		assert( isset( $headers['X-LiteSpeed-Cache-Control'] ) && $headers['X-LiteSpeed-Cache-Control'] === 'no-cache', 'Missing X-LiteSpeed-Cache-Control: no-cache header' );
+
+		// 4. Draft PYQ paper years must NOT leak into IAQ_PYQ::get_available_years() or /pyq/categories.
+		$wpdb->insert(
+			$wpdb->prefix . 'iaq_quizzes',
+			array(
+				'title'     => 'Draft PYQ 2099',
+				'slug'      => 'draft-pyq-2099',
+				'quiz_type' => 'previous_year',
+				'pyq_year'  => 2099,
+				'status'    => 'draft',
+			)
+		);
+		$years = IAQ_PYQ::get_available_years();
+		assert( ! in_array( 2099, array_map( 'intval', $years ), true ), 'Draft PYQ year leaked into available years!' );
+
+		// 5. ?only_with_content=1 excludes empty seeded exams, mock categories, and PYQ categories.
+		$empty_exams_req = new WP_REST_Request( 'GET', '/iaq/v1/examinations' );
+		$empty_exams_req->set_param( 'only_with_content', '1' );
+		$filtered_exams = IAQ_Rest_Api::get_examinations( $empty_exams_req )->get_data();
+		foreach ( $filtered_exams as $fex ) {
+			assert( (int) ( $fex->practice_sets_count ?? 0 ) > 0, 'only_with_content=1 leaked a 0-set examination!' );
+		}
+
+		$empty_mc_cat_id = (int) IAQ_Mock_Tests::save_category(
+			array(
+				'name'   => 'Empty Mock Stream',
+				'slug'   => 'empty-mock-stream-' . time(),
+				'status' => 'active',
+			)
+		);
+		$mc_only_req = new WP_REST_Request( 'GET', '/iaq/v1/mock-tests/categories' );
+		$mc_only_req->set_param( 'only_with_content', '1' );
+		$mc_only_data = IAQ_Rest_Api::get_mock_categories( $mc_only_req )->get_data();
+		foreach ( $mc_only_data as $mc ) {
+			assert( (int) $mc->id !== $empty_mc_cat_id && (int) ( $mc->mock_tests_count ?? 0 ) > 0, 'Empty mock category leaked when only_with_content=1!' );
+		}
+
+		$mh_req = new WP_REST_Request( 'GET', '/iaq/v1/mock-tests/hierarchy' );
+		$mh_req->set_param( 'category_id', $empty_mc_cat_id );
+		$mh_data = IAQ_Rest_Api::get_mock_hierarchy( $mh_req )->get_data();
+		assert( empty( $mh_data['examinations'] ) && empty( $mh_data['mock_tests'] ), 'Empty mock category returned dummy fallback exams or mocks!' );
+
+		$pyq_h_req = new WP_REST_Request( 'GET', '/iaq/v1/pyq/hierarchy' );
+		$pyq_h_req->set_param( 'category_id', $empty_mc_cat_id );
+		$pyq_h_data = IAQ_Rest_Api::get_pyq_hierarchy( $pyq_h_req )->get_data();
+		assert( empty( $pyq_h_data['examinations'] ) && empty( $pyq_h_data['pyq_papers'] ), 'Empty PYQ category returned dummy fallback exams or papers!' );
+
+		echo "  [PASS] Live REST catalog parity (no draft/dummy leakage) and instant no-cache headers verified\n";
 	}
 }

@@ -2782,6 +2782,8 @@
 							$('.iaq-dash-nav-trigger[data-target="mock-tests"]').first().trigger('click');
 						} else if (initialHash === '#iaq-pane-pyq' || initialHash === '#pyq') {
 							$('.iaq-dash-nav-trigger[data-target="pyq"]').first().trigger('click');
+						} else if (initialHash === '#iaq-pane-courses' || initialHash === '#courses') {
+							$('.iaq-dash-nav-trigger[data-target="courses"]').first().trigger('click');
 						} else if (initialHash === '#iaq-pane-examinations' || initialHash === '#examinations') {
 							$('.iaq-dash-nav-trigger[data-target="examinations"]').first().trigger('click');
 						} else if (initialHash === '#iaq-pane-subscriptions' || initialHash === '#subscriptions') {

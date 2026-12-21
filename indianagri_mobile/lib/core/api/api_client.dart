@@ -46,22 +46,21 @@ class ApiClient {
     }
   }
 
+  static String _appendCacheBuster(String url) {
+    final ts = DateTime.now().millisecondsSinceEpoch;
+    final uri = Uri.parse(url);
+    final updatedParams = Map<String, String>.from(uri.queryParameters);
+    updatedParams['_t'] = '$ts';
+    return uri.replace(queryParameters: updatedParams).toString();
+  }
+
   /// Automatic TTL determination for cacheable endpoints.
+  /// Catalog, dashboard, mock, and PYQ endpoints stay live (null TTL) so
+  /// website updates reflect immediately; in-memory copies are kept solely for
+  /// offline fallback on network failure.
   static Duration? _defaultTtlForUrl(String url) {
-    if (url.contains('/examinations') ||
-        url.contains('/practice-sets/books') ||
-        url.contains('/practice-sets/subjects') ||
-        url.contains('/mock-tests/categories') ||
-        url.contains('/mock-tests/hierarchy') ||
-        url.contains('/pyq/') ||
-        url.contains('/subscriptions/plans')) {
-      return const Duration(seconds: 60);
-    }
     if (url.contains('/app/version')) {
       return const Duration(minutes: 15);
-    }
-    if (url.contains('/dashboard/summary')) {
-      return const Duration(seconds: 90);
     }
     return null;
   }
@@ -71,6 +70,8 @@ class ApiClient {
     final headers = <String, String>{
       'Accept': 'application/json',
       'User-Agent': 'IndianAgriExam-Mobile/1.1.0 (Android; Flutter)',
+      'Cache-Control': 'no-cache, no-store, must-revalidate',
+      'Pragma': 'no-cache',
     };
     if (isJson) {
       headers['Content-Type'] = 'application/json; charset=UTF-8';
@@ -84,7 +85,8 @@ class ApiClient {
     return headers;
   }
 
-  /// HTTP GET with instant cache return and connection reuse
+  /// HTTP GET with instant cache return for static endpoints and live network
+  /// fetch (plus cache-buster) for website-synced catalogs.
   static Future<dynamic> get(
     String url, {
     bool forceRefresh = false,
@@ -92,7 +94,7 @@ class ApiClient {
   }) async {
     final effectiveTtl = ttl ?? _defaultTtlForUrl(url);
 
-    // 1. Return immediately from in-memory cache if available and fresh (0 ms)
+    // 1. Return immediately from in-memory cache only for explicitly TTL-cached endpoints
     if (!forceRefresh && effectiveTtl != null && _cache.containsKey(url)) {
       final item = _cache[url]!;
       if (!item.isExpired) {
@@ -100,17 +102,25 @@ class ApiClient {
       }
     }
 
+    final requestUrl = effectiveTtl == null
+        ? _appendCacheBuster(url)
+        : url;
+
     try {
       final headers = await _getHeaders();
       final response = await _httpClient
-          .get(Uri.parse(url), headers: headers)
+          .get(Uri.parse(requestUrl), headers: headers)
           .timeout(timeoutDuration);
 
       final result = _processResponse(response);
 
-      // Cache valid result in memory
-      if (effectiveTtl != null && result != null) {
-        _cache[url] = _CacheItem(result, effectiveTtl);
+      // Always keep latest successful response for offline fallback;
+      // use effectiveTtl (or short 15m fallback key) only when offline catches fire.
+      if (result != null) {
+        _cache[url] = _CacheItem(
+          result,
+          effectiveTtl ?? const Duration(minutes: 30),
+        );
       }
 
       return result;

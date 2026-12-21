@@ -44,6 +44,10 @@ class IAQ_Frontend {
 
 		// Mobile App Download URL handler / redirect
 		add_action( 'template_redirect', array( $this, 'handle_mobile_app_download_redirect' ) );
+
+		if ( class_exists( 'IAQ_Courses_Frontend' ) ) {
+			IAQ_Courses_Frontend::init();
+		}
 	}
 
 	/**
@@ -71,7 +75,7 @@ class IAQ_Frontend {
 		}
 
 		// Always preload if an IAQ URL action/tab/quiz parameter is active.
-		$iaq_params = array( 'iaq_quiz_id', 'iaq_ps_view', 'iaq_mt_view', 'iaq_pyq_view', 'iaq_tab', 'attempt_id' );
+		$iaq_params = array( 'iaq_quiz_id', 'iaq_ps_view', 'iaq_mt_view', 'iaq_pyq_view', 'iaq_course_view', 'course_id', 'topic_id', 'iaq_tab', 'attempt_id' );
 		foreach ( $iaq_params as $param ) {
 			if ( isset( $_GET[ $param ] ) ) {
 				$this->assets_needed = true;
@@ -91,6 +95,7 @@ class IAQ_Frontend {
 				'iaq_student_dashboard',
 				'iaq_quiz_results',
 				'iaq_subscription_plans',
+				'iaq_courses',
 			);
 			foreach ( $shortcodes as $sc ) {
 				if ( has_shortcode( $post->post_content, $sc ) ) {
@@ -177,6 +182,10 @@ class IAQ_Frontend {
 		wp_enqueue_style( 'dashicons' );
 		wp_enqueue_style( 'iaq-frontend-styles' );
 		wp_enqueue_script( 'iaq-quiz-engine' );
+
+		if ( class_exists( 'IAQ_Courses_Frontend' ) ) {
+			IAQ_Courses_Frontend::enqueue_assets();
+		}
 
 		if ( ! $this->script_localized && function_exists( 'wp_localize_script' ) ) {
 			$this->script_localized = true;
@@ -883,15 +892,20 @@ class IAQ_Frontend {
 
 		// Handle direct examination taking inside student dashboard
 		if ( isset( $_GET['iaq_quiz_id'] ) && absint( $_GET['iaq_quiz_id'] ) > 0 ) {
-			$q_id      = absint( $_GET['iaq_quiz_id'] );
-			$back_url  = self::get_preserved_base_url();
-			$quiz_html = $this->render_quiz_shortcode( array( 'id' => $q_id ) );
-			return '<div class="iaq-student-portal iaq-portal-fullscreen" id="iaq-student-portal"><div class="iaq-student-dashboard-subview"><div class="iaq-exam-return-nav"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline iaq-back-btn">' . $this->get_back_arrow_svg() . '<span>' . esc_html__( 'Back to Student Dashboard', 'indianagri-quiz-engine' ) . '</span></a></div>' . $quiz_html . '</div></div>';
+			$q_id        = absint( $_GET['iaq_quiz_id'] );
+			$back_url    = self::get_preserved_base_url();
+			$back_label  = ( isset( $_GET['topic_id'] ) && absint( $_GET['topic_id'] ) > 0 )
+				? __( 'Back to Course Topic', 'indianagri-quiz-engine' )
+				: ( ( isset( $_GET['course_id'] ) && absint( $_GET['course_id'] ) > 0 ) ? __( 'Back to Course', 'indianagri-quiz-engine' ) : __( 'Back to Student Dashboard', 'indianagri-quiz-engine' ) );
+			$quiz_html   = $this->render_quiz_shortcode( array( 'id' => $q_id ) );
+			return '<div class="iaq-student-portal iaq-portal-fullscreen" id="iaq-student-portal"><div class="iaq-student-dashboard-subview"><div class="iaq-exam-return-nav"><a href="' . esc_url( $back_url ) . '" class="iaq-btn iaq-btn-outline iaq-back-btn">' . $this->get_back_arrow_svg() . '<span>' . esc_html( $back_label ) . '</span></a></div>' . $quiz_html . '</div></div>';
 		}
 
 		// Determine initial active view pane early so guest login gates skip all dashboard & module queries
 		$active_tab = 'dashboard';
-		if ( isset( $_GET['iaq_pyq_view'] ) || isset( $_GET['pyq_year'] ) || ( isset( $_GET['iaq_tab'] ) && 'pyq' === $_GET['iaq_tab'] ) ) {
+		if ( isset( $_GET['iaq_course_view'] ) || isset( $_GET['course_id'] ) || isset( $_GET['topic_id'] ) || ( isset( $_GET['iaq_tab'] ) && 'courses' === $_GET['iaq_tab'] ) ) {
+			$active_tab = 'courses';
+		} elseif ( isset( $_GET['iaq_pyq_view'] ) || isset( $_GET['pyq_year'] ) || ( isset( $_GET['iaq_tab'] ) && 'pyq' === $_GET['iaq_tab'] ) ) {
 			$active_tab = 'pyq';
 		} elseif ( isset( $_GET['iaq_ps_view'] ) || isset( $_GET['book_id'] ) || ( isset( $_GET['iaq_tab'] ) && 'practice-sets' === $_GET['iaq_tab'] ) ) {
 			$active_tab = 'practice-sets';
@@ -901,7 +915,7 @@ class IAQ_Frontend {
 			$active_tab = sanitize_key( $_GET['iaq_tab'] );
 		}
 
-		$is_guest_allowed_view = in_array( $active_tab, array( 'practice-sets', 'mock-tests', 'pyq', 'examinations', 'subscriptions' ), true ) || isset( $_GET['iaq_ps_view'] ) || isset( $_GET['iaq_mt_view'] ) || isset( $_GET['iaq_pyq_view'] );
+		$is_guest_allowed_view = in_array( $active_tab, array( 'practice-sets', 'mock-tests', 'pyq', 'examinations', 'subscriptions', 'courses' ), true ) || isset( $_GET['iaq_ps_view'] ) || isset( $_GET['iaq_mt_view'] ) || isset( $_GET['iaq_pyq_view'] ) || isset( $_GET['iaq_course_view'] );
 		if ( ! $user_id && ! $is_guest_allowed_view ) {
 			ob_start();
 			include IAQ_PLUGIN_DIR . 'templates/frontend/student-dashboard.php';
@@ -937,6 +951,7 @@ class IAQ_Frontend {
 		$practice_sets_html      = $this->render_practice_sets_shortcode( array( 'in_dashboard' => 1 ) );
 		$mock_tests_html         = $this->render_mock_tests_shortcode();
 		$pyq_html                = $this->render_pyq_shortcode();
+		$courses_html            = class_exists( 'IAQ_Courses_Frontend' ) ? IAQ_Courses_Frontend::render_courses_shortcode() : '';
 		$subscription_plans_html = $this->render_subscription_plans_shortcode();
 
 		ob_start();

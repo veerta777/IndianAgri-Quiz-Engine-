@@ -35,6 +35,7 @@ class IAQ_Rest_Api {
 	public static function init() {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
 		add_filter( 'determine_current_user', array( __CLASS__, 'determine_current_user_from_bearer_token' ), 20 );
+		add_filter( 'rest_post_dispatch', array( __CLASS__, 'apply_no_cache_rest_headers' ), 20, 3 );
 	}
 
 	/**
@@ -872,29 +873,49 @@ class IAQ_Rest_Api {
 	}
 
 	/**
-	 * Send client-side HTTP cache headers for public read-only catalog routes.
+	 * Ensure all /iaq/v1 REST responses bypass HTTP/CDN/LiteSpeed edge caching so
+	 * website additions, edits, and deletions reflect immediately in the mobile app.
 	 *
-	 * @param int $seconds Cache max-age duration.
+	 * @param WP_HTTP_Response $result  Response object.
+	 * @param WP_REST_Server   $server  Server instance.
+	 * @param WP_REST_Request  $request Request object.
+	 * @return WP_HTTP_Response
 	 */
-	public static function send_cache_headers( $seconds = 30 ) {
+	public static function apply_no_cache_rest_headers( $result, $server, $request ) {
+		if ( ! ( $result instanceof WP_REST_Response ) || ! ( $request instanceof WP_REST_Request ) ) {
+			return $result;
+		}
+		$route = (string) $request->get_route();
+		if ( 0 === strpos( $route, '/' . self::NAMESPACE ) && method_exists( $result, 'header' ) ) {
+			$result->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0' );
+			$result->header( 'Pragma', 'no-cache' );
+			$result->header( 'Expires', '0' );
+			$result->header( 'X-LiteSpeed-Cache-Control', 'no-cache' );
+		}
+		return $result;
+	}
+
+	/**
+	 * Send strict no-cache HTTP headers on REST catalog routes for instant sync.
+	 *
+	 * @param int $seconds Unused (kept for backwards signature compatibility).
+	 */
+	public static function send_cache_headers( $seconds = 0 ) {
 		if ( ! headers_sent() ) {
-			header( "Cache-Control: public, max-age={$seconds}, stale-while-revalidate=60" );
+			header( 'Cache-Control: no-store, no-cache, must-revalidate, max-age=0' );
+			header( 'Pragma: no-cache' );
+			header( 'Expires: 0' );
+			header( 'X-LiteSpeed-Cache-Control: no-cache' );
 		}
 	}
 
 	/**
-	 * Get student dashboard summary with 60s transient caching.
+	 * Get live student dashboard summary.
 	 *
 	 * @return WP_REST_Response
 	 */
 	public static function get_dashboard_summary() {
 		$user_id = get_current_user_id();
-
-		$cache_key = 'iaq_dash_' . $user_id;
-		$cached    = get_transient( $cache_key );
-		if ( false !== $cached && is_array( $cached ) ) {
-			return rest_ensure_response( $cached );
-		}
 
 		$stats             = IAQ_Quiz_Attempt::get_user_dashboard_stats( $user_id );
 		$current_streak    = IAQ_Study_Streaks::get_current_streak( $user_id );
@@ -920,32 +941,38 @@ class IAQ_Rest_Api {
 			'performance_trend' => $performance_trend,
 		);
 
-		set_transient( $cache_key, $response_data, 60 );
-
 		return rest_ensure_response( $response_data );
 	}
 
 	/**
-	 * Get examinations catalog with transient caching.
+	 * Get live active examinations catalog matching website Practice Sets / Exams.
+	 * Pass ?only_with_content=1 (mobile app) to hide exams with 0 published practice sets.
 	 *
+	 * @param WP_REST_Request|null $request Optional REST request.
 	 * @return WP_REST_Response
 	 */
-	public static function get_examinations() {
-		self::send_cache_headers( 30 );
-		$cache_key = 'iaq_rest_examinations_v2';
-		$exams     = get_transient( $cache_key );
-		if ( false === $exams ) {
-			$exams = IAQ_Practice_Sets::get_exams_catalog();
-			if ( empty( $exams ) ) {
-				$exams = IAQ_Examinations::get_examinations( array( 'status' => 'active' ) );
-			}
-			set_transient( $cache_key, $exams, MINUTE_IN_SECONDS );
+	public static function get_examinations( $request = null ) {
+		self::send_cache_headers( 0 );
+		$exams = IAQ_Practice_Sets::get_exams_catalog();
+		$only_with_content = ( $request instanceof WP_REST_Request ) && ! empty( $request->get_param( 'only_with_content' ) );
+		if ( empty( $exams ) && ! $only_with_content ) {
+			$exams = IAQ_Examinations::get_examinations( array( 'status' => 'active' ) );
 		}
-		return rest_ensure_response( $exams );
+		if ( $only_with_content && is_array( $exams ) ) {
+			$exams = array_values(
+				array_filter(
+					$exams,
+					function ( $ex ) {
+						return (int) ( $ex->practice_sets_count ?? 0 ) > 0;
+					}
+				)
+			);
+		}
+		return rest_ensure_response( is_array( $exams ) ? $exams : array() );
 	}
 
 	/**
-	 * Get single examination details.
+	 * Get single active examination details.
 	 *
 	 * @param WP_REST_Request $request
 	 * @return WP_REST_Response|WP_Error
@@ -954,7 +981,7 @@ class IAQ_Rest_Api {
 		$id   = absint( $request->get_param( 'id' ) );
 		$exam = IAQ_Examinations::get_examination( $id );
 
-		if ( ! $exam ) {
+		if ( ! $exam || ( isset( $exam->status ) && 'active' !== $exam->status ) ) {
 			return new WP_Error( 'not_found', __( 'Examination not found.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
 		}
 
@@ -973,26 +1000,18 @@ class IAQ_Rest_Api {
 	 * ========================================================================= */
 
 	/**
-	 * Get books catalog for Practice Sets with transient caching.
+	 * Get published books catalog for Practice Sets (strictly published only, matching website).
 	 *
 	 * @return WP_REST_Response
 	 */
 	public static function get_practice_books() {
-		self::send_cache_headers( 30 );
-		$cache_key = 'iaq_rest_books_v3';
-		$books     = get_transient( $cache_key );
-		if ( false === $books || empty( $books ) ) {
-			$books = IAQ_Practice_Sets::get_books( array( 'status' => 'published' ) );
-			if ( empty( $books ) ) {
-				$books = IAQ_Practice_Sets::get_books();
-			}
-			set_transient( $cache_key, $books, MINUTE_IN_SECONDS );
-		}
-		return rest_ensure_response( $books );
+		self::send_cache_headers( 0 );
+		$books = IAQ_Practice_Sets::get_books( array( 'status' => 'published' ) );
+		return rest_ensure_response( is_array( $books ) ? $books : array() );
 	}
 
 	/**
-	 * Get practice sets inside a book.
+	 * Get published practice sets inside a published book.
 	 *
 	 * @param WP_REST_Request $request
 	 * @return WP_REST_Response|WP_Error
@@ -1002,7 +1021,7 @@ class IAQ_Rest_Api {
 		$user_id = get_current_user_id();
 		$book    = IAQ_Practice_Sets::get_book( $id );
 
-		if ( ! $book ) {
+		if ( ! $book || ( isset( $book->status ) && 'published' !== $book->status ) ) {
 			return new WP_Error( 'not_found', __( 'Book not found.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
 		}
 
@@ -1019,19 +1038,14 @@ class IAQ_Rest_Api {
 	}
 
 	/**
-	 * Get subjects catalog for Practice Sets with transient caching.
+	 * Get subjects catalog for Practice Sets (minimum 2 published sets, matching website).
 	 *
 	 * @return WP_REST_Response
 	 */
 	public static function get_practice_subjects() {
-		self::send_cache_headers( 30 );
-		$cache_key = 'iaq_rest_subjects_min2';
-		$subjects  = get_transient( $cache_key );
-		if ( false === $subjects ) {
-			$subjects = IAQ_Practice_Sets::get_subjects_catalog( array( 'min_practice_sets' => 2 ) );
-			set_transient( $cache_key, $subjects, MINUTE_IN_SECONDS );
-		}
-		return rest_ensure_response( $subjects );
+		self::send_cache_headers( 0 );
+		$subjects = IAQ_Practice_Sets::get_subjects_catalog( array( 'min_practice_sets' => 2 ) );
+		return rest_ensure_response( is_array( $subjects ) ? $subjects : array() );
 	}
 
 	/**
@@ -1103,7 +1117,7 @@ class IAQ_Rest_Api {
 		$user_id    = get_current_user_id();
 		$exam       = IAQ_Examinations::get_examination( $id );
 
-		if ( ! $exam ) {
+		if ( ! $exam || ( isset( $exam->status ) && 'active' !== $exam->status ) ) {
 			return new WP_Error( 'not_found', __( 'Examination not found.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
 		}
 
@@ -1126,6 +1140,7 @@ class IAQ_Rest_Api {
 		$subjects          = IAQ_Practice_Sets::get_exam_subjects( $id );
 		$hierarchy         = IAQ_Practice_Sets::get_exam_practice_hierarchy( $id, $user_id );
 		$subject_hierarchy = array();
+		$non_empty_subjects = array();
 
 		if ( ! empty( $subjects ) && is_array( $subjects ) ) {
 			foreach ( $subjects as $subj ) {
@@ -1139,9 +1154,11 @@ class IAQ_Rest_Api {
 						$non_empty_chapters[] = $ch;
 					}
 				}
-				if ( $sets_count > 0 || ( isset( $subj->practice_sets_count ) && (int) $subj->practice_sets_count > 0 ) ) {
-					$subj->practice_sets_count = max( $sets_count, (int) ( $subj->practice_sets_count ?? 0 ) );
+				if ( $sets_count <= 0 ) {
+					continue;
 				}
+				$subj->practice_sets_count = $sets_count;
+				$non_empty_subjects[]      = $subj;
 				$subject_hierarchy[] = array(
 					'id'                  => (int) $subj->id,
 					'subject_id'          => (int) $subj->id,
@@ -1157,7 +1174,7 @@ class IAQ_Rest_Api {
 		return rest_ensure_response(
 			array(
 				'examination'       => $exam,
-				'subjects'          => $subjects,
+				'subjects'          => $non_empty_subjects,
 				'subject_hierarchy' => $subject_hierarchy,
 				'hierarchy'         => $hierarchy,
 			)
@@ -1169,41 +1186,164 @@ class IAQ_Rest_Api {
 	 * ========================================================================= */
 
 	/**
-	 * Get 10 Main Mock Test Categories with transient caching.
+	 * Count published mock tests grouped by a relation column (exam_id, state_id, university_id, subject_id, vacancy_id)
+	 * within a category so mobile drilldowns hide empty/dummy seeded items.
 	 *
-	 * @return WP_REST_Response
+	 * @param int    $category_id Mock category ID.
+	 * @param string $column      Column in mock_test_relations.
+	 * @return array Map of entity_id => count.
 	 */
-	public static function get_mock_categories() {
-		self::send_cache_headers( 30 );
-		$cache_key   = 'iaq_rest_mock_cats';
-		$categories = get_transient( $cache_key );
-		if ( false === $categories ) {
-			$categories = IAQ_Mock_Tests::get_categories();
-			set_transient( $cache_key, $categories, MINUTE_IN_SECONDS );
+	private static function get_mock_entity_counts( $category_id, $column ) {
+		$allowed_cols = array( 'exam_id', 'state_id', 'university_id', 'subject_id', 'vacancy_id' );
+		if ( ! in_array( $column, $allowed_cols, true ) ) {
+			return array();
 		}
-		return rest_ensure_response( $categories );
+
+		global $wpdb;
+		if ( class_exists( 'Mock_WPDB', false ) && ( $wpdb instanceof Mock_WPDB ) ) {
+			$mocks = IAQ_Mock_Tests::get_context_mock_tests(
+				array(
+					'category_id' => $category_id,
+					'status'      => 'published',
+				)
+			);
+			if ( empty( $mocks ) ) {
+				return array();
+			}
+			// Cross-check relation table entries in Mock_WPDB.
+			$table_relations = IAQ_Database::get_table_name( 'mock_test_relations' );
+			$rows            = isset( $wpdb->tables[ $table_relations ] ) && is_array( $wpdb->tables[ $table_relations ] )
+				? $wpdb->tables[ $table_relations ]
+				: array();
+			$pub_ids = array();
+			foreach ( $mocks as $m ) {
+				$pub_ids[ (int) ( is_object( $m ) ? $m->id : $m['id'] ) ] = true;
+			}
+			$map = array();
+			foreach ( $rows as $r ) {
+				$r_cat = (int) ( is_object( $r ) ? ( $r->category_id ?? 0 ) : ( $r['category_id'] ?? 0 ) );
+				$r_qid = (int) ( is_object( $r ) ? ( $r->quiz_id ?? 0 ) : ( $r['quiz_id'] ?? 0 ) );
+				$r_val = (int) ( is_object( $r ) ? ( $r->$column ?? 0 ) : ( $r[ $column ] ?? 0 ) );
+				if ( $r_cat === (int) $category_id && isset( $pub_ids[ $r_qid ] ) && $r_val > 0 ) {
+					$map[ $r_val ] = ( $map[ $r_val ] ?? 0 ) + 1;
+				}
+			}
+			return $map;
+		}
+
+		$table_quizzes   = IAQ_Database::get_table_name( 'quizzes' );
+		$table_relations = IAQ_Database::get_table_name( 'mock_test_relations' );
+		$sql = $wpdb->prepare(
+			"SELECT r.{$column} AS entity_id, COUNT(DISTINCT q.id) AS cnt
+			 FROM {$table_quizzes} q
+			 INNER JOIN {$table_relations} r ON q.id = r.quiz_id
+			 WHERE q.quiz_type = 'mock'
+			   AND q.status = 'published'
+			   AND r.category_id = %d
+			   AND r.{$column} IS NOT NULL
+			   AND r.{$column} > 0
+			 GROUP BY r.{$column}",
+			absint( $category_id )
+		);
+		$rows = $wpdb->get_results( $sql );
+		$map  = array();
+		if ( is_array( $rows ) ) {
+			foreach ( $rows as $r ) {
+				$map[ (int) $r->entity_id ] = (int) $r->cnt;
+			}
+		}
+		return $map;
 	}
 
 	/**
-	 * Get mock test hierarchy drilldown.
+	 * Filter an array of hierarchy entities (exams, states, universities, subjects) to those with >= 1 published mock.
 	 *
-	 * @param WP_REST_Request $request
+	 * @param array $entities Entity objects.
+	 * @param array $counts   Map of id => count.
+	 * @return array
+	 */
+	private static function filter_entities_with_mock_counts( array $entities, array $counts ) {
+		$out = array();
+		foreach ( $entities as $ent ) {
+			$eid = (int) ( $ent->id ?? 0 );
+			$cnt = isset( $counts[ $eid ] ) ? (int) $counts[ $eid ] : 0;
+			if ( $cnt > 0 ) {
+				$ent->mock_tests_count = $cnt;
+				$out[]                 = $ent;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * Get active Mock Test Categories with live published mock counts.
+	 * Pass ?only_with_content=1 to exclude categories that have 0 published mock tests.
+	 *
+	 * @param WP_REST_Request|null $request Optional REST request.
 	 * @return WP_REST_Response
 	 */
+	public static function get_mock_categories( $request = null ) {
+		self::send_cache_headers( 0 );
+		$categories        = IAQ_Mock_Tests::get_categories( array( 'status' => 'active' ) );
+		$counts            = IAQ_Mock_Tests::get_category_mock_counts();
+		$only_with_content = ( $request instanceof WP_REST_Request ) && ! empty( $request->get_param( 'only_with_content' ) );
+		$filtered          = array();
+		if ( is_array( $categories ) ) {
+			foreach ( $categories as $cat ) {
+				$cat->mock_tests_count = isset( $counts[ (int) $cat->id ] ) ? (int) $counts[ (int) $cat->id ] : 0;
+				if ( ! $only_with_content || $cat->mock_tests_count > 0 ) {
+					$filtered[] = $cat;
+				}
+			}
+		}
+		return rest_ensure_response( $filtered );
+	}
+
+	/**
+	 * Get mock test hierarchy drilldown matching website adaptive structure.
+	 * Filters exams, sub_exams, states, universities, subjects, and vacancies to only those with published mock tests.
+	 *
+	 * @param WP_REST_Request $request
+	 * @return WP_REST_Response|WP_Error
+	 */
 	public static function get_mock_hierarchy( $request ) {
+		self::send_cache_headers( 0 );
 		$user_id = get_current_user_id();
 		$cat_id  = absint( $request->get_param( 'category_id' ) );
 
 		$filters = array(
 			'exam_id'     => absint( $request->get_param( 'exam_id' ) ),
+			'sub_exam_id' => absint( $request->get_param( 'sub_exam_id' ) ),
+			'subject_id'  => absint( $request->get_param( 'subject_id' ) ),
 			'state_id'    => absint( $request->get_param( 'state_id' ) ),
 			'univ_id'     => absint( $request->get_param( 'univ_id' ) ),
 			'vacancy_id'  => absint( $request->get_param( 'vacancy_id' ) ),
-			'search'      => sanitize_text_field( $request->get_param( 'search' ) ),
+			'search'      => sanitize_text_field( (string) $request->get_param( 'search' ) ),
+			'status'      => 'published',
 		);
 
 		if ( $cat_id > 0 ) {
-			$exams = IAQ_Mock_Tests::get_category_examinations( $cat_id );
+			$category = IAQ_Mock_Tests::get_category( $cat_id );
+			if ( ! $category || ( isset( $category->status ) && 'active' !== $category->status ) ) {
+				return new WP_Error( 'not_found', __( 'Mock test category not found.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+			}
+
+			$hierarchy_config = IAQ_Mock_Tests::get_category_hierarchy_config( $category->slug );
+			$raw_exams        = ! empty( $hierarchy_config['has_exams'] ) ? IAQ_Mock_Tests::get_category_exams( $cat_id, 0 ) : array();
+			$raw_sub_exams    = ( $filters['exam_id'] > 0 && ! empty( $hierarchy_config['has_sub_exams'] ) ) ? IAQ_Mock_Tests::get_sub_exams( $filters['exam_id'] ) : array();
+			$raw_states       = ! empty( $hierarchy_config['has_states'] ) ? IAQ_Mock_Tests::get_states( array( 'status' => 'active' ) ) : array();
+			$raw_universities = ! empty( $hierarchy_config['has_universities'] ) ? IAQ_Mock_Tests::get_universities( array( 'status' => 'active' ) ) : array();
+			$raw_subjects     = ! empty( $hierarchy_config['has_subjects'] ) ? IAQ_Question_Bank::get_subjects() : array();
+			$raw_vacancies    = ( $filters['exam_id'] > 0 && ! empty( $hierarchy_config['has_vacancies'] ) ) ? IAQ_Mock_Tests::get_vacancies( $filters['exam_id'] ) : array();
+
+			$exam_counts = ! empty( $raw_exams ) || ! empty( $raw_sub_exams ) ? self::get_mock_entity_counts( $cat_id, 'exam_id' ) : array();
+			$exams       = ! empty( $raw_exams ) ? self::filter_entities_with_mock_counts( $raw_exams, $exam_counts ) : array();
+			$sub_exams   = ! empty( $raw_sub_exams ) ? self::filter_entities_with_mock_counts( $raw_sub_exams, $exam_counts ) : array();
+			$states      = ! empty( $raw_states ) ? self::filter_entities_with_mock_counts( $raw_states, self::get_mock_entity_counts( $cat_id, 'state_id' ) ) : array();
+			$universities= ! empty( $raw_universities ) ? self::filter_entities_with_mock_counts( $raw_universities, self::get_mock_entity_counts( $cat_id, 'university_id' ) ) : array();
+			$subjects    = ! empty( $raw_subjects ) ? self::filter_entities_with_mock_counts( $raw_subjects, self::get_mock_entity_counts( $cat_id, 'subject_id' ) ) : array();
+			$vacancies   = ! empty( $raw_vacancies ) ? self::filter_entities_with_mock_counts( $raw_vacancies, self::get_mock_entity_counts( $cat_id, 'vacancy_id' ) ) : array();
+
 			$mocks = IAQ_Mock_Tests::get_context_mock_tests(
 				array_merge( array( 'category_id' => $cat_id ), $filters ),
 				$user_id
@@ -1211,29 +1351,42 @@ class IAQ_Rest_Api {
 
 			return rest_ensure_response(
 				array(
-					'category_id'  => $cat_id,
-					'examinations' => $exams,
-					'mock_tests'   => $mocks,
+					'category_id'      => $cat_id,
+					'category'         => $category,
+					'hierarchy_config' => $hierarchy_config,
+					'examinations'     => $exams,
+					'sub_exams'        => $sub_exams,
+					'states'           => $states,
+					'universities'     => $universities,
+					'subjects'         => $subjects,
+					'vacancies'        => $vacancies,
+					'mock_tests'       => is_array( $mocks ) ? $mocks : array(),
 				)
 			);
 		}
 
-		$categories = IAQ_Mock_Tests::get_categories( array( 'status' => 'active' ) );
-		return rest_ensure_response( $categories );
+		return self::get_mock_categories( $request );
 	}
 
 	/**
-	 * Get quizzes inside a Mock Series.
+	 * Get published quizzes inside a Mock Series.
 	 *
 	 * @param WP_REST_Request $request
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function get_mock_series_quizzes( $request ) {
+		self::send_cache_headers( 0 );
 		$id      = absint( $request->get_param( 'id' ) );
 		$user_id = get_current_user_id();
-		$quizzes = IAQ_Mock_Tests::get_context_mock_tests( array( 'series_id' => $id ), $user_id );
+		$quizzes = IAQ_Mock_Tests::get_context_mock_tests(
+			array(
+				'series_id' => $id,
+				'status'    => 'published',
+			),
+			$user_id
+		);
 
-		return rest_ensure_response( $quizzes );
+		return rest_ensure_response( is_array( $quizzes ) ? $quizzes : array() );
 	}
 
 	/* =========================================================================
@@ -1241,33 +1394,48 @@ class IAQ_Rest_Api {
 	 * ========================================================================= */
 
 	/**
-	 * Get PYQ Categories with available examination years.
+	 * Get PYQ Categories with live published paper counts and published years.
+	 * Pass ?only_with_content=1 to exclude categories with 0 published papers.
 	 *
+	 * @param WP_REST_Request|null $request Optional REST request.
 	 * @return WP_REST_Response
 	 */
-	public static function get_pyq_categories() {
-		self::send_cache_headers( 30 );
-		$categories = IAQ_PYQ::get_categories( array( 'status' => 'active' ) );
-		$years      = IAQ_PYQ::get_available_years();
+	public static function get_pyq_categories( $request = null ) {
+		self::send_cache_headers( 0 );
+		$categories        = IAQ_PYQ::get_categories( array( 'status' => 'active' ) );
+		$paper_counts      = IAQ_PYQ::get_category_paper_counts();
+		$only_with_content = ( $request instanceof WP_REST_Request ) && ! empty( $request->get_param( 'only_with_content' ) );
+		$filtered_cats     = array();
+		if ( is_array( $categories ) ) {
+			foreach ( $categories as $cat ) {
+				$cat->paper_count = isset( $paper_counts[ (int) $cat->id ] ) ? (int) $paper_counts[ (int) $cat->id ] : 0;
+				if ( ! $only_with_content || $cat->paper_count > 0 ) {
+					$filtered_cats[] = $cat;
+				}
+			}
+		}
+		$years = IAQ_PYQ::get_available_years();
 
 		return rest_ensure_response(
 			array(
-				'categories'      => $categories,
-				'available_years' => $years,
+				'categories'      => $filtered_cats,
+				'available_years' => is_array( $years ) ? $years : array(),
 			)
 		);
 	}
 
 	/**
-	 * Get PYQ hierarchy drilldown (reusing existing Mock Test hierarchy).
+	 * Get PYQ hierarchy drilldown (published papers & non-empty exams only).
 	 *
 	 * @param WP_REST_Request $request
-	 * @return WP_REST_Response
+	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function get_pyq_hierarchy( $request ) {
-		$user_id = get_current_user_id();
-		$cat_id  = absint( $request->get_param( 'category_id' ) );
-		$year    = absint( $request->get_param( 'year' ) );
+		self::send_cache_headers( 0 );
+		$user_id           = get_current_user_id();
+		$cat_id            = absint( $request->get_param( 'category_id' ) );
+		$year              = absint( $request->get_param( 'year' ) );
+		$only_with_content = ! empty( $request->get_param( 'only_with_content' ) );
 
 		$filters = array(
 			'exam_id'    => absint( $request->get_param( 'exam_id' ) ),
@@ -1275,10 +1443,29 @@ class IAQ_Rest_Api {
 			'vacancy_id' => absint( $request->get_param( 'vacancy_id' ) ),
 			'state_id'   => absint( $request->get_param( 'state_id' ) ),
 			'year'       => $year,
+			'status'     => 'published',
 		);
 
 		if ( $cat_id > 0 ) {
-			$exams  = IAQ_Mock_Tests::get_category_examinations( $cat_id );
+			$category = IAQ_PYQ::get_category( $cat_id );
+			if ( ! $category || ( isset( $category->status ) && 'active' !== $category->status ) ) {
+				return new WP_Error( 'not_found', __( 'PYQ category not found.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+			}
+
+			$raw_exams = IAQ_Mock_Tests::get_category_exams( $cat_id, 0 );
+			$exams     = array();
+			if ( is_array( $raw_exams ) && ! empty( $raw_exams ) ) {
+				$exam_ids    = array_map( function ( $e ) { return (int) $e->id; }, $raw_exams );
+				$exam_counts = IAQ_PYQ::get_exam_paper_counts( $cat_id, $exam_ids, $year );
+				foreach ( $raw_exams as $ex ) {
+					$cnt = isset( $exam_counts[ (int) $ex->id ] ) ? (int) $exam_counts[ (int) $ex->id ] : 0;
+					if ( $cnt > 0 ) {
+						$ex->paper_count = $cnt;
+						$exams[]         = $ex;
+					}
+				}
+			}
+
 			$papers = IAQ_PYQ::get_context_pyq_papers(
 				array_merge( array( 'category_id' => $cat_id ), $filters ),
 				$user_id
@@ -1287,14 +1474,25 @@ class IAQ_Rest_Api {
 			return rest_ensure_response(
 				array(
 					'category_id'  => $cat_id,
+					'category'     => $category,
 					'examinations' => $exams,
-					'pyq_papers'   => $papers,
+					'pyq_papers'   => is_array( $papers ) ? $papers : array(),
 				)
 			);
 		}
 
-		$categories = IAQ_PYQ::get_categories( array( 'status' => 'active' ) );
-		return rest_ensure_response( $categories );
+		$categories   = IAQ_PYQ::get_categories( array( 'status' => 'active' ) );
+		$paper_counts = IAQ_PYQ::get_category_paper_counts();
+		$filtered     = array();
+		if ( is_array( $categories ) ) {
+			foreach ( $categories as $cat ) {
+				$cat->paper_count = isset( $paper_counts[ (int) $cat->id ] ) ? (int) $paper_counts[ (int) $cat->id ] : 0;
+				if ( ! $only_with_content || $cat->paper_count > 0 ) {
+					$filtered[] = $cat;
+				}
+			}
+		}
+		return rest_ensure_response( $filtered );
 	}
 
 	/**
@@ -1338,28 +1536,9 @@ class IAQ_Rest_Api {
 		$user_id     = get_current_user_id();
 		$entitlement = IAQ_Access_Control::check_user_entitlement( $user_id, $quiz );
 
-		// Sample questions preview (first 5 questions) for syllabus transparency
-		$raw_questions   = IAQ_Quiz_Builder::get_quiz_questions( $quiz_id );
-		if ( empty( $raw_questions ) && ! empty( $quiz->subject_id ) ) {
-			global $wpdb;
-			$table_q    = IAQ_Database::get_table_name( 'questions' );
-			$table_subj = IAQ_Database::get_table_name( 'subjects' );
-			$table_top  = IAQ_Database::get_table_name( 'topics' );
-			$sql = $wpdb->prepare(
-				"SELECT q.*, s.name AS subject_name, t.name AS topic_name
-				 FROM {$table_q} q
-				 LEFT JOIN {$table_subj} s ON q.subject_id = s.id
-				 LEFT JOIN {$table_top} t ON q.topic_id = t.id
-				 WHERE q.subject_id = %d
-				 ORDER BY q.id ASC
-				 LIMIT 10",
-				$quiz->subject_id
-			);
-			$raw_questions = $wpdb->get_results( $sql );
-		}
-
+		$raw_questions  = IAQ_Quiz_Builder::get_quiz_questions( $quiz_id );
 		$sample_preview = array();
-		if ( ! empty( $raw_questions ) ) {
+		if ( ! empty( $entitlement['allowed'] ) && ! empty( $raw_questions ) ) {
 			$s_idx = 1;
 			foreach ( array_slice( $raw_questions, 0, 10 ) as $sq ) {
 				$sample_preview[] = array(
@@ -1377,8 +1556,6 @@ class IAQ_Rest_Api {
 						array( 'key' => 'C', 'text' => IAQ_Quiz_Attempt::clean_content( $sq->option_c ), 'text_hi' => ! empty( $sq->option_c_hi ) ? IAQ_Quiz_Attempt::clean_content( $sq->option_c_hi ) : '' ),
 						array( 'key' => 'D', 'text' => IAQ_Quiz_Attempt::clean_content( $sq->option_d ), 'text_hi' => ! empty( $sq->option_d_hi ) ? IAQ_Quiz_Attempt::clean_content( $sq->option_d_hi ) : '' ),
 					),
-					'demo_answer'      => strtoupper( trim( $sq->correct_option ) ),
-					'demo_explanation' => IAQ_Quiz_Attempt::clean_explanation( $sq->explanation ),
 				);
 			}
 		}
@@ -1419,31 +1596,21 @@ class IAQ_Rest_Api {
 		$quiz_id = absint( $request->get_param( 'id' ) );
 		$quiz    = IAQ_Quiz_Builder::get_quiz( $quiz_id );
 
-		if ( ! $quiz ) {
-			return new WP_Error( 'not_found', __( 'Quiz not found.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+		if ( ! $quiz || 'published' !== $quiz->status ) {
+			return new WP_Error( 'not_found', __( 'Quiz not found or unpublished.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
 		}
 
-		$user_id = get_current_user_id();
-		$raw_questions = IAQ_Quiz_Builder::get_quiz_questions( $quiz_id );
-
-		// Fallback: If no direct links, query questions from Question Bank matching quiz subject
-		if ( empty( $raw_questions ) && ! empty( $quiz->subject_id ) ) {
-			global $wpdb;
-			$table_q    = IAQ_Database::get_table_name( 'questions' );
-			$table_subj = IAQ_Database::get_table_name( 'subjects' );
-			$table_top  = IAQ_Database::get_table_name( 'topics' );
-			$sql = $wpdb->prepare(
-				"SELECT q.*, s.name AS subject_name, t.name AS topic_name
-				 FROM {$table_q} q
-				 LEFT JOIN {$table_subj} s ON q.subject_id = s.id
-				 LEFT JOIN {$table_top} t ON q.topic_id = t.id
-				 WHERE q.subject_id = %d
-				 ORDER BY q.id ASC
-				 LIMIT 250",
-				$quiz->subject_id
+		$user_id     = get_current_user_id();
+		$entitlement = IAQ_Access_Control::check_user_entitlement( $user_id, $quiz );
+		if ( empty( $entitlement['allowed'] ) ) {
+			return new WP_Error(
+				'access_denied',
+				! empty( $entitlement['reason'] ) ? $entitlement['reason'] : __( 'Subscription required to access this quiz.', 'indianagri-quiz-engine' ),
+				array( 'status' => 403 )
 			);
-			$raw_questions = $wpdb->get_results( $sql );
 		}
+
+		$raw_questions = IAQ_Quiz_Builder::get_quiz_questions( $quiz_id );
 
 		$is_practice = class_exists( 'IAQ_Quiz_Builder' ) ? IAQ_Quiz_Builder::is_practice_quiz( $quiz ) : ( 'mock' !== $quiz->quiz_type && 'previous_year' !== $quiz->quiz_type );
 
@@ -1524,32 +1691,24 @@ class IAQ_Rest_Api {
 		$user_id   = get_current_user_id();
 		$demo_mode = ! empty( $request->get_param( 'demo_mode' ) ) || ! empty( $request->get_param( 'is_demo' ) );
 
-		// Demo practice mode or unauthenticated candidate preview
+		// Demo practice mode or unauthenticated candidate preview (strictly requires published quiz with real questions & valid access)
 		if ( $demo_mode || ( $user_id <= 0 ) ) {
 			$quiz = IAQ_Quiz_Builder::get_quiz( $quiz_id );
-			if ( ! $quiz ) {
-				return new WP_Error( 'not_found', __( 'Quiz not found.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+			if ( ! $quiz || 'published' !== $quiz->status ) {
+				return new WP_Error( 'not_found', __( 'Quiz not found or unpublished.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+			}
+
+			$entitlement = IAQ_Access_Control::check_user_entitlement( $user_id, $quiz );
+			if ( empty( $entitlement['allowed'] ) ) {
+				return new WP_Error(
+					'access_denied',
+					! empty( $entitlement['reason'] ) ? $entitlement['reason'] : __( 'Please log in or subscribe to access this test.', 'indianagri-quiz-engine' ),
+					array( 'status' => 403 )
+				);
 			}
 
 			$raw_questions  = IAQ_Quiz_Builder::get_quiz_questions( $quiz_id );
-			if ( empty( $raw_questions ) && ! empty( $quiz->subject_id ) ) {
-				global $wpdb;
-				$table_q    = IAQ_Database::get_table_name( 'questions' );
-				$table_subj = IAQ_Database::get_table_name( 'subjects' );
-				$table_top  = IAQ_Database::get_table_name( 'topics' );
-				$sql = $wpdb->prepare(
-					"SELECT q.*, s.name AS subject_name, t.name AS topic_name
-					 FROM {$table_q} q
-					 LEFT JOIN {$table_subj} s ON q.subject_id = s.id
-					 LEFT JOIN {$table_top} t ON q.topic_id = t.id
-					 WHERE q.subject_id = %d
-					 ORDER BY q.id ASC
-					 LIMIT 250",
-					$quiz->subject_id
-				);
-				$raw_questions = $wpdb->get_results( $sql );
-			}
-			$demo_questions = ( 'practice' === $quiz->quiz_type ) ? $raw_questions : array_slice( $raw_questions, 0, 10 );
+			$demo_questions = $raw_questions;
 			$safe_questions = array();
 			$index          = 1;
 

@@ -682,6 +682,16 @@ class WP_REST_Response {
 	public function get_status() {
 		return $this->status;
 	}
+
+	public function header( $key, $value, $replace = true ) {
+		if ( $replace || ! isset( $this->headers[ $key ] ) ) {
+			$this->headers[ $key ] = $value;
+		}
+	}
+
+	public function get_headers() {
+		return $this->headers;
+	}
 }
 
 global $mock_rest_routes;
@@ -805,6 +815,13 @@ class Mock_WPDB {
 			$this->prefix . 'iaq_mock_vacancies'           => array(),
 			$this->prefix . 'iaq_mock_states_universities' => array(),
 			$this->prefix . 'iaq_mock_test_relations'      => array(),
+			$this->prefix . 'iaq_courses'                  => array(),
+			$this->prefix . 'iaq_course_semesters'         => array(),
+			$this->prefix . 'iaq_course_subjects'          => array(),
+			$this->prefix . 'iaq_course_units'             => array(),
+			$this->prefix . 'iaq_course_topics'            => array(),
+			$this->prefix . 'iaq_course_topic_quizzes'     => array(),
+			$this->prefix . 'iaq_course_progress'          => array(),
 		);
 	}
 
@@ -2053,11 +2070,171 @@ class Mock_WPDB {
 			return $list;
 		}
 
+		// Course Management queries
+		if ( strpos( $query, 'FROM ' . $this->prefix . 'iaq_courses' ) !== false ) {
+			$status_match = preg_match( "/c\.status = '([^']+)'/", $query, $sm ) ? $sm[1] : null;
+			$exclude_arch = ( strpos( $query, "c.status != 'archived'" ) !== false );
+			$list = array();
+			foreach ( $this->tables[ $this->prefix . 'iaq_courses' ] as $c ) {
+				if ( $status_match && ( ! isset( $c->status ) || $c->status !== $status_match ) ) continue;
+				if ( $exclude_arch && isset( $c->status ) && 'archived' === $c->status ) continue;
+				$clone = clone $c;
+				$sc = 0; $sbc = 0; $tc = 0;
+				foreach ( $this->tables[ $this->prefix . 'iaq_course_semesters' ] as $sem ) {
+					if ( (int) $sem->course_id === (int) $c->id ) $sc++;
+				}
+				foreach ( $this->tables[ $this->prefix . 'iaq_course_subjects' ] as $sb ) {
+					if ( (int) $sb->course_id === (int) $c->id ) $sbc++;
+				}
+				foreach ( $this->tables[ $this->prefix . 'iaq_course_topics' ] as $tp ) {
+					if ( (int) $tp->course_id === (int) $c->id && ( ! isset( $tp->status ) || 'published' === $tp->status ) ) $tc++;
+				}
+				$clone->semesters_count = $sc;
+				$clone->subjects_count  = $sbc;
+				$clone->topics_count    = $tc;
+				$list[] = $clone;
+			}
+			usort( $list, function( $a, $b ) {
+				return (int) ( $a->display_order ?? 0 ) <=> (int) ( $b->display_order ?? 0 );
+			} );
+			return $list;
+		}
+		if ( strpos( $query, 'FROM ' . $this->prefix . 'iaq_course_semesters' ) !== false && preg_match( "/course_id = (\d+)/", $query, $m ) ) {
+			$cid = (int) $m[1]; $list = array();
+			foreach ( $this->tables[ $this->prefix . 'iaq_course_semesters' ] as $r ) {
+				if ( (int) $r->course_id === $cid ) $list[] = clone $r;
+			}
+			usort( $list, function( $a, $b ) { return ( (int) $a->sort_order <=> (int) $b->sort_order ) ?: ( (int) $a->id <=> (int) $b->id ); } );
+			return $list;
+		}
+		if ( strpos( $query, 'FROM ' . $this->prefix . 'iaq_course_subjects' ) !== false && preg_match( "/course_id = (\d+)/", $query, $m ) ) {
+			$cid = (int) $m[1]; $list = array();
+			foreach ( $this->tables[ $this->prefix . 'iaq_course_subjects' ] as $r ) {
+				if ( (int) $r->course_id === $cid ) $list[] = clone $r;
+			}
+			usort( $list, function( $a, $b ) { return ( (int) $a->sort_order <=> (int) $b->sort_order ) ?: ( (int) $a->id <=> (int) $b->id ); } );
+			return $list;
+		}
+		if ( strpos( $query, 'FROM ' . $this->prefix . 'iaq_course_units' ) !== false && preg_match( "/course_id = (\d+)/", $query, $m ) ) {
+			$cid = (int) $m[1]; $list = array();
+			foreach ( $this->tables[ $this->prefix . 'iaq_course_units' ] as $r ) {
+				if ( (int) $r->course_id === $cid ) $list[] = clone $r;
+			}
+			usort( $list, function( $a, $b ) { return ( (int) $a->sort_order <=> (int) $b->sort_order ) ?: ( (int) $a->id <=> (int) $b->id ); } );
+			return $list;
+		}
+		if ( strpos( $query, 'FROM ' . $this->prefix . 'iaq_course_topics' ) !== false ) {
+			$cid = preg_match( "/course_id = (\d+)/", $query, $cm ) ? (int) $cm[1] : 0;
+			$uid = preg_match( "/unit_id = (\d+)/", $query, $um ) ? (int) $um[1] : 0;
+			$sbid = preg_match( "/subject_id = (\d+)/", $query, $sbm ) ? (int) $sbm[1] : 0;
+			$smid = preg_match( "/semester_id = (\d+)/", $query, $smm ) ? (int) $smm[1] : 0;
+			$pub = ( strpos( $query, "status = 'published'" ) !== false );
+			$list = array();
+			foreach ( $this->tables[ $this->prefix . 'iaq_course_topics' ] as $r ) {
+				if ( $cid && (int) $r->course_id !== $cid ) continue;
+				if ( $uid && (int) $r->unit_id !== $uid ) continue;
+				if ( $sbid && (int) $r->subject_id !== $sbid ) continue;
+				if ( $smid && (int) $r->semester_id !== $smid ) continue;
+				if ( $pub && isset( $r->status ) && 'published' !== $r->status ) continue;
+				$list[] = clone $r;
+			}
+			usort( $list, function( $a, $b ) { return ( (int) $a->sort_order <=> (int) $b->sort_order ) ?: ( (int) $a->id <=> (int) $b->id ); } );
+			return $list;
+		}
+		if ( strpos( $query, 'FROM ' . $this->prefix . 'iaq_course_topic_quizzes' ) !== false ) {
+			$tid = preg_match( "/tq\.topic_id = (\d+)/", $query, $tm ) ? (int) $tm[1] : 0;
+			$cid = preg_match( "/tq\.course_id = (\d+)/", $query, $cm ) ? (int) $cm[1] : 0;
+			$list = array();
+			foreach ( $this->tables[ $this->prefix . 'iaq_course_topic_quizzes' ] as $r ) {
+				if ( $tid && (int) $r->topic_id !== $tid ) continue;
+				if ( $cid && (int) $r->course_id !== $cid ) continue;
+				if ( isset( $this->tables[ $this->prefix . 'iaq_quizzes' ][ $r->quiz_id ] ) ) {
+					$qz = $this->tables[ $this->prefix . 'iaq_quizzes' ][ $r->quiz_id ];
+					if ( isset( $qz->status ) && 'archived' === $qz->status ) continue;
+					$clone = clone $r;
+					$clone->quiz_title        = $qz->title;
+					$clone->quiz_type         = $qz->quiz_type;
+					$clone->total_questions   = (int) ( $qz->total_questions ?? 0 );
+					$clone->total_marks       = $qz->total_marks ?? 0;
+					$clone->duration_minutes  = (int) ( $qz->duration_minutes ?? 0 );
+					$clone->correct_marks     = $qz->correct_marks ?? 1;
+					$clone->negative_marks    = $qz->negative_marks ?? 0.25;
+					$clone->show_answers_mode = $qz->show_answers_mode ?? 'immediate';
+					$clone->quiz_status       = $qz->status ?? 'published';
+					$list[] = $clone;
+				}
+			}
+			return $list;
+		}
+		if ( strpos( $query, 'FROM ' . $this->prefix . 'iaq_course_progress' ) !== false ) {
+			$uid = preg_match( "/(?:p\.)?user_id = (\d+)/", $query, $um ) ? (int) $um[1] : 0;
+			$cid = preg_match( "/(?:p\.)?course_id = (\d+)/", $query, $cm ) ? (int) $cm[1] : 0;
+			if ( strpos( $query, 'GROUP BY p.user_id, p.course_id' ) !== false ) {
+				$grouped = array();
+				foreach ( $this->tables[ $this->prefix . 'iaq_course_progress' ] as $pr ) {
+					if ( $cid && (int) $pr->course_id !== $cid ) continue;
+					$k = $pr->user_id . '_' . $pr->course_id;
+					if ( ! isset( $grouped[ $k ] ) ) {
+						$c_obj = $this->tables[ $this->prefix . 'iaq_courses' ][ $pr->course_id ] ?? null;
+						$tot_tp = 0;
+						foreach ( $this->tables[ $this->prefix . 'iaq_course_topics' ] as $tp ) {
+							if ( (int) $tp->course_id === (int) $pr->course_id && ( ! isset( $tp->status ) || 'published' === $tp->status ) ) $tot_tp++;
+						}
+						$grouped[ $k ] = (object) array(
+							'user_id'          => $pr->user_id,
+							'course_id'        => $pr->course_id,
+							'course_title'     => $c_obj ? $c_obj->title : '',
+							'display_name'     => 'Student ' . $pr->user_id,
+							'user_email'       => '',
+							'completed_topics' => 0,
+							'last_activity'    => $pr->last_accessed_at,
+							'total_topics'     => $tot_tp,
+						);
+					}
+					if ( ! empty( $pr->is_completed ) ) $grouped[ $k ]->completed_topics++;
+					if ( $pr->last_accessed_at > $grouped[ $k ]->last_activity ) $grouped[ $k ]->last_activity = $pr->last_accessed_at;
+				}
+				return array_values( $grouped );
+			}
+			$list = array();
+			foreach ( $this->tables[ $this->prefix . 'iaq_course_progress' ] as $pr ) {
+				if ( $uid && (int) $pr->user_id !== $uid ) continue;
+				if ( $cid && (int) $pr->course_id !== $cid ) continue;
+				$list[] = clone $pr;
+			}
+			return $list;
+		}
+
 		return $results;
 	}
 
 	public function get_row( $query ) {
 		$this->queries[] = $query;
+
+		// Course Management get_row lookups
+		if ( strpos( $query, $this->prefix . 'iaq_courses' ) !== false && preg_match( "/WHERE id = (\d+)/", $query, $m ) ) {
+			$id = (int) $m[1];
+			return isset( $this->tables[ $this->prefix . 'iaq_courses' ][ $id ] ) ? clone $this->tables[ $this->prefix . 'iaq_courses' ][ $id ] : null;
+		}
+		if ( strpos( $query, $this->prefix . 'iaq_course_subjects' ) !== false && preg_match( "/WHERE id = (\d+)/", $query, $m ) ) {
+			$id = (int) $m[1];
+			return isset( $this->tables[ $this->prefix . 'iaq_course_subjects' ][ $id ] ) ? clone $this->tables[ $this->prefix . 'iaq_course_subjects' ][ $id ] : null;
+		}
+		if ( strpos( $query, $this->prefix . 'iaq_course_units' ) !== false && preg_match( "/WHERE id = (\d+)/", $query, $m ) ) {
+			$id = (int) $m[1];
+			return isset( $this->tables[ $this->prefix . 'iaq_course_units' ][ $id ] ) ? clone $this->tables[ $this->prefix . 'iaq_course_units' ][ $id ] : null;
+		}
+		if ( strpos( $query, $this->prefix . 'iaq_course_topics' ) !== false && preg_match( "/WHERE id = (\d+)/", $query, $m ) ) {
+			$id = (int) $m[1];
+			return isset( $this->tables[ $this->prefix . 'iaq_course_topics' ][ $id ] ) ? clone $this->tables[ $this->prefix . 'iaq_course_topics' ][ $id ] : null;
+		}
+		if ( strpos( $query, $this->prefix . 'iaq_course_progress' ) !== false && preg_match( "/WHERE user_id = (\d+) AND topic_id = (\d+)/", $query, $m ) ) {
+			$uid = (int) $m[1]; $tid = (int) $m[2];
+			foreach ( $this->tables[ $this->prefix . 'iaq_course_progress' ] as $pr ) {
+				if ( (int) $pr->user_id === $uid && (int) $pr->topic_id === $tid ) return clone $pr;
+			}
+			return null;
+		}
 
 		// Main Title by ID lookup
 		if ( strpos( $query, $this->prefix . 'iaq_exam_subject_titles' ) !== false && preg_match( "/WHERE id = (\d+)/", $query, $m ) ) {
@@ -2801,6 +2978,59 @@ class Mock_WPDB {
 			}
 		}
 
+		// Course Management get_var lookups
+		if ( strpos( $query, $this->prefix . 'iaq_courses' ) !== false && preg_match( "/slug = '([^']+)' AND id != (\d+)/", $query, $m ) ) {
+			$slug = $m[1]; $ex_id = (int) $m[2];
+			foreach ( $this->tables[ $this->prefix . 'iaq_courses' ] as $c ) {
+				if ( isset( $c->slug ) && $c->slug === $slug && (int) $c->id !== $ex_id ) return $c->id;
+			}
+			return null;
+		}
+		if ( strpos( $query, $this->prefix . 'iaq_course_topic_quizzes' ) !== false ) {
+			if ( preg_match( "/WHERE topic_id = (\d+) AND quiz_id = (\d+)/", $query, $m ) ) {
+				$tid = (int) $m[1]; $qid = (int) $m[2];
+				foreach ( $this->tables[ $this->prefix . 'iaq_course_topic_quizzes' ] as $r ) {
+					if ( (int) $r->topic_id === $tid && (int) $r->quiz_id === $qid ) return $r->id;
+				}
+				return null;
+			}
+			if ( preg_match( "/MAX\(sort_order\).*WHERE topic_id = (\d+)/", $query, $m ) ) {
+				$tid = (int) $m[1]; $max = 0;
+				foreach ( $this->tables[ $this->prefix . 'iaq_course_topic_quizzes' ] as $r ) {
+					if ( (int) $r->topic_id === $tid && (int) $r->sort_order > $max ) $max = (int) $r->sort_order;
+				}
+				return $max;
+			}
+		}
+		if ( strpos( $query, $this->prefix . 'iaq_course_semesters' ) !== false && preg_match( "/MAX\(sort_order\).*WHERE course_id = (\d+)/", $query, $m ) ) {
+			$cid = (int) $m[1]; $max = 0;
+			foreach ( $this->tables[ $this->prefix . 'iaq_course_semesters' ] as $r ) {
+				if ( (int) $r->course_id === $cid && (int) $r->sort_order > $max ) $max = (int) $r->sort_order;
+			}
+			return $max;
+		}
+		if ( strpos( $query, $this->prefix . 'iaq_course_subjects' ) !== false && preg_match( "/MAX\(sort_order\).*WHERE semester_id = (\d+)/", $query, $m ) ) {
+			$sid = (int) $m[1]; $max = 0;
+			foreach ( $this->tables[ $this->prefix . 'iaq_course_subjects' ] as $r ) {
+				if ( (int) $r->semester_id === $sid && (int) $r->sort_order > $max ) $max = (int) $r->sort_order;
+			}
+			return $max;
+		}
+		if ( strpos( $query, $this->prefix . 'iaq_course_units' ) !== false && preg_match( "/MAX\(sort_order\).*WHERE subject_id = (\d+)/", $query, $m ) ) {
+			$sbid = (int) $m[1]; $max = 0;
+			foreach ( $this->tables[ $this->prefix . 'iaq_course_units' ] as $r ) {
+				if ( (int) $r->subject_id === $sbid && (int) $r->sort_order > $max ) $max = (int) $r->sort_order;
+			}
+			return $max;
+		}
+		if ( strpos( $query, $this->prefix . 'iaq_course_topics' ) !== false && preg_match( "/MAX\(sort_order\).*WHERE unit_id = (\d+)/", $query, $m ) ) {
+			$uid = (int) $m[1]; $max = 0;
+			foreach ( $this->tables[ $this->prefix . 'iaq_course_topics' ] as $r ) {
+				if ( (int) $r->unit_id === $uid && (int) $r->sort_order > $max ) $max = (int) $r->sort_order;
+			}
+			return $max;
+		}
+
 		// Exists check for subscription plans code or slug
 		if ( strpos( $query, $this->prefix . 'iaq_subscription_plans' ) !== false ) {
 			if ( preg_match( "/(?:slug|code) = '([^']+)'/", $query, $m ) ) {
@@ -2937,9 +3167,13 @@ class Mock_WPDB {
 		$this->queries[] = $query;
 		$col = array();
 		if ( strpos( $query, 'DISTINCT pyq_year' ) !== false ) {
+			$require_published = strpos( $query, "status = 'published'" ) !== false;
 			$years = array();
 			foreach ( $this->tables[ $this->prefix . 'iaq_quizzes' ] as $qz ) {
-				if ( isset( $qz->quiz_type ) && 'previous_year' === $qz->quiz_type && ! empty( $qz->pyq_year ) && (int) $qz->pyq_year > 1990 && ( ! isset( $qz->status ) || 'archived' !== $qz->status ) ) {
+				$status_ok = $require_published
+					? ( isset( $qz->status ) && 'published' === $qz->status )
+					: ( ! isset( $qz->status ) || 'archived' !== $qz->status );
+				if ( isset( $qz->quiz_type ) && 'previous_year' === $qz->quiz_type && ! empty( $qz->pyq_year ) && (int) $qz->pyq_year > 1990 && $status_ok ) {
 					$years[ (int) $qz->pyq_year ] = true;
 				}
 			}
@@ -3041,6 +3275,9 @@ require_once dirname( __DIR__ ) . '/includes/class-quiz-builder.php';
 require_once dirname( __DIR__ ) . '/includes/class-practice-sets.php';
 require_once dirname( __DIR__ ) . '/includes/class-mock-tests.php';
 require_once dirname( __DIR__ ) . '/includes/class-pyq.php';
+require_once dirname( __DIR__ ) . '/includes/class-courses.php';
+require_once dirname( __DIR__ ) . '/includes/class-courses-admin.php';
+require_once dirname( __DIR__ ) . '/includes/class-courses-frontend.php';
 require_once dirname( __DIR__ ) . '/includes/class-quiz-attempt.php';
 require_once dirname( __DIR__ ) . '/includes/class-bookmarks.php';
 require_once dirname( __DIR__ ) . '/includes/class-wrong-notebook.php';

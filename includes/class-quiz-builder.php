@@ -163,6 +163,9 @@ class IAQ_Quiz_Builder {
 		} else {
 			self::$quiz_cache = array();
 		}
+		if ( class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'flush_catalog_transients' ) ) {
+			IAQ_Rest_Api::flush_catalog_transients();
+		}
 	}
 
 	/**

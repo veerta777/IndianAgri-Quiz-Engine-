@@ -46,6 +46,7 @@ $active_tab              = isset( $active_tab ) ? $active_tab : 'dashboard';
 $practice_sets_html      = isset( $practice_sets_html ) ? $practice_sets_html : '';
 $mock_tests_html         = isset( $mock_tests_html ) ? $mock_tests_html : '';
 $pyq_html                = isset( $pyq_html ) ? $pyq_html : '';
+$courses_html            = isset( $courses_html ) ? $courses_html : '';
 $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_plans_html : '';
 ?>
 
@@ -53,7 +54,7 @@ $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_pla
 	<div class="iaq-student-dashboard iaq-student-dashboard-layout" id="iaq-student-dashboard">
 
 	<?php
-	$is_guest_allowed_view = in_array( $active_tab, array( 'practice-sets', 'mock-tests', 'pyq', 'examinations', 'subscriptions' ), true ) || isset( $_GET['iaq_ps_view'] ) || isset( $_GET['iaq_mt_view'] ) || isset( $_GET['iaq_pyq_view'] );
+	$is_guest_allowed_view = in_array( $active_tab, array( 'practice-sets', 'mock-tests', 'pyq', 'examinations', 'subscriptions', 'courses' ), true ) || isset( $_GET['iaq_ps_view'] ) || isset( $_GET['iaq_mt_view'] ) || isset( $_GET['iaq_pyq_view'] ) || isset( $_GET['iaq_course_view'] );
 	if ( ! is_user_logged_in() && ! $is_guest_allowed_view ) :
 	?>
 		<!-- Non-Logged In Guest State (Server-Side Enforced) -->
@@ -212,6 +213,12 @@ $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_pla
 						<a href="#iaq-pane-pyq" class="iaq-side-link iaq-dash-nav-trigger" data-target="pyq">
 							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
 							<span><?php esc_html_e( 'PYQ Papers', 'indianagri-quiz-engine' ); ?></span>
+						</a>
+					</li>
+					<li class="iaq-side-nav-item <?php echo 'courses' === $active_tab ? 'is-active' : ''; ?>" data-view="courses">
+						<a href="#iaq-pane-courses" class="iaq-side-link iaq-dash-nav-trigger" data-target="courses">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+							<span><?php esc_html_e( 'Courses', 'indianagri-quiz-engine' ); ?></span>
 						</a>
 					</li>
 					<li class="iaq-side-nav-item <?php echo 'examinations' === $active_tab ? 'is-active' : ''; ?>" data-view="examinations">
@@ -491,6 +498,24 @@ $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_pla
 								<div class="iaq-pcm-footer">
 									<a href="#iaq-pane-pyq" class="iaq-pcm-btn is-purple iaq-dash-nav-trigger" data-target="pyq" onclick="event.stopPropagation();">
 										<?php esc_html_e( 'Browse PYQs', 'indianagri-quiz-engine' ); ?> &rarr;
+									</a>
+								</div>
+							</div>
+
+							<!-- Card 4: Courses -->
+							<div class="iaq-pathway-card-modern is-teal iaq-dash-nav-trigger" id="card-courses" data-target="courses" role="button" tabindex="0">
+								<div class="iaq-pcm-top">
+									<div class="iaq-pcm-art">
+										<img src="<?php echo esc_url( $iaq_books_img ); ?>" alt="<?php esc_attr_e( 'Courses', 'indianagri-quiz-engine' ); ?>" loading="lazy" />
+									</div>
+									<div class="iaq-pcm-text">
+										<h4 class="iaq-pcm-title"><?php esc_html_e( 'Courses', 'indianagri-quiz-engine' ); ?></h4>
+										<p class="iaq-pcm-desc"><?php esc_html_e( 'Structured syllabus, notes & topic MCQs.', 'indianagri-quiz-engine' ); ?></p>
+									</div>
+								</div>
+								<div class="iaq-pcm-footer">
+									<a href="#iaq-pane-courses" class="iaq-pcm-btn is-teal iaq-dash-nav-trigger" data-target="courses" onclick="event.stopPropagation();">
+										<?php esc_html_e( 'Browse Courses', 'indianagri-quiz-engine' ); ?> &rarr;
 									</a>
 								</div>
 							</div>
@@ -1337,6 +1362,26 @@ $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_pla
 						</button>
 					</div>
 					<?php echo $pyq_html; ?>
+				</div>
+
+				<!-- VIEW PANE: COURSES (INTEGRATED) -->
+				<div class="iaq-dashboard-view-pane <?php echo 'courses' === $active_tab ? 'is-active' : ''; ?>" id="iaq-pane-courses">
+					<?php if ( ! isset( $_GET['iaq_course_view'] ) && ! isset( $_GET['course_id'] ) && ! isset( $_GET['topic_id'] ) ) : ?>
+					<div class="iaq-pane-head-row" style="margin-bottom: 18px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+						<div>
+							<h3 class="iaq-pane-title" style="margin: 0; font-size: 22px; font-weight: 800; color: #0f172a;">
+								<?php esc_html_e( 'Structured Agricultural Courses', 'indianagri-quiz-engine' ); ?>
+							</h3>
+							<p class="iaq-pane-subtitle" style="margin: 4px 0 0; font-size: 13.5px; color: #64748b;">
+								<?php esc_html_e( 'Semester-wise & subject-wise syllabus, rich study notes, diagrams, and topic-wise MCQs.', 'indianagri-quiz-engine' ); ?>
+							</p>
+						</div>
+						<button type="button" class="iaq-btn-back-dash iaq-dash-nav-trigger" data-target="dashboard">
+							&larr; <?php esc_html_e( 'Back to Dashboard', 'indianagri-quiz-engine' ); ?>
+						</button>
+					</div>
+					<?php endif; ?>
+					<?php echo $courses_html; ?>
 				</div>
 
 				<!-- VIEW PANE: EXAMINATIONS (INTEGRATED) -->

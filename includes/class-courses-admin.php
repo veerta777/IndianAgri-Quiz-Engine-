@@ -1,0 +1,518 @@
+<?php
+/**
+ * Admin controller for the isolated Course Management module.
+ * Handles menus, assets, form actions, and drag-and-drop AJAX reordering
+ * without altering existing IAQ admin pages or handlers.
+ *
+ * @package IndianAgri_Quiz_Engine
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+class IAQ_Courses_Admin {
+
+	/**
+	 * Hook isolated Course Management handlers.
+	 */
+	public static function init() {
+		add_action( 'admin_init', array( __CLASS__, 'handle_actions' ) );
+		add_action( 'wp_ajax_iaq_course_reorder_level', array( __CLASS__, 'ajax_reorder_level' ) );
+		add_action( 'wp_ajax_iaq_course_search_qb_questions', array( __CLASS__, 'ajax_search_qb_questions' ) );
+		add_filter( 'safe_style_css', array( __CLASS__, 'allow_rich_course_styles' ) );
+	}
+
+	/**
+	 * Ensure WordPress wp_kses_post preserves text colors, background highlights,
+	 * font sizes, borders, and alignment inside Course & Lesson rich text content.
+	 *
+	 * @param array $styles Allowed CSS properties.
+	 * @return array
+	 */
+	public static function allow_rich_course_styles( $styles ) {
+		$extra = array(
+			'color',
+			'background-color',
+			'font-size',
+			'font-weight',
+			'font-style',
+			'text-decoration',
+			'text-align',
+			'line-height',
+			'border',
+			'border-color',
+			'border-collapse',
+			'padding',
+			'margin',
+		);
+		return array_values( array_unique( array_merge( (array) $styles, $extra ) ) );
+	}
+
+	/**
+	 * Render a full-featured WordPress Visual + HTML editor with visible Color, Highlight,
+	 * Bold, Italic, Underline, Font Size, Alignment, Subscript/Superscript, and Media controls.
+	 *
+	 * @param string $content       Initial HTML content.
+	 * @param string $editor_id     Unique DOM ID.
+	 * @param string $textarea_name Form field name.
+	 * @param int    $rows          Editor height in rows.
+	 */
+	public static function render_rich_wp_editor( $content, $editor_id, $textarea_name, $rows = 12 ) {
+		if ( ! function_exists( 'wp_editor' ) ) {
+			echo '<textarea name="' . esc_attr( $textarea_name ) . '" id="' . esc_attr( $editor_id ) . '" rows="' . absint( $rows ) . '" class="iaq-textarea iaq-full-width">' . esc_textarea( (string) $content ) . '</textarea>';
+			return;
+		}
+		wp_editor(
+			(string) $content,
+			$editor_id,
+			array(
+				'textarea_name'    => $textarea_name,
+				'textarea_rows'    => absint( $rows ),
+				'wpautop'          => true,
+				'media_buttons'    => true,
+				'drag_drop_upload' => true,
+				'quicktags'        => true,
+				'tinymce'          => array(
+					'wpautop'             => true,
+					'wordpress_adv_hidden'=> false,
+					'toolbar1'            => 'formatselect,fontsizeselect,bold,italic,underline,strikethrough,forecolor,backcolor,bullist,numlist,blockquote,alignleft,aligncenter,alignright,alignjustify,link,unlink,wp_adv',
+					'toolbar2'            => 'subscript,superscript,hr,pastetext,removeformat,charmap,outdent,indent,undo,redo,fullscreen',
+					'fontsize_formats'    => '12px 13px 14px 15px 16px 18px 20px 22px 24px 28px 32px',
+				),
+			)
+		);
+	}
+
+	/**
+	 * Register the Course Management top-level menu and its 4 submenus.
+	 *
+	 * @param string $capability Capability slug.
+	 */
+	public static function register_menus( $capability ) {
+		add_menu_page(
+			__( 'Course Management', 'indianagri-quiz-engine' ),
+			__( 'Course Management', 'indianagri-quiz-engine' ),
+			$capability,
+			'iaq-courses',
+			array( __CLASS__, 'render_all_courses_page' ),
+			'dashicons-book-alt',
+			57
+		);
+
+		add_submenu_page(
+			'iaq-courses',
+			__( 'All Courses', 'indianagri-quiz-engine' ),
+			__( 'All Courses', 'indianagri-quiz-engine' ),
+			$capability,
+			'iaq-courses',
+			array( __CLASS__, 'render_all_courses_page' )
+		);
+
+		add_submenu_page(
+			'iaq-courses',
+			__( 'Add New Course', 'indianagri-quiz-engine' ),
+			__( 'Add New Course', 'indianagri-quiz-engine' ),
+			$capability,
+			'iaq-add-course',
+			array( __CLASS__, 'render_add_course_page' )
+		);
+
+		add_submenu_page(
+			'iaq-courses',
+			__( 'Course Curriculum', 'indianagri-quiz-engine' ),
+			__( 'Course Curriculum', 'indianagri-quiz-engine' ),
+			$capability,
+			'iaq-course-curriculum',
+			array( __CLASS__, 'render_curriculum_page' )
+		);
+
+		add_submenu_page(
+			'iaq-courses',
+			__( 'Course Progress', 'indianagri-quiz-engine' ),
+			__( 'Course Progress', 'indianagri-quiz-engine' ),
+			$capability,
+			'iaq-course-progress',
+			array( __CLASS__, 'render_progress_page' )
+		);
+	}
+
+	/**
+	 * Enqueue isolated assets strictly on Course Management screens.
+	 *
+	 * @param string $hook_suffix Admin page hook suffix.
+	 */
+	public static function enqueue_assets( $hook_suffix ) {
+		if ( false === strpos( $hook_suffix, 'iaq-course' ) && false === strpos( $hook_suffix, 'iaq-add-course' ) ) {
+			return;
+		}
+
+		if ( function_exists( 'wp_enqueue_media' ) ) {
+			wp_enqueue_media();
+		}
+
+		wp_enqueue_style(
+			'iaq-courses-admin-css',
+			IAQ_PLUGIN_URL . 'assets/css/courses-admin.css',
+			array(),
+			IAQ_VERSION
+		);
+
+		wp_enqueue_script(
+			'iaq-courses-admin-js',
+			IAQ_PLUGIN_URL . 'assets/js/courses-admin.js',
+			array( 'jquery' ),
+			IAQ_VERSION,
+			true
+		);
+
+		if ( function_exists( 'wp_localize_script' ) ) {
+			wp_localize_script(
+				'iaq-courses-admin-js',
+				'iaqCoursesAdmin',
+				array(
+					'ajaxUrl' => admin_url( 'admin-ajax.php' ),
+					'nonce'   => function_exists( 'wp_create_nonce' ) ? wp_create_nonce( 'iaq_courses_ajax_nonce' ) : '',
+				)
+			);
+		}
+	}
+
+	/**
+	 * Process Course Management form POST/GET mutations safely.
+	 */
+	public static function handle_actions() {
+		if ( ! is_admin() || ( ! current_user_can( 'manage_options' ) && ! current_user_can( 'manage_iaq_quizzes' ) && ! current_user_can( 'administrator' ) ) ) {
+			return;
+		}
+
+		// 1. Save / Update Course.
+		if ( isset( $_POST['iaq_save_course'] ) ) {
+			check_admin_referer( 'iaq_save_course_nonce' );
+			$res = IAQ_Courses::save_course( $_POST );
+			if ( ! is_wp_error( $res ) && $res > 0 ) {
+				$next_step = isset( $_POST['next_step'] ) ? sanitize_key( $_POST['next_step'] ) : 'curriculum';
+				if ( 'additional' === $next_step ) {
+					$dest = admin_url( 'admin.php?page=iaq-add-course&course_id=' . absint( $res ) . '&step=additional&msg=course_saved' );
+				} elseif ( 'basics' === $next_step ) {
+					$dest = admin_url( 'admin.php?page=iaq-add-course&course_id=' . absint( $res ) . '&step=basics&msg=course_saved' );
+				} else {
+					$dest = admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . absint( $res ) . '&msg=course_saved' );
+				}
+				wp_safe_redirect( $dest );
+				exit;
+			}
+		}
+
+		// 2. Archive Course.
+		if ( isset( $_GET['iaq_course_action'] ) && 'delete_course' === $_GET['iaq_course_action'] && isset( $_GET['course_id'] ) ) {
+			$cid = absint( $_GET['course_id'] );
+			check_admin_referer( 'iaq_delete_course_' . $cid );
+			IAQ_Courses::delete_course( $cid );
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-courses&msg=course_deleted' ) );
+			exit;
+		}
+
+		// 2B. Toggle Course Published/Draft Status.
+		if ( isset( $_GET['iaq_course_action'] ) && 'toggle_status' === $_GET['iaq_course_action'] && isset( $_GET['course_id'] ) ) {
+			$cid    = absint( $_GET['course_id'] );
+			$target = isset( $_GET['target'] ) ? sanitize_key( $_GET['target'] ) : 'published';
+			check_admin_referer( 'iaq_toggle_course_status_' . $cid );
+			IAQ_Courses::set_course_status( $cid, $target );
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-courses&msg=course_saved' ) );
+			exit;
+		}
+
+		// 2C. Duplicate Course.
+		if ( isset( $_GET['iaq_course_action'] ) && 'duplicate_course' === $_GET['iaq_course_action'] && isset( $_GET['course_id'] ) ) {
+			$cid = absint( $_GET['course_id'] );
+			check_admin_referer( 'iaq_duplicate_course_' . $cid );
+			$new_id = IAQ_Courses::duplicate_course( $cid );
+			if ( ! is_wp_error( $new_id ) && $new_id > 0 ) {
+				wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . absint( $new_id ) . '&msg=course_duplicated' ) );
+				exit;
+			}
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-courses' ) );
+			exit;
+		}
+
+		// 3. Save Semester.
+		if ( isset( $_POST['iaq_save_course_semester'] ) ) {
+			check_admin_referer( 'iaq_course_curriculum_nonce' );
+			$cid = absint( $_POST['course_id'] ?? 0 );
+			IAQ_Courses::save_semester( $_POST );
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&msg=saved' ) );
+			exit;
+		}
+
+		// 4. Delete Semester.
+		if ( isset( $_GET['iaq_course_action'] ) && 'delete_semester' === $_GET['iaq_course_action'] && isset( $_GET['semester_id'] ) ) {
+			$sid = absint( $_GET['semester_id'] );
+			$cid = absint( $_GET['course_id'] ?? 0 );
+			check_admin_referer( 'iaq_delete_semester_' . $sid );
+			IAQ_Courses::delete_semester( $sid );
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&msg=deleted' ) );
+			exit;
+		}
+
+		// 5. Save Course Subject.
+		if ( isset( $_POST['iaq_save_course_subject'] ) ) {
+			check_admin_referer( 'iaq_course_curriculum_nonce' );
+			$cid = absint( $_POST['course_id'] ?? 0 );
+			IAQ_Courses::save_subject( $_POST );
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&msg=saved' ) );
+			exit;
+		}
+
+		// 6. Delete Course Subject.
+		if ( isset( $_GET['iaq_course_action'] ) && 'delete_subject' === $_GET['iaq_course_action'] && isset( $_GET['subject_id'] ) ) {
+			$sub_id = absint( $_GET['subject_id'] );
+			$cid    = absint( $_GET['course_id'] ?? 0 );
+			check_admin_referer( 'iaq_delete_subject_' . $sub_id );
+			IAQ_Courses::delete_subject( $sub_id );
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&msg=deleted' ) );
+			exit;
+		}
+
+		// 7. Save Unit.
+		if ( isset( $_POST['iaq_save_course_unit'] ) ) {
+			check_admin_referer( 'iaq_course_curriculum_nonce' );
+			$cid = absint( $_POST['course_id'] ?? 0 );
+			IAQ_Courses::save_unit( $_POST );
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&msg=saved' ) );
+			exit;
+		}
+
+		// 8. Delete Unit.
+		if ( isset( $_GET['iaq_course_action'] ) && 'delete_unit' === $_GET['iaq_course_action'] && isset( $_GET['unit_id'] ) ) {
+			$uid = absint( $_GET['unit_id'] );
+			$cid = absint( $_GET['course_id'] ?? 0 );
+			check_admin_referer( 'iaq_delete_unit_' . $uid );
+			IAQ_Courses::delete_unit( $uid );
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&msg=deleted' ) );
+			exit;
+		}
+
+		// 9. Quick Add Topic or Save Full Topic Content.
+		if ( isset( $_POST['iaq_save_course_topic'] ) ) {
+			check_admin_referer( 'iaq_course_curriculum_nonce' );
+			$cid = absint( $_POST['course_id'] ?? 0 );
+			$res = IAQ_Courses::save_topic( $_POST );
+			$tid = ( ! is_wp_error( $res ) && $res > 0 ) ? absint( $res ) : absint( $_POST['id'] ?? 0 );
+			$stay_topic = ! empty( $_POST['stay_on_topic'] ) && $tid > 0;
+			$url = $stay_topic
+				? admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&action=edit_topic&topic_id=' . $tid . '&msg=topic_saved' )
+				: admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&msg=saved' );
+			wp_safe_redirect( $url );
+			exit;
+		}
+
+		// 9B. Quick Add Quiz / Practice MCQs item inside a Subject directly.
+		if ( isset( $_POST['iaq_quick_add_subject_quiz'] ) ) {
+			check_admin_referer( 'iaq_course_curriculum_nonce' );
+			$cid      = absint( $_POST['course_id'] ?? 0 );
+			$subj_id  = absint( $_POST['subject_id'] ?? 0 );
+			$sem_id   = absint( $_POST['semester_id'] ?? 0 );
+			$unit_id  = absint( $_POST['unit_id'] ?? 0 );
+			$q_title  = isset( $_POST['title'] ) ? sanitize_text_field( wp_unslash( $_POST['title'] ) ) : '';
+			$role     = sanitize_key( $_POST['item_role'] ?? 'practice' );
+			$link_qid = absint( $_POST['quiz_id'] ?? 0 );
+
+			if ( $cid > 0 && $subj_id > 0 && ! empty( $q_title ) ) {
+				$t_res = IAQ_Courses::save_topic(
+					array(
+						'course_id'   => $cid,
+						'semester_id' => $sem_id,
+						'subject_id'  => $subj_id,
+						'unit_id'     => $unit_id,
+						'title'       => $q_title,
+						'status'      => 'published',
+					)
+				);
+				if ( ! is_wp_error( $t_res ) && $t_res > 0 ) {
+					if ( $link_qid > 0 ) {
+						IAQ_Courses::link_quiz_to_topic( $cid, $t_res, $link_qid, $role, $q_title );
+					} else {
+						IAQ_Courses::ensure_topic_quiz( $t_res, $role );
+					}
+					wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&action=edit_topic&topic_id=' . absint( $t_res ) . '&msg=topic_saved' ) );
+					exit;
+				}
+			}
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&msg=saved' ) );
+			exit;
+		}
+
+		// 10. Delete Topic.
+		if ( isset( $_GET['iaq_course_action'] ) && 'delete_topic' === $_GET['iaq_course_action'] && isset( $_GET['topic_id'] ) ) {
+			$tid = absint( $_GET['topic_id'] );
+			$cid = absint( $_GET['course_id'] ?? 0 );
+			check_admin_referer( 'iaq_delete_topic_' . $tid );
+			IAQ_Courses::delete_topic( $tid );
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&msg=deleted' ) );
+			exit;
+		}
+
+		// 11. Link existing Quiz / Topic Test to Topic.
+		if ( isset( $_POST['iaq_link_topic_quiz'] ) ) {
+			check_admin_referer( 'iaq_topic_mcq_nonce' );
+			$cid  = absint( $_POST['course_id'] ?? 0 );
+			$tid  = absint( $_POST['topic_id'] ?? 0 );
+			$qid  = absint( $_POST['quiz_id'] ?? 0 );
+			$role = sanitize_key( $_POST['item_role'] ?? 'practice' );
+			$lbl  = sanitize_text_field( wp_unslash( $_POST['title_override'] ?? '' ) );
+			IAQ_Courses::link_quiz_to_topic( $cid, $tid, $qid, $role, $lbl );
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&action=edit_topic&topic_id=' . $tid . '&msg=quiz_linked' ) );
+			exit;
+		}
+
+		// 12. Unlink Quiz from Topic.
+		if ( isset( $_GET['iaq_course_action'] ) && 'unlink_topic_quiz' === $_GET['iaq_course_action'] && isset( $_GET['topic_id'], $_GET['quiz_id'] ) ) {
+			$cid = absint( $_GET['course_id'] ?? 0 );
+			$tid = absint( $_GET['topic_id'] );
+			$qid = absint( $_GET['quiz_id'] );
+			check_admin_referer( 'iaq_unlink_topic_quiz_' . $tid . '_' . $qid );
+			IAQ_Courses::unlink_quiz_from_topic( $tid, $qid );
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&action=edit_topic&topic_id=' . $tid . '&msg=quiz_unlinked' ) );
+			exit;
+		}
+
+		// 13. Assign existing Question Bank MCQ to Topic.
+		if ( isset( $_POST['iaq_assign_topic_qb_question'] ) ) {
+			check_admin_referer( 'iaq_topic_mcq_nonce' );
+			$cid   = absint( $_POST['course_id'] ?? 0 );
+			$tid   = absint( $_POST['topic_id'] ?? 0 );
+			$role  = sanitize_key( $_POST['item_role'] ?? 'practice' );
+			$q_ids = isset( $_POST['question_ids'] ) && is_array( $_POST['question_ids'] ) ? array_map( 'absint', $_POST['question_ids'] ) : array();
+			if ( ! empty( $_POST['question_id'] ) ) {
+				$q_ids[] = absint( $_POST['question_id'] );
+			}
+			foreach ( $q_ids as $qb_id ) {
+				if ( $qb_id > 0 ) {
+					IAQ_Courses::assign_question_to_topic( $tid, $qb_id, $role );
+				}
+			}
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&action=edit_topic&topic_id=' . $tid . '&msg=mcq_assigned' ) );
+			exit;
+		}
+
+		// 14. Create New MCQ & Assign directly to Topic.
+		if ( isset( $_POST['iaq_create_topic_mcq'] ) ) {
+			check_admin_referer( 'iaq_topic_mcq_nonce' );
+			$cid  = absint( $_POST['course_id'] ?? 0 );
+			$tid  = absint( $_POST['topic_id'] ?? 0 );
+			$role = sanitize_key( $_POST['item_role'] ?? 'practice' );
+
+			$q_payload = array(
+				'subject_id'     => absint( $_POST['qb_subject_id'] ?? 1 ),
+				'difficulty'     => sanitize_key( $_POST['difficulty'] ?? 'medium' ),
+				'question_text'  => isset( $_POST['question_text'] ) ? wp_kses_post( wp_unslash( $_POST['question_text'] ) ) : '',
+				'option_a'       => isset( $_POST['option_a'] ) ? wp_kses_post( wp_unslash( $_POST['option_a'] ) ) : '',
+				'option_b'       => isset( $_POST['option_b'] ) ? wp_kses_post( wp_unslash( $_POST['option_b'] ) ) : '',
+				'option_c'       => isset( $_POST['option_c'] ) ? wp_kses_post( wp_unslash( $_POST['option_c'] ) ) : '',
+				'option_d'       => isset( $_POST['option_d'] ) ? wp_kses_post( wp_unslash( $_POST['option_d'] ) ) : '',
+				'correct_option' => isset( $_POST['correct_option'] ) ? strtoupper( sanitize_key( $_POST['correct_option'] ) ) : 'A',
+				'marks'          => isset( $_POST['marks'] ) ? floatval( $_POST['marks'] ) : 1.0,
+				'negative_marks' => isset( $_POST['negative_marks'] ) ? floatval( $_POST['negative_marks'] ) : 0.25,
+				'explanation'    => isset( $_POST['explanation'] ) ? wp_kses_post( wp_unslash( $_POST['explanation'] ) ) : '',
+				'status'         => 'published',
+			);
+			IAQ_Courses::create_and_assign_question_to_topic( $tid, $q_payload, $role );
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&action=edit_topic&topic_id=' . $tid . '&msg=mcq_created' ) );
+			exit;
+		}
+
+		// 15. Bulk Import CSV / JSON MCQs into Topic.
+		if ( isset( $_POST['iaq_bulk_import_topic_mcqs'] ) ) {
+			check_admin_referer( 'iaq_topic_mcq_nonce' );
+			$cid  = absint( $_POST['course_id'] ?? 0 );
+			$tid  = absint( $_POST['topic_id'] ?? 0 );
+			$role = sanitize_key( $_POST['item_role'] ?? 'practice' );
+			$cnt  = 0;
+
+			if ( ! empty( $_FILES['import_file']['tmp_name'] ) && is_uploaded_file( $_FILES['import_file']['tmp_name'] ) ) {
+				$import_res = IAQ_Courses::bulk_import_questions_to_topic(
+					$tid,
+					$_FILES['import_file']['tmp_name'],
+					sanitize_file_name( $_FILES['import_file']['name'] ),
+					$role
+				);
+				$cnt = ! empty( $import_res['imported'] ) ? (int) $import_res['imported'] : 0;
+			}
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&action=edit_topic&topic_id=' . $tid . '&msg=mcq_imported&imported=' . $cnt ) );
+			exit;
+		}
+	}
+
+	/**
+	 * AJAX handler for Tutor LMS-style drag-and-drop reordering across all hierarchy levels.
+	 */
+	public static function ajax_reorder_level() {
+		check_ajax_referer( 'iaq_courses_ajax_nonce', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) && ! current_user_can( 'manage_iaq_quizzes' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Unauthorized.', 'indianagri-quiz-engine' ) ), 403 );
+		}
+
+		$level = isset( $_POST['level'] ) ? sanitize_key( $_POST['level'] ) : '';
+		$ids   = isset( $_POST['ordered_ids'] ) && is_array( $_POST['ordered_ids'] ) ? array_map( 'absint', $_POST['ordered_ids'] ) : array();
+
+		$ok = IAQ_Courses::reorder_level( $level, $ids );
+		if ( ! $ok ) {
+			wp_send_json_error( array( 'message' => __( 'Invalid reorder payload.', 'indianagri-quiz-engine' ) ) );
+		}
+
+		wp_send_json_success( array( 'reordered' => count( $ids ) ) );
+	}
+
+	/**
+	 * AJAX live search across Question Bank MCQs for the Topic Content Editor.
+	 */
+	public static function ajax_search_qb_questions() {
+		check_ajax_referer( 'iaq_courses_ajax_nonce', 'nonce' );
+		if ( ! current_user_can( 'manage_options' ) && ! current_user_can( 'manage_iaq_quizzes' ) ) {
+			wp_send_json_error( array( 'message' => __( 'Unauthorized.', 'indianagri-quiz-engine' ) ), 403 );
+		}
+
+		$subject_id = isset( $_POST['subject_id'] ) ? absint( $_POST['subject_id'] ) : 0;
+		$search     = isset( $_POST['search'] ) ? sanitize_text_field( wp_unslash( $_POST['search'] ) ) : '';
+		$questions  = IAQ_Question_Bank::get_questions(
+			array(
+				'subject_id' => $subject_id,
+				'search'     => $search,
+				'per_page'   => 60,
+				'status'     => 'published',
+			)
+		);
+
+		$items = array();
+		foreach ( $questions as $q ) {
+			$items[] = array(
+				'id'         => (int) $q->id,
+				'label'      => wp_trim_words( wp_strip_all_tags( $q->question_text ), 14 ),
+				'difficulty' => ! empty( $q->difficulty ) ? ucfirst( $q->difficulty ) : 'Medium',
+			);
+		}
+
+		wp_send_json_success( array( 'items' => $items ) );
+	}
+
+	public static function render_all_courses_page() {
+		$course_tab = 'list';
+		include IAQ_PLUGIN_DIR . 'templates/admin/courses.php';
+	}
+
+	public static function render_add_course_page() {
+		$course_tab = 'add';
+		include IAQ_PLUGIN_DIR . 'templates/admin/courses.php';
+	}
+
+	public static function render_curriculum_page() {
+		$course_tab = 'curriculum';
+		include IAQ_PLUGIN_DIR . 'templates/admin/courses.php';
+	}
+
+	public static function render_progress_page() {
+		$course_tab = 'progress';
+		include IAQ_PLUGIN_DIR . 'templates/admin/courses.php';
+	}
+}

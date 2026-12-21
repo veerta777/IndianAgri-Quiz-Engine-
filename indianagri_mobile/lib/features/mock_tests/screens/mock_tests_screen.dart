@@ -19,7 +19,7 @@ class MockTestsScreen extends StatefulWidget {
   State<MockTestsScreen> createState() => _MockTestsScreenState();
 }
 
-class _MockTestsScreenState extends State<MockTestsScreen> {
+class _MockTestsScreenState extends State<MockTestsScreen> with WidgetsBindingObserver {
   bool _isLoading = true;
   String? _errorMessage;
   List<dynamic> _categories = [];
@@ -27,7 +27,21 @@ class _MockTestsScreenState extends State<MockTestsScreen> {
   @override
   void initState() {
     super.initState();
-    _fetchCategories();
+    WidgetsBinding.instance.addObserver(this);
+    _fetchCategories(forceRefresh: true);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _fetchCategories(forceRefresh: true);
+    }
   }
 
   Future<void> _fetchCategories({bool forceRefresh = false}) async {
@@ -37,10 +51,14 @@ class _MockTestsScreenState extends State<MockTestsScreen> {
     });
 
     try {
-      final res = await ApiClient.get(ApiEndpoints.mockCategories, forceRefresh: forceRefresh);
+      final res = await ApiClient.get('${ApiEndpoints.mockCategories}?only_with_content=1', forceRefresh: forceRefresh);
       if (res is List<dynamic>) {
+        final realCats = res.where((raw) {
+          if (raw is! Map) return false;
+          return SafeParse.toInt(raw['mock_tests_count']) > 0;
+        }).toList();
         setState(() {
-          _categories = res;
+          _categories = realCats;
           _isLoading = false;
         });
         return;
@@ -166,6 +184,7 @@ class _MockTestsScreenState extends State<MockTestsScreen> {
             final description = (cat['description'] ?? '').toString();
             final badge = (cat['badge_text'] ?? '').toString();
             final code = (cat['code'] ?? '').toString();
+            final mockCount = SafeParse.toInt(cat['mock_tests_count']);
 
             return Container(
               margin: const EdgeInsets.only(bottom: 14),
@@ -263,9 +282,14 @@ class _MockTestsScreenState extends State<MockTestsScreen> {
                         const SizedBox(height: 8),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: const [
-                            Text('100 MCQs • Timed CBT Hall', style: TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w600)),
-                            Text('Explore Papers →', style: TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.bold)),
+                          children: [
+                            Text(
+                              mockCount > 0
+                                  ? '$mockCount ${mockCount == 1 ? 'Mock Test' : 'Mock Tests'} • CBT Hall'
+                                  : 'Timed CBT Hall',
+                              style: const TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w600),
+                            ),
+                            const Text('Explore Papers →', style: TextStyle(fontSize: 12, color: AppColors.primary, fontWeight: FontWeight.bold)),
                           ],
                         ),
                       ],
@@ -283,17 +307,23 @@ class _MockTestsScreenState extends State<MockTestsScreen> {
 }
 }
 
-/// Drilldown screen into category examinations, test series, and papers.
+/// Drilldown screen into category examinations, states, universities, subjects, and papers.
 class MockHierarchyScreen extends StatefulWidget {
   final int categoryId;
   final String categoryName;
   final String categoryCode;
+  final int stateId;
+  final int univId;
+  final int subjectId;
 
   const MockHierarchyScreen({
     super.key,
     required this.categoryId,
     required this.categoryName,
     this.categoryCode = '',
+    this.stateId = 0,
+    this.univId = 0,
+    this.subjectId = 0,
   });
 
   @override
@@ -304,12 +334,15 @@ class _MockHierarchyScreenState extends State<MockHierarchyScreen> {
   bool _isLoading = true;
   String? _error;
   List<dynamic> _examinations = [];
+  List<dynamic> _states = [];
+  List<dynamic> _universities = [];
+  List<dynamic> _subjects = [];
   List<dynamic> _mockTests = [];
 
   @override
   void initState() {
     super.initState();
-    _fetchHierarchy();
+    _fetchHierarchy(forceRefresh: true);
   }
 
   Future<void> _fetchHierarchy({bool forceRefresh = false}) async {
@@ -319,16 +352,27 @@ class _MockHierarchyScreenState extends State<MockHierarchyScreen> {
     });
 
     try {
+      final params = <String>['category_id=${widget.categoryId}'];
+      if (widget.stateId > 0) params.add('state_id=${widget.stateId}');
+      if (widget.univId > 0) params.add('univ_id=${widget.univId}');
+      if (widget.subjectId > 0) params.add('subject_id=${widget.subjectId}');
+
       final res = await ApiClient.get(
-        '${ApiEndpoints.mockHierarchy}?category_id=${widget.categoryId}',
+        '${ApiEndpoints.mockHierarchy}?${params.join('&')}',
         forceRefresh: forceRefresh,
       );
       if (res is Map<String, dynamic>) {
         final exams = (res['examinations'] as List<dynamic>?) ?? [];
+        final states = (res['states'] as List<dynamic>?) ?? [];
+        final universities = (res['universities'] as List<dynamic>?) ?? [];
+        final subjects = (res['subjects'] as List<dynamic>?) ?? [];
         final mocks = (res['mock_tests'] as List<dynamic>?) ?? [];
 
         setState(() {
           _examinations = exams;
+          _states = widget.stateId > 0 ? [] : states;
+          _universities = widget.univId > 0 ? [] : universities;
+          _subjects = widget.subjectId > 0 ? [] : subjects;
           _mockTests = mocks;
           _isLoading = false;
         });
@@ -393,7 +437,7 @@ class _MockHierarchyScreenState extends State<MockHierarchyScreen> {
       );
     }
 
-    if (_examinations.isEmpty && _mockTests.isEmpty) {
+    if (_examinations.isEmpty && _states.isEmpty && _universities.isEmpty && _subjects.isEmpty && _mockTests.isEmpty) {
       return RefreshIndicator(
         onRefresh: () => _fetchHierarchy(forceRefresh: true),
         child: ListView(
@@ -415,6 +459,24 @@ class _MockHierarchyScreenState extends State<MockHierarchyScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         children: [
+          if (_states.isNotEmpty) ...[
+            const Text('Select State', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            const SizedBox(height: 8),
+            ..._states.map((s) => _buildContextTile(s, 'state')),
+            const SizedBox(height: 18),
+          ],
+          if (_universities.isNotEmpty) ...[
+            const Text('Select University / Entrance', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            const SizedBox(height: 8),
+            ..._universities.map((u) => _buildContextTile(u, 'university')),
+            const SizedBox(height: 18),
+          ],
+          if (_subjects.isNotEmpty && _examinations.isEmpty) ...[
+            const Text('Select Agricultural Discipline', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+            const SizedBox(height: 8),
+            ..._subjects.map((sub) => _buildContextTile(sub, 'subject')),
+            const SizedBox(height: 18),
+          ],
           if (_examinations.isNotEmpty) ...[
             const Text(
               'Target Examinations in Category',
@@ -443,6 +505,66 @@ class _MockHierarchyScreenState extends State<MockHierarchyScreen> {
             ..._mockTests.map((m) => _buildMockTestItem(m)),
           ],
         ],
+      ),
+    );
+  }
+
+  Widget _buildContextTile(dynamic rawItem, String kind) {
+    if (rawItem is! Map) return const SizedBox.shrink();
+    final item = Map<String, dynamic>.from(rawItem);
+    final id = SafeParse.toInt(item['id']);
+    final title = (item['name'] ?? 'Category').toString();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: AppStyles.glassCardDecoration(context),
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: AppStyles.borderRadiusL,
+        child: InkWell(
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => MockHierarchyScreen(
+                  categoryId: widget.categoryId,
+                  categoryName: title,
+                  categoryCode: widget.categoryCode,
+                  stateId: kind == 'state' ? id : widget.stateId,
+                  univId: kind == 'university' ? id : widget.univId,
+                  subjectId: kind == 'subject' ? id : widget.subjectId,
+                ),
+              ),
+            );
+          },
+          borderRadius: AppStyles.borderRadiusL,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySubtle,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(
+                    kind == 'state'
+                        ? Icons.location_on_outlined
+                        : (kind == 'university' ? Icons.account_balance : Icons.menu_book_outlined),
+                    color: AppColors.primary,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                ),
+                const Icon(Icons.arrow_forward_ios, size: 14, color: AppColors.textSecondaryLight),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -517,8 +639,9 @@ class _MockHierarchyScreenState extends State<MockHierarchyScreen> {
   Widget _buildMockTestItem(dynamic rawTest) {
     if (rawTest is! Map) return const SizedBox.shrink();
     final test = Map<String, dynamic>.from(rawTest);
+    final quizId = SafeParse.toInt(test['quiz_id'] ?? test['id']);
+    if (quizId <= 0) return const SizedBox.shrink();
     final title = (test['title'] ?? 'Mock Test').toString();
-    final quizId = SafeParse.toInt(test['quiz_id'] ?? test['id'], 1);
     final totalQ = SafeParse.toInt(test['total_questions'], 100);
     final duration = SafeParse.toInt(test['duration_minutes'], 120);
     final marks = SafeParse.toInt(test['total_marks'], 400);
@@ -565,60 +688,36 @@ class _MockHierarchyScreenState extends State<MockHierarchyScreen> {
             const SizedBox(height: 14),
             const Divider(height: 1),
             const SizedBox(height: 10),
-            Row(
-              children: [
-                // Sample Drill: Guarantees candidate can ALWAYS view questions
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => CbtExamScreen(quizId: quizId, isDemoMode: true),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.remove_red_eye_outlined, size: 14),
-                    label: const Text('Sample Drill (10 Qs)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      side: const BorderSide(color: AppColors.primary),
-                    ),
-                  ),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  if (isLocked) {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const SubscriptionPlansScreen(),
+                      ),
+                    );
+                  } else {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => QuizInstructionsScreen(quizId: quizId),
+                      ),
+                    );
+                  }
+                },
+                icon: Icon(isLocked ? Icons.lock_open : Icons.play_arrow, size: 16),
+                label: Text(
+                  isLocked ? 'Unlock ($totalQ Qs)' : 'Start CBT ($totalQ Qs)',
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Colors.white),
                 ),
-                const SizedBox(width: 10),
-                // Full CBT Exam / Unlock
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      if (isLocked) {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const SubscriptionPlansScreen(),
-                          ),
-                        );
-                      } else {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => QuizInstructionsScreen(quizId: quizId),
-                          ),
-                        );
-                      }
-                    },
-                    icon: Icon(isLocked ? Icons.lock_open : Icons.play_arrow, size: 16),
-                    label: Text(
-                      isLocked ? 'Unlock (100 Qs)' : 'Start CBT (100 Qs)',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isLocked ? AppColors.accent : AppColors.primary,
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                    ),
-                  ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isLocked ? AppColors.accent : AppColors.primary,
+                  padding: const EdgeInsets.symmetric(vertical: 10),
                 ),
-              ],
+              ),
             ),
           ],
         ),
@@ -654,7 +753,7 @@ class _MockExamPapersScreenState extends State<MockExamPapersScreen> {
   @override
   void initState() {
     super.initState();
-    _fetchPapers();
+    _fetchPapers(forceRefresh: true);
   }
 
   Future<void> _fetchPapers({bool forceRefresh = false}) async {
@@ -766,7 +865,8 @@ class _MockExamPapersScreenState extends State<MockExamPapersScreen> {
         final raw = _papers[index];
         if (raw is! Map) return const SizedBox.shrink();
         final p = Map<String, dynamic>.from(raw);
-        final quizId = SafeParse.toInt(p['quiz_id'] ?? p['id'], 1);
+        final quizId = SafeParse.toInt(p['quiz_id'] ?? p['id']);
+        if (quizId <= 0) return const SizedBox.shrink();
         final title = (p['title'] ?? 'Mock Test Paper ${index + 1}').toString();
         final totalQ = SafeParse.toInt(p['total_questions'], 100);
         final duration = SafeParse.toInt(p['duration_minutes'], 120);
@@ -816,60 +916,36 @@ class _MockExamPapersScreenState extends State<MockExamPapersScreen> {
                 const SizedBox(height: 14),
                 const Divider(height: 1),
                 const SizedBox(height: 10),
-                Row(
-                  children: [
-                    // Sample Drill (always playable)
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => CbtExamScreen(quizId: quizId, isDemoMode: true),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.remove_red_eye_outlined, size: 14),
-                        label: const Text('Sample Drill (10 Qs)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          side: const BorderSide(color: AppColors.primary),
-                        ),
-                      ),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      if (isLocked) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const SubscriptionPlansScreen(),
+                          ),
+                        );
+                      } else {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => QuizInstructionsScreen(quizId: quizId),
+                          ),
+                        );
+                      }
+                    },
+                    icon: Icon(isLocked ? Icons.lock_open : Icons.play_arrow, size: 16),
+                    label: Text(
+                      isLocked ? 'Unlock ($totalQ Qs)' : 'Attempt ($totalQ Qs)',
+                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Colors.white),
                     ),
-                    const SizedBox(width: 10),
-                    // Full Paper Attempt
-                    Expanded(
-                      child: ElevatedButton.icon(
-                        onPressed: () {
-                          if (isLocked) {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => const SubscriptionPlansScreen(),
-                              ),
-                            );
-                          } else {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => QuizInstructionsScreen(quizId: quizId),
-                              ),
-                            );
-                          }
-                        },
-                        icon: Icon(isLocked ? Icons.lock_open : Icons.play_arrow, size: 16),
-                        label: Text(
-                          isLocked ? 'Unlock ($totalQ Qs)' : 'Attempt ($totalQ Qs)',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: isLocked ? AppColors.accent : AppColors.primary,
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                        ),
-                      ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: isLocked ? AppColors.accent : AppColors.primary,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
                     ),
-                  ],
+                  ),
                 ),
               ],
             ),

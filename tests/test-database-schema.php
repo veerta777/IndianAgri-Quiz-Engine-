@@ -39,13 +39,20 @@ class Test_Database_Schema {
 			'mock_vacancies'           => 'wp_iaq_mock_vacancies',
 			'mock_states_universities' => 'wp_iaq_mock_states_universities',
 			'mock_test_relations'      => 'wp_iaq_mock_test_relations',
+			'courses'                  => 'wp_iaq_courses',
+			'course_semesters'         => 'wp_iaq_course_semesters',
+			'course_subjects'          => 'wp_iaq_course_subjects',
+			'course_units'             => 'wp_iaq_course_units',
+			'course_topics'            => 'wp_iaq_course_topics',
+			'course_topic_quizzes'     => 'wp_iaq_course_topic_quizzes',
+			'course_progress'          => 'wp_iaq_course_progress',
 		);
 
 		foreach ( $expected_tables as $short => $full ) {
 			$actual = IAQ_Database::get_table_name( $short );
 			assert( $actual === $full, "Table name mismatch for '{$short}'. Expected '{$full}', got '{$actual}'" );
 		}
-		echo "  [PASS] All 23 Table names properly prefixed with active \$wpdb->prefix.\n";
+		echo "  [PASS] All 30 Table names properly prefixed with active \$wpdb->prefix.\n";
 
 		// 2. Verify Table Creation (dbDelta call)
 		global $mock_dbdelta_calls;
@@ -77,6 +84,13 @@ class Test_Database_Schema {
 		assert( strpos( $schema_sql, 'wp_iaq_mock_vacancies' ) !== false, "Mock vacancies table definition missing in SQL" );
 		assert( strpos( $schema_sql, 'wp_iaq_mock_states_universities' ) !== false, "Mock states/universities table definition missing in SQL" );
 		assert( strpos( $schema_sql, 'wp_iaq_mock_test_relations' ) !== false, "Mock test relations table definition missing in SQL" );
+		assert( strpos( $schema_sql, 'wp_iaq_courses' ) !== false, "Courses table definition missing in SQL" );
+		assert( strpos( $schema_sql, 'wp_iaq_course_semesters' ) !== false, "Course semesters table definition missing in SQL" );
+		assert( strpos( $schema_sql, 'wp_iaq_course_subjects' ) !== false, "Course subjects table definition missing in SQL" );
+		assert( strpos( $schema_sql, 'wp_iaq_course_units' ) !== false, "Course units table definition missing in SQL" );
+		assert( strpos( $schema_sql, 'wp_iaq_course_topics' ) !== false, "Course topics table definition missing in SQL" );
+		assert( strpos( $schema_sql, 'wp_iaq_course_topic_quizzes' ) !== false, "Course topic quizzes table definition missing in SQL" );
+		assert( strpos( $schema_sql, 'wp_iaq_course_progress' ) !== false, "Course progress table definition missing in SQL" );
 		assert( get_option( 'iaq_db_version' ) === IAQ_DB_VERSION, "DB version not updated in options" );
 		echo "  [PASS] Table creation DDL matches WordPress dbDelta specifications.\n";
 

@@ -492,6 +492,10 @@ class IAQ_PYQ {
 		$table_rel = IAQ_Database::get_table_name( 'mock_test_relations' );
 		$wpdb->delete( $table_rel, array( 'quiz_id' => $quiz_id ), array( '%d' ) );
 
+		if ( class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'flush_catalog_transients' ) ) {
+			IAQ_Rest_Api::flush_catalog_transients();
+		}
+
 		if ( $force_delete ) {
 			return IAQ_Quiz_Builder::delete_quiz( $quiz_id );
 		} else {
@@ -500,7 +504,7 @@ class IAQ_PYQ {
 	}
 
 	/**
-	 * Retrieve all available distinct PYQ examination years.
+	 * Retrieve all available distinct PYQ examination years (strictly published papers).
 	 *
 	 * @return array List of integer years in descending order.
 	 */
@@ -513,7 +517,7 @@ class IAQ_PYQ {
 			 WHERE quiz_type = 'previous_year' 
 			   AND pyq_year IS NOT NULL 
 			   AND pyq_year > 1990 
-			   AND status != 'archived'
+			   AND status = 'published'
 			 ORDER BY pyq_year DESC"
 		);
 		return is_array( $years ) ? array_map( 'intval', $years ) : array();

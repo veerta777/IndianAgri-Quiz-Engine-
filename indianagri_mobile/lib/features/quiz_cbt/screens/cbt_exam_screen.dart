@@ -78,12 +78,12 @@ class _CbtExamScreenState extends State<CbtExamScreen> {
     try {
       final res = await ApiClient.post(
         ApiEndpoints.startQuiz(widget.quizId),
-        body: widget.isDemoMode ? {'demo_mode': true} : {},
+        body: {},
       );
 
       if (res is Map<String, dynamic> && res.containsKey('attempt_id')) {
         _attemptId = SafeParse.toInt(res['attempt_id']);
-        _isImmediate = res['is_immediate'] == true || widget.isDemoMode;
+        _isImmediate = res['is_immediate'] == true;
         fetchedQuestions = (res['questions'] as List<dynamic>?) ?? [];
 
         // Restore answered states if resuming
@@ -139,52 +139,12 @@ class _CbtExamScreenState extends State<CbtExamScreen> {
           _startTimer();
         }
       }
-    } catch (_) {
-      try {
-        final demoRes = await ApiClient.post(
-          ApiEndpoints.startQuiz(widget.quizId),
-          body: {'demo_mode': true},
-        );
-        if (demoRes is Map<String, dynamic> && demoRes.containsKey('questions')) {
-          _attemptId = SafeParse.toInt(demoRes['attempt_id'], 9999000 + widget.quizId);
-          _isImmediate = true;
-          fetchedQuestions = (demoRes['questions'] as List<dynamic>?) ?? [];
-        }
-      } catch (_) {}
-    }
-
-    // 2. Secondary: Direct Questions Catalog GET endpoint
-    if (fetchedQuestions.isEmpty) {
-      try {
-        final qRes = await ApiClient.get(ApiEndpoints.quizQuestions(widget.quizId));
-        if (qRes is Map<String, dynamic> && qRes.containsKey('questions')) {
-          fetchedQuestions = (qRes['questions'] as List<dynamic>?) ?? [];
-          _isImmediate = true;
-          _attemptId = SafeParse.toInt(qRes['attempt_id'], 9999000 + widget.quizId);
-        } else if (qRes is List<dynamic> && qRes.isNotEmpty) {
-          fetchedQuestions = qRes;
-          _isImmediate = true;
-          _attemptId = 9999000 + widget.quizId;
-        }
-      } catch (_) {}
-    }
-
-    // 3. Tertiary: Instructions / Sample questions preview endpoint
-    if (fetchedQuestions.isEmpty) {
-      try {
-        final instRes = await ApiClient.get(ApiEndpoints.quizInstructions(widget.quizId));
-        if (instRes is Map<String, dynamic>) {
-          if (instRes['questions'] is List && (instRes['questions'] as List).isNotEmpty) {
-            fetchedQuestions = instRes['questions'];
-          } else if (instRes['sample_questions'] is List && (instRes['sample_questions'] as List).isNotEmpty) {
-            fetchedQuestions = instRes['sample_questions'];
-          }
-          if (fetchedQuestions.isNotEmpty) {
-            _isImmediate = true;
-            _attemptId = 9999000 + widget.quizId;
-          }
-        }
-      } catch (_) {}
+    } catch (e) {
+      setState(() {
+        _errorMessage = e.toString().replaceFirst('ApiException: ', '');
+        _isLoading = false;
+      });
+      return;
     }
 
     if (fetchedQuestions.isEmpty) {
@@ -790,28 +750,6 @@ class _CbtExamScreenState extends State<CbtExamScreen> {
                   style: const TextStyle(fontSize: 13.5, color: AppColors.textSecondaryLight, height: 1.4),
                 ),
                 const SizedBox(height: 24),
-                if (!widget.isDemoMode) ...[
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => CbtExamScreen(quizId: widget.quizId, isDemoMode: true),
-                          ),
-                        );
-                      },
-                      icon: const Icon(Icons.remove_red_eye_outlined, color: Colors.white, size: 18),
-                      label: const Text('Practice Sample Drill (10 Free Questions)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
                 if (isAuthError) ...[
                   SizedBox(
                     width: double.infinity,

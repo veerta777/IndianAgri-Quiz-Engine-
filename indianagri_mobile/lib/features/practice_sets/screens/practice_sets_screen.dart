@@ -18,7 +18,7 @@ class PracticeSetsScreen extends StatefulWidget {
   State<PracticeSetsScreen> createState() => _PracticeSetsScreenState();
 }
 
-class _PracticeSetsScreenState extends State<PracticeSetsScreen> {
+class _PracticeSetsScreenState extends State<PracticeSetsScreen> with WidgetsBindingObserver {
   bool _isLoadingSubjects = true;
   List<dynamic> _subjects = [];
   String? _subjectsError;
@@ -36,6 +36,7 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _bookSearchController.dispose();
     super.dispose();
   }
@@ -43,13 +44,21 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> {
   @override
   void initState() {
     super.initState();
-    _loadAllCatalogs();
+    WidgetsBinding.instance.addObserver(this);
+    _loadAllCatalogs(forceRefresh: true);
   }
 
-  void _loadAllCatalogs() {
-    _fetchSubjects();
-    _fetchExams();
-    _fetchBooks();
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _loadAllCatalogs(forceRefresh: true);
+    }
+  }
+
+  void _loadAllCatalogs({bool forceRefresh = false}) {
+    _fetchSubjects(forceRefresh: forceRefresh);
+    _fetchExams(forceRefresh: forceRefresh);
+    _fetchBooks(forceRefresh: forceRefresh);
   }
 
   Future<void> _fetchSubjects({bool forceRefresh = false}) async {
@@ -84,10 +93,14 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> {
       _examsError = null;
     });
     try {
-      final res = await ApiClient.get(ApiEndpoints.examinations, forceRefresh: forceRefresh);
+      final res = await ApiClient.get('${ApiEndpoints.examinations}?only_with_content=1', forceRefresh: forceRefresh);
       if (res is List<dynamic>) {
+        final realExams = res.where((raw) {
+          if (raw is! Map) return false;
+          return SafeParse.toInt(raw['practice_sets_count']) > 0;
+        }).toList();
         setState(() {
-          _exams = res;
+          _exams = realExams;
           _isLoadingExams = false;
         });
         return;
@@ -213,9 +226,9 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> {
     return Icons.eco;
   }
 
-  // 1. Subjects Tab (Primary Catalog with 110+ Sets)
+  // 1. Subjects Tab (Subjects with published practice sets matching website)
   Widget _buildSubjectsTab() {
-    if (_isLoadingSubjects) return const LoadingView(message: 'Loading 110+ subject practice sets...');
+    if (_isLoadingSubjects) return const LoadingView(message: 'Loading subject practice sets...');
     if (_subjectsError != null) return ErrorStateView(message: _subjectsError!, onRetry: () => _fetchSubjects(forceRefresh: true));
     if (_subjects.isEmpty) {
       return RefreshIndicator(
@@ -307,12 +320,17 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> {
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: Text(
-                                      '$setsCount Practice Sets',
+                                      '$setsCount ${setsCount == 1 ? 'Practice Set' : 'Practice Sets'}',
                                       style: const TextStyle(fontSize: 11, color: AppColors.primaryDark, fontWeight: FontWeight.bold),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
-                                  const Text('• 50 MCQs / Set', style: TextStyle(fontSize: 11, color: AppColors.textSecondaryLight)),
+                                  Text(
+                                    SafeParse.toInt(s['total_questions']) > 0
+                                        ? '• ${SafeParse.toInt(s['total_questions'])} Questions'
+                                        : '• Topic-wise Sets',
+                                    style: const TextStyle(fontSize: 11, color: AppColors.textSecondaryLight),
+                                  ),
                                 ],
                               ),
                             ],
@@ -777,8 +795,13 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> {
     final accessType = (b['access_type'] ?? 'paid').toString().toLowerCase();
     final isPaid = accessType == 'paid';
 
-    final subjectsText = (b['subjects_text'] ?? (title.contains('Horticulture') ? 'Horticulture' : (title.contains('Objective') ? 'Mixed Subjects' : '10+ Subjects'))).toString();
-    final questionsText = (b['questions_text'] ?? (title.contains('Horticulture') ? '1,000+ Questions' : (title.contains('Objective') ? '3,000+ Questions' : '5,000+ Questions'))).toString();
+    final totalQs = SafeParse.toInt(b['total_questions']);
+    final rawSubjectsText = (b['subjects_text'] ?? b['subject_name'] ?? b['category'] ?? '').toString().trim();
+    final subjectsText = rawSubjectsText.isNotEmpty ? rawSubjectsText : 'Agriculture';
+    final rawQuestionsText = (b['questions_text'] ?? '').toString().trim();
+    final questionsText = totalQs > 0
+        ? '$totalQs Questions'
+        : (rawQuestionsText.isNotEmpty ? rawQuestionsText : (isPaid ? 'Premium Access' : 'Free Access'));
 
     String imageAsset = 'assets/images/pathway_books.jpg';
     if (b['image_asset'] != null) {
@@ -1261,11 +1284,13 @@ class _ExamSubjectsScreenState extends State<ExamSubjectsScreen> {
               });
             }
 
+            if (totalSets <= 0 || chapters.isEmpty) continue;
+
             parsedSubjects.add({
               'subject_id': SafeParse.toInt(sub['subject_id'] ?? sub['id']),
               'subject_name': (sub['subject_name'] ?? sub['name'] ?? 'Subject').toString(),
               'description': (sub['description'] ?? '').toString(),
-              'practice_sets_count': totalSets > 0 ? totalSets : SafeParse.toInt(sub['practice_sets_count']),
+              'practice_sets_count': totalSets,
               'chapters': chapters,
             });
           }
@@ -1326,25 +1351,6 @@ class _ExamSubjectsScreenState extends State<ExamSubjectsScreen> {
             (chaptersMap[chapKey]!['practice_sets'] as List<Map<String, dynamic>>).add(q);
           }
 
-          // Also include explicitly assigned subjects that currently have 0 sets if nothing had sets
-          if (res['subjects'] is List) {
-            for (final rs in (res['subjects'] as List)) {
-              if (rs is! Map) continue;
-              final sid = SafeParse.toInt(rs['id']);
-              final sname = (rs['name'] ?? 'Subject').toString();
-              final subjectKey = sid > 0 ? 'id:$sid' : 'name:${sname.toLowerCase()}';
-              subjBuckets.putIfAbsent(subjectKey, () {
-                return {
-                  'subject_id': sid,
-                  'subject_name': sname,
-                  'description': (rs['description'] ?? '').toString(),
-                  'order_hint': subjOrderMap[subjectKey] ?? 999999,
-                  'chapters_map': <String, Map<String, dynamic>>{},
-                };
-              });
-            }
-          }
-
           final entriesList = subjBuckets.values.toList()
             ..sort((a, b) {
               final ca = (a['chapters_map'] as Map).isNotEmpty;
@@ -1380,24 +1386,14 @@ class _ExamSubjectsScreenState extends State<ExamSubjectsScreen> {
               totalSets += sets.length;
             }
 
+            if (totalSets <= 0 || chaps.isEmpty) continue;
+
             parsedSubjects.add({
               'subject_id': entry['subject_id'],
               'subject_name': entry['subject_name'],
               'description': entry['description'],
               'practice_sets_count': totalSets,
               'chapters': chaps,
-            });
-          }
-        } else if (parsedSubjects.isEmpty && res['subjects'] is List) {
-          // Exam has assigned subjects with 0 sets yet
-          for (final rs in (res['subjects'] as List)) {
-            if (rs is! Map) continue;
-            parsedSubjects.add({
-              'subject_id': SafeParse.toInt(rs['id']),
-              'subject_name': (rs['name'] ?? 'Subject').toString(),
-              'description': (rs['description'] ?? '').toString(),
-              'practice_sets_count': SafeParse.toInt(rs['practice_sets_count']),
-              'chapters': <Map<String, dynamic>>[],
             });
           }
         }
@@ -1875,6 +1871,7 @@ class _ExamSubjectChaptersScreenState extends State<ExamSubjectChaptersScreen> {
 
   Widget _buildSetRowCard(BuildContext context, Map<String, dynamic> item, int index) {
     final quizId = SafeParse.toInt(item['quiz_id'] ?? item['id']);
+    if (quizId <= 0) return const SizedBox.shrink();
     final setNumber = SafeParse.toInt(item['practice_set_number'], index + 1);
     final rawTitle = item['title']?.toString() ?? 'Practice Set $setNumber';
     final totalQ = SafeParse.toInt(item['total_questions'], 25);
@@ -1944,45 +1941,32 @@ class _ExamSubjectChaptersScreenState extends State<ExamSubjectChaptersScreen> {
             ],
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => CbtExamScreen(quizId: quizId, isDemoMode: true)),
-                    );
-                  },
-                  icon: const Icon(Icons.remove_red_eye_outlined, size: 14),
-                  label: const Text('Sample (10 Qs)', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    side: const BorderSide(color: AppColors.primary),
-                  ),
-                ),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () {
+                if (isLocked) {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const SubscriptionPlansScreen()),
+                  );
+                } else {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => QuizInstructionsScreen(quizId: quizId)),
+                  );
+                }
+              },
+              icon: Icon(isLocked ? Icons.lock_open : Icons.play_arrow, size: 16),
+              label: Text(
+                isCompleted ? 'Result / Retake' : (isLocked ? 'Unlock ($totalQ Qs)' : 'Full Drill ($totalQ Qs)'),
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (_) => QuizInstructionsScreen(quizId: quizId)),
-                    );
-                  },
-                  icon: Icon(isLocked ? Icons.lock_open : Icons.play_arrow, size: 15),
-                  label: Text(
-                    isCompleted ? 'Result / Retake' : (isLocked ? 'Unlock ($totalQ Qs)' : 'Full Drill ($totalQ Qs)'),
-                    style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: Colors.white),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: isLocked ? AppColors.accent : AppColors.primary,
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                  ),
-                ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: isLocked ? AppColors.accent : AppColors.primary,
+                padding: const EdgeInsets.symmetric(vertical: 9),
               ),
-            ],
+            ),
           ),
         ],
       ),
@@ -2218,44 +2202,20 @@ class _GenericSetsListScreenState extends State<GenericSetsListScreen> {
                     const SizedBox(height: 14),
                     const Divider(height: 1),
                     const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        // Button 1: Sample Preview Drill (Always opens directly so questions are accessible)
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () {
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (_) => CbtExamScreen(quizId: quizId, isDemoMode: true),
-                                ),
-                              );
-                            },
-                            icon: const Icon(Icons.remove_red_eye_outlined, size: 15),
-                            label: const Text('Sample Drill (10 Qs)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                            style: OutlinedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(vertical: 9),
-                              side: const BorderSide(color: AppColors.primary),
-                            ),
-                          ),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: () => _openQuiz(context, quizId, isLocked, rawTitle, setNumber),
+                        icon: Icon(isLocked ? Icons.lock_open : Icons.play_arrow, size: 16),
+                        label: Text(
+                          isLocked ? 'Unlock ($totalQ Qs)' : 'Full Drill ($totalQ Qs)',
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Colors.white),
                         ),
-                        const SizedBox(width: 10),
-                        // Button 2: Full Exam Instructions & CBT Hall
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            onPressed: () => _openQuiz(context, quizId, isLocked, rawTitle, setNumber),
-                            icon: Icon(isLocked ? Icons.lock_open : Icons.play_arrow, size: 16),
-                            label: Text(
-                              isLocked ? 'Unlock ($totalQ Qs)' : 'Full Drill ($totalQ Qs)',
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
-                            ),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: isLocked ? AppColors.accent : AppColors.primary,
-                              padding: const EdgeInsets.symmetric(vertical: 9),
-                            ),
-                          ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: isLocked ? AppColors.accent : AppColors.primary,
+                          padding: const EdgeInsets.symmetric(vertical: 10),
                         ),
-                      ],
+                      ),
                     ),
                   ],
                 ),

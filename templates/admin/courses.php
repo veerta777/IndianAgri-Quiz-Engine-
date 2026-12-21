@@ -1,0 +1,1084 @@
+<?php
+/**
+ * Admin: Course Management Template (All Courses, Add/Edit Course, Drag-and-Drop Curriculum Builder, Topic Editor, Course Progress).
+ *
+ * @package IndianAgri_Quiz_Engine
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+$course_tab   = isset( $course_tab ) ? $course_tab : 'list';
+$action       = isset( $_GET['action'] ) ? sanitize_key( $_GET['action'] ) : '';
+$builder_step = isset( $_GET['step'] ) ? sanitize_key( $_GET['step'] ) : 'basics';
+$course_id    = isset( $_GET['course_id'] ) ? absint( $_GET['course_id'] ) : 0;
+$topic_id     = isset( $_GET['topic_id'] ) ? absint( $_GET['topic_id'] ) : 0;
+$msg          = isset( $_GET['msg'] ) ? sanitize_key( $_GET['msg'] ) : '';
+
+$all_courses   = IAQ_Courses::get_courses();
+if ( 'curriculum' === $course_tab && ! $course_id && ! empty( $all_courses ) ) {
+	$course_id = (int) $all_courses[0]->id;
+}
+$builder_course = $course_id ? IAQ_Courses::get_course( $course_id ) : null;
+$is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
+?>
+
+<div class="wrap iaq-admin-wrap iaq-cm-wrap">
+	<?php if ( ! $is_builder_tab ) : ?>
+	<div class="iaq-header-banner">
+		<div class="iaq-header-title">
+			<div class="iaq-header-badge"><?php esc_html_e( 'Course Creation & LMS Module', 'indianagri-quiz-engine' ); ?></div>
+			<h1><?php esc_html_e( 'Course Management', 'indianagri-quiz-engine' ); ?></h1>
+			<p class="iaq-header-desc"><?php esc_html_e( 'Create structured agricultural courses (Course → Subject → Chapters/Lessons & MCQs) with study notes, PDFs, diagrams, and integrated quizzes.', 'indianagri-quiz-engine' ); ?></p>
+		</div>
+	</div>
+	<?php endif; ?>
+
+	<?php if ( ! empty( $msg ) ) : ?>
+		<div class="notice notice-success is-dismissible" style="margin:12px 0;">
+			<p>
+				<?php
+				if ( 'course_saved' === $msg ) {
+					esc_html_e( 'Course saved successfully.', 'indianagri-quiz-engine' );
+				} elseif ( 'course_duplicated' === $msg ) {
+					esc_html_e( 'Course duplicated as a Draft. Review and publish when ready.', 'indianagri-quiz-engine' );
+				} elseif ( 'topic_saved' === $msg ) {
+					esc_html_e( 'Lesson study content saved successfully.', 'indianagri-quiz-engine' );
+				} elseif ( 'mcq_imported' === $msg ) {
+					printf( esc_html__( '%d MCQs imported and attached to topic.', 'indianagri-quiz-engine' ), absint( $_GET['imported'] ?? 0 ) );
+				} else {
+					esc_html_e( 'Changes saved.', 'indianagri-quiz-engine' );
+				}
+				?>
+			</p>
+		</div>
+	<?php endif; ?>
+
+	<?php if ( ! $is_builder_tab ) : ?>
+	<nav class="iaq-cm-nav-tabs">
+		<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-courses' ) ); ?>" class="iaq-cm-nav-tab <?php echo 'list' === $course_tab ? 'is-active' : ''; ?>">
+			<span class="dashicons dashicons-welcome-learn-more"></span> <?php esc_html_e( 'All Courses', 'indianagri-quiz-engine' ); ?>
+		</a>
+		<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-add-course' ) ); ?>" class="iaq-cm-nav-tab <?php echo 'add' === $course_tab ? 'is-active' : ''; ?>">
+			<span class="dashicons dashicons-plus-alt"></span> <?php esc_html_e( 'Add New Course', 'indianagri-quiz-engine' ); ?>
+		</a>
+		<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-course-curriculum' . ( $course_id ? '&course_id=' . $course_id : '' ) ) ); ?>" class="iaq-cm-nav-tab <?php echo 'curriculum' === $course_tab ? 'is-active' : ''; ?>">
+			<span class="dashicons dashicons-list-view"></span> <?php esc_html_e( 'Course Curriculum', 'indianagri-quiz-engine' ); ?>
+		</a>
+		<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-course-progress' . ( $course_id ? '&course_id=' . $course_id : '' ) ) ); ?>" class="iaq-cm-nav-tab <?php echo 'progress' === $course_tab ? 'is-active' : ''; ?>">
+			<span class="dashicons dashicons-chart-bar"></span> <?php esc_html_e( 'Course Progress', 'indianagri-quiz-engine' ); ?>
+		</a>
+	</nav>
+	<?php endif; ?>
+
+	<?php
+	// =========================================================================
+	// TAB 1: ALL COURSES
+	// =========================================================================
+	if ( 'list' === $course_tab ) :
+		$list_search = isset( $_GET['crs_q'] ) ? sanitize_text_field( wp_unslash( $_GET['crs_q'] ) ) : '';
+		$list_status = isset( $_GET['crs_status'] ) ? sanitize_key( $_GET['crs_status'] ) : '';
+		$filtered_courses = IAQ_Courses::get_courses( array( 'search' => $list_search, 'status' => $list_status ) );
+		?>
+		<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:12px;background:#fff;padding:14px 18px;border:1px solid #e2e8f0;border-radius:12px;">
+			<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+				<input type="hidden" name="page" value="iaq-courses">
+				<input type="search" name="crs_q" value="<?php echo esc_attr( $list_search ); ?>" class="iaq-input" placeholder="<?php esc_attr_e( 'Search courses or codes...', 'indianagri-quiz-engine' ); ?>" style="min-width:220px;">
+				<select name="crs_status" class="iaq-select" onchange="this.form.submit()">
+					<option value=""><?php esc_html_e( 'All Statuses', 'indianagri-quiz-engine' ); ?></option>
+					<option value="published" <?php selected( $list_status, 'published' ); ?>><?php esc_html_e( 'Published', 'indianagri-quiz-engine' ); ?></option>
+					<option value="draft" <?php selected( $list_status, 'draft' ); ?>><?php esc_html_e( 'Draft', 'indianagri-quiz-engine' ); ?></option>
+				</select>
+				<button type="submit" class="iaq-btn iaq-btn-outline"><?php esc_html_e( 'Filter', 'indianagri-quiz-engine' ); ?></button>
+			</form>
+			<div style="display:flex;align-items:center;gap:12px;">
+				<span style="font-size:12.5px;color:#64748b;"><?php printf( esc_html__( '%d Courses', 'indianagri-quiz-engine' ), count( $filtered_courses ) ); ?></span>
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-add-course' ) ); ?>" class="iaq-btn iaq-btn-primary">
+					+ <?php esc_html_e( 'Create New Course', 'indianagri-quiz-engine' ); ?>
+				</a>
+			</div>
+		</div>
+
+		<?php if ( empty( $filtered_courses ) ) : ?>
+			<div class="iaq-card" style="padding:48px;text-align:center;">
+				<span class="dashicons dashicons-book-alt" style="font-size:48px;width:48px;height:48px;color:#94a3b8;margin-bottom:10px;"></span>
+				<h3><?php esc_html_e( 'No Matching Courses Found', 'indianagri-quiz-engine' ); ?></h3>
+				<p style="color:#64748b;"><?php esc_html_e( 'Create your first structured agricultural course (e.g. B.Sc. Agriculture or ICAR JRF Complete Course).', 'indianagri-quiz-engine' ); ?></p>
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-add-course' ) ); ?>" class="iaq-btn iaq-btn-primary"><?php esc_html_e( 'Add First Course', 'indianagri-quiz-engine' ); ?></a>
+			</div>
+		<?php else : ?>
+			<div class="iaq-cm-grid-cards">
+				<?php foreach ( $filtered_courses as $c ) :
+					$next_stat  = 'published' === $c->status ? 'draft' : 'published';
+					$stat_label = 'published' === $c->status ? __( 'Set Draft', 'indianagri-quiz-engine' ) : __( 'Publish', 'indianagri-quiz-engine' );
+					$c_preview  = IAQ_Courses::get_url( 'course', array( 'course_id' => $c->id ) );
+				?>
+					<div class="iaq-cm-course-card">
+						<div class="iaq-cm-course-thumb">
+							<?php if ( ! empty( $c->thumbnail_url ) ) : ?>
+								<img src="<?php echo esc_url( $c->thumbnail_url ); ?>" alt="<?php echo esc_attr( $c->title ); ?>">
+							<?php else : ?>
+								<span class="dashicons dashicons-welcome-learn-more" style="font-size:48px;width:48px;height:48px;color:#08783f;"></span>
+							<?php endif; ?>
+						</div>
+						<div class="iaq-cm-course-body">
+							<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+								<span class="iaq-cm-pill <?php echo 'published' === $c->status ? 'iaq-cm-pill-green' : 'iaq-cm-pill-slate'; ?>"><?php echo esc_html( ucfirst( $c->status ) ); ?></span>
+								<span class="iaq-cm-pill <?php echo 'free' === $c->access_type ? 'iaq-cm-pill-blue' : 'iaq-cm-pill-amber'; ?>"><?php echo 'free' === $c->access_type ? esc_html__( 'Free Course', 'indianagri-quiz-engine' ) : esc_html__( 'Membership (1D/2D)', 'indianagri-quiz-engine' ); ?></span>
+								<?php if ( ! empty( $c->code ) ) : ?>
+									<span class="iaq-cm-pill iaq-cm-pill-slate"><?php echo esc_html( $c->code ); ?></span>
+								<?php endif; ?>
+							</div>
+							<h3 style="margin:0 0 6px;font-size:16px;color:#0f172a;"><?php echo esc_html( $c->title ); ?></h3>
+							<div style="font-size:12px;color:#64748b;margin-bottom:8px;">
+								<?php echo esc_html( $c->category ); ?>
+								<?php if ( ! empty( $c->duration ) ) echo ' &bull; ' . esc_html( $c->duration ); ?>
+								<?php if ( ! empty( $c->instructor ) ) echo ' &bull; ' . esc_html( $c->instructor ); ?>
+							</div>
+							<div style="margin-top:auto;font-size:12px;font-weight:600;color:#08783f;">
+								<?php
+								if ( (int) $c->semesters_count > 1 ) {
+									printf( esc_html__( '%1$d Semesters • %2$d Subjects • %3$d Lessons', 'indianagri-quiz-engine' ), (int) $c->semesters_count, (int) $c->subjects_count, (int) $c->topics_count );
+								} else {
+									printf( esc_html__( '%1$d Subjects • %2$d Chapters / Lessons', 'indianagri-quiz-engine' ), (int) $c->subjects_count, (int) $c->topics_count );
+								}
+								?>
+							</div>
+						</div>
+						<div class="iaq-cm-course-actions">
+							<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $c->id ) ); ?>" class="iaq-btn iaq-btn-primary" style="padding:5px 10px;font-size:12px;">
+								<?php esc_html_e( 'Curriculum', 'indianagri-quiz-engine' ); ?>
+							</a>
+							<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-add-course&course_id=' . $c->id ) ); ?>" class="iaq-btn iaq-btn-outline" style="padding:5px 10px;font-size:12px;">
+								<?php esc_html_e( 'Edit', 'indianagri-quiz-engine' ); ?>
+							</a>
+							<a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin.php?page=iaq-courses&iaq_course_action=toggle_status&course_id=' . $c->id . '&target=' . $next_stat ), 'iaq_toggle_course_status_' . $c->id ) ); ?>" class="iaq-btn iaq-btn-outline" style="padding:5px 9px;font-size:11.5px;">
+								<?php echo esc_html( $stat_label ); ?>
+							</a>
+							<a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin.php?page=iaq-courses&iaq_course_action=duplicate_course&course_id=' . $c->id ), 'iaq_duplicate_course_' . $c->id ) ); ?>" class="iaq-btn iaq-btn-outline" style="padding:5px 9px;font-size:11.5px;" onclick="return confirm('Duplicate this course and its curriculum structure?');">
+								<?php esc_html_e( 'Duplicate', 'indianagri-quiz-engine' ); ?>
+							</a>
+							<a href="<?php echo esc_url( $c_preview ); ?>" target="_blank" rel="noopener noreferrer" class="iaq-btn iaq-btn-outline" style="padding:5px 9px;font-size:11.5px;">
+								&#8599;
+							</a>
+							<a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin.php?page=iaq-courses&iaq_course_action=delete_course&course_id=' . $c->id ), 'iaq_delete_course_' . $c->id ) ); ?>" class="iaq-btn iaq-btn-outline" style="padding:5px 9px;font-size:11.5px;color:#b91c1c;" onclick="return confirm('Archive this course?');">
+								<?php esc_html_e( 'Archive', 'indianagri-quiz-engine' ); ?>
+							</a>
+						</div>
+					</div>
+				<?php endforeach; ?>
+			</div>
+		<?php endif; ?>
+
+	<?php
+	// =========================================================================
+	// TAB 2: 3-STEP COURSE BUILDER — STEP 1 (BASICS) & STEP 3 (ADDITIONAL)
+	// =========================================================================
+	elseif ( 'add' === $course_tab ) :
+		$edit_course   = $course_id ? IAQ_Courses::get_course( $course_id ) : null;
+		$show_additional = ( 'additional' === $builder_step );
+		$preview_url   = $edit_course ? IAQ_Courses::get_url( 'course', array( 'course_id' => $edit_course->id ) ) : '';
+		?>
+		<form method="post" action="" id="iaq-course-builder-form" novalidate>
+			<?php wp_nonce_field( 'iaq_save_course_nonce' ); ?>
+			<?php if ( $edit_course ) : ?>
+				<input type="hidden" name="id" value="<?php echo esc_attr( $edit_course->id ); ?>">
+			<?php endif; ?>
+			<input type="hidden" name="next_step" id="iaq-cb-next-step-input" value="<?php echo $show_additional ? 'additional' : 'curriculum'; ?>">
+
+			<div class="iaq-cb-shell">
+				<!-- Distraction-Free 3-Step Course Builder Topbar (Screenshot 1 & 3 Architecture) -->
+				<div class="iaq-cb-topbar">
+					<div class="iaq-cb-brand">
+						<span class="iaq-cb-brand-mark"><span class="dashicons dashicons-welcome-learn-more"></span></span>
+						<span><?php esc_html_e( 'Course Builder', 'indianagri-quiz-engine' ); ?></span>
+					</div>
+
+					<div class="iaq-cb-stepper">
+						<button type="button" class="iaq-cb-step iaq-cb-step-toggle <?php echo ! $show_additional ? 'is-active' : 'is-done'; ?>" data-step="basics" data-step-target="basics">
+							<span class="iaq-cb-step-num">1</span>
+							<span><?php esc_html_e( 'Basics', 'indianagri-quiz-engine' ); ?></span>
+						</button>
+						<span class="iaq-cb-step-line"></span>
+						<?php if ( $edit_course ) : ?>
+							<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $edit_course->id ) ); ?>" class="iaq-cb-step">
+								<span class="iaq-cb-step-num">2</span>
+								<span><?php esc_html_e( 'Curriculum', 'indianagri-quiz-engine' ); ?></span>
+							</a>
+						<?php else : ?>
+							<button type="submit" name="iaq_save_course" class="iaq-cb-step" onclick="document.getElementById('iaq-cb-next-step-input').value='curriculum';">
+								<span class="iaq-cb-step-num">2</span>
+								<span><?php esc_html_e( 'Curriculum', 'indianagri-quiz-engine' ); ?></span>
+							</button>
+						<?php endif; ?>
+						<span class="iaq-cb-step-line"></span>
+						<button type="button" class="iaq-cb-step iaq-cb-step-toggle <?php echo $show_additional ? 'is-active' : ''; ?>" data-step="additional" data-step-target="additional">
+							<span class="iaq-cb-step-num">3</span>
+							<span><?php esc_html_e( 'Additional', 'indianagri-quiz-engine' ); ?></span>
+						</button>
+					</div>
+
+					<div class="iaq-cb-top-actions">
+						<?php if ( ! empty( $preview_url ) ) : ?>
+							<a href="<?php echo esc_url( $preview_url ); ?>" target="_blank" rel="noopener noreferrer" class="iaq-btn iaq-btn-outline" style="padding:6px 12px;font-size:12.5px;">
+								<?php esc_html_e( 'Preview', 'indianagri-quiz-engine' ); ?> &#8599;
+							</a>
+						<?php endif; ?>
+						<button type="submit" name="iaq_save_course" class="iaq-btn iaq-btn-primary" style="padding:7px 16px;font-size:12.5px;">
+							<?php echo $edit_course ? esc_html__( 'Update Course', 'indianagri-quiz-engine' ) : esc_html__( 'Save & Continue', 'indianagri-quiz-engine' ); ?>
+						</button>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-courses' ) ); ?>" class="iaq-btn iaq-btn-outline" title="<?php esc_attr_e( 'Back to All Courses', 'indianagri-quiz-engine' ); ?>" style="padding:6px 10px;font-size:15px;line-height:1;">&times;</a>
+					</div>
+				</div>
+
+				<!-- STEP 1: BASICS PANEL (Screenshot 1 Architecture) -->
+				<div class="iaq-cb-canvas iaq-cb-step-panel" data-step-panel="basics" style="<?php echo $show_additional ? 'display:none;' : ''; ?>">
+					<div class="iaq-cb-basics-grid">
+						<!-- Left Main Column -->
+						<div>
+							<div class="iaq-cb-panel">
+								<label class="iaq-cb-panel-label"><?php esc_html_e( 'Course Title', 'indianagri-quiz-engine' ); ?> <span class="iaq-required">*</span></label>
+								<input type="text" name="title" class="iaq-input iaq-full-width" required placeholder="<?php esc_attr_e( 'e.g. B.Sc. Agriculture (Hons.) 3rd Semester', 'indianagri-quiz-engine' ); ?>" value="<?php echo esc_attr( $edit_course ? $edit_course->title : '' ); ?>">
+								<?php if ( $edit_course && ! empty( $preview_url ) ) : ?>
+									<div style="font-size:11.5px;color:#64748b;margin-top:6px;">
+										<?php esc_html_e( 'Course URL:', 'indianagri-quiz-engine' ); ?>
+										<a href="<?php echo esc_url( $preview_url ); ?>" target="_blank" style="color:#08783f;text-decoration:none;"><?php echo esc_html( $preview_url ); ?></a>
+									</div>
+								<?php endif; ?>
+							</div>
+
+							<div class="iaq-cb-panel">
+								<label class="iaq-cb-panel-label"><?php esc_html_e( 'Description (Rich Text, Colors & Media)', 'indianagri-quiz-engine' ); ?></label>
+								<?php IAQ_Courses_Admin::render_rich_wp_editor( $edit_course ? $edit_course->description : '', 'iaq_course_description', 'description', 8 ); ?>
+							</div>
+
+							<div class="iaq-cb-options-box">
+								<div class="iaq-cb-options-nav">
+									<button type="button" class="iaq-cb-opt-tab is-active" data-opt-tab="general">
+										<span class="dashicons dashicons-admin-generic" style="font-size:16px;width:16px;height:16px;"></span>
+										<?php esc_html_e( 'General', 'indianagri-quiz-engine' ); ?>
+									</button>
+									<button type="button" class="iaq-cb-opt-tab" data-opt-tab="ordering">
+										<span class="dashicons dashicons-sort" style="font-size:16px;width:16px;height:16px;"></span>
+										<?php esc_html_e( 'Structure', 'indianagri-quiz-engine' ); ?>
+									</button>
+								</div>
+								<div class="iaq-cb-options-body">
+									<div class="iaq-cb-opt-pane" data-opt-pane="general">
+										<div class="iaq-form-group" style="margin-bottom:12px;">
+											<label><?php esc_html_e( 'Course Category', 'indianagri-quiz-engine' ); ?></label>
+											<input type="text" name="category" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $edit_course ? $edit_course->category : 'Academic Notes' ); ?>" placeholder="Academic Notes, Degree Program, Competitive Exam">
+										</div>
+										<div class="iaq-form-group" style="margin-bottom:0;">
+											<label><?php esc_html_e( 'Course Code', 'indianagri-quiz-engine' ); ?></label>
+											<input type="text" name="code" class="iaq-input iaq-full-width" placeholder="e.g. BSC-AGRI-S3" value="<?php echo esc_attr( $edit_course ? $edit_course->code : '' ); ?>">
+										</div>
+									</div>
+									<div class="iaq-cb-opt-pane" data-opt-pane="ordering" style="display:none;">
+										<div class="iaq-form-group" style="margin-bottom:8px;">
+											<label><?php esc_html_e( 'Display Order', 'indianagri-quiz-engine' ); ?></label>
+											<input type="number" name="display_order" min="0" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $edit_course ? $edit_course->display_order : 0 ); ?>">
+										</div>
+										<div style="font-size:12px;color:#64748b;">
+											<?php esc_html_e( 'Lower numbers appear first in the Student Dashboard Courses catalog.', 'indianagri-quiz-engine' ); ?>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+
+						<!-- Right Sidebar Column (Screenshot 1 Architecture) -->
+						<div>
+							<div class="iaq-cb-panel">
+								<label class="iaq-cb-panel-label"><?php esc_html_e( 'Visibility', 'indianagri-quiz-engine' ); ?></label>
+								<select name="status" class="iaq-select iaq-full-width">
+									<option value="published" <?php selected( $edit_course ? $edit_course->status : 'published', 'published' ); ?>><?php esc_html_e( 'Published (Public)', 'indianagri-quiz-engine' ); ?></option>
+									<option value="draft" <?php selected( $edit_course ? $edit_course->status : '', 'draft' ); ?>><?php esc_html_e( 'Draft (Hidden)', 'indianagri-quiz-engine' ); ?></option>
+								</select>
+							</div>
+
+							<div class="iaq-cb-panel">
+								<label class="iaq-cb-panel-label"><?php esc_html_e( 'Featured Image', 'indianagri-quiz-engine' ); ?></label>
+								<div class="iaq-cb-thumb-preview" id="iaq-cb-thumb-preview-box">
+									<?php if ( $edit_course && ! empty( $edit_course->thumbnail_url ) ) : ?>
+										<img src="<?php echo esc_url( $edit_course->thumbnail_url ); ?>" alt="<?php echo esc_attr( $edit_course->title ); ?>">
+									<?php else : ?>
+										<span><?php esc_html_e( 'No thumbnail selected (16:9 recommended)', 'indianagri-quiz-engine' ); ?></span>
+									<?php endif; ?>
+								</div>
+								<input type="url" name="thumbnail_url" id="iaq-course-thumb-input" class="iaq-input iaq-full-width" style="margin-bottom:8px;font-size:12px;" value="<?php echo esc_attr( $edit_course ? $edit_course->thumbnail_url : '' ); ?>" placeholder="https://...">
+								<div style="display:flex;gap:8px;">
+									<button type="button" class="iaq-btn iaq-btn-outline iaq-cm-media-pick" data-target="#iaq-course-thumb-input" data-title="Select Course Thumbnail" style="flex:1;font-size:12px;"><?php esc_html_e( 'Upload / Choose Image', 'indianagri-quiz-engine' ); ?></button>
+									<button type="button" class="iaq-btn iaq-btn-outline iaq-cb-clear-thumb" style="font-size:12px;color:#b91c1c;"><?php esc_html_e( 'Clear', 'indianagri-quiz-engine' ); ?></button>
+								</div>
+							</div>
+
+							<div class="iaq-cb-panel">
+								<label class="iaq-cb-panel-label"><?php esc_html_e( 'Access & Membership Model', 'indianagri-quiz-engine' ); ?></label>
+								<?php $cur_access = $edit_course ? $edit_course->access_type : 'membership'; ?>
+								<div class="iaq-cb-radio-row">
+									<label class="iaq-cb-radio-pill">
+										<input type="radio" name="access_type" value="free" <?php checked( $cur_access, 'free' ); ?>>
+										<span><?php esc_html_e( 'Free', 'indianagri-quiz-engine' ); ?></span>
+									</label>
+									<label class="iaq-cb-radio-pill">
+										<input type="radio" name="access_type" value="membership" <?php checked( $cur_access, 'membership' ); ?>>
+										<span><?php esc_html_e( 'Membership (1D/2D)', 'indianagri-quiz-engine' ); ?></span>
+									</label>
+								</div>
+								<div style="font-size:11.5px;color:#64748b;margin-top:8px;">
+									<?php esc_html_e( 'Uses existing IndianAgriExam active membership plans & device rules automatically.', 'indianagri-quiz-engine' ); ?>
+								</div>
+							</div>
+
+							<div class="iaq-cb-panel">
+								<label class="iaq-cb-panel-label"><?php esc_html_e( 'Instructor / Author', 'indianagri-quiz-engine' ); ?></label>
+								<input type="text" name="instructor" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $edit_course ? $edit_course->instructor : 'IndianAgriExam.com Faculty' ); ?>">
+							</div>
+						</div>
+					</div>
+
+					<div class="iaq-cb-bottom-nav">
+						<button type="submit" name="iaq_save_course" class="iaq-btn iaq-btn-primary" onclick="document.getElementById('iaq-cb-next-step-input').value='curriculum';">
+							<?php esc_html_e( 'Next: Curriculum →', 'indianagri-quiz-engine' ); ?>
+						</button>
+					</div>
+				</div>
+
+				<!-- STEP 3: ADDITIONAL PANEL (Screenshot 3 Architecture) -->
+				<div class="iaq-cb-canvas iaq-cb-step-panel" data-step-panel="additional" style="<?php echo $show_additional ? '' : 'display:none;max-width:780px;'; ?>max-width:780px;">
+					<div class="iaq-cb-panel" style="padding:24px 26px;">
+						<h2 style="margin:0 0 4px;font-size:17px;color:#0f172a;"><?php esc_html_e( 'Overview & Additional Information', 'indianagri-quiz-engine' ); ?></h2>
+						<p style="margin:0 0 18px;font-size:13px;color:#64748b;"><?php esc_html_e( 'Provide essential course details to inform students before they start learning.', 'indianagri-quiz-engine' ); ?></p>
+
+						<div class="iaq-form-group">
+							<label><?php esc_html_e( 'What Will Students Learn? (One benefit per line)', 'indianagri-quiz-engine' ); ?></label>
+							<textarea name="learning_objectives" rows="5" class="iaq-textarea iaq-full-width" placeholder="<?php esc_attr_e( 'Master semester-wise syllabus notes and diagrams&#10;Practice chapter-wise agricultural exam MCQs', 'indianagri-quiz-engine' ); ?>"><?php echo esc_textarea( $edit_course ? $edit_course->learning_objectives : '' ); ?></textarea>
+						</div>
+
+						<div class="iaq-form-group">
+							<label><?php esc_html_e( 'Total Course Duration', 'indianagri-quiz-engine' ); ?></label>
+							<input type="text" name="duration" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $edit_course ? $edit_course->duration : '' ); ?>" placeholder="<?php esc_attr_e( 'e.g. 8 Semesters / 6 Months / 45 Hours', 'indianagri-quiz-engine' ); ?>">
+						</div>
+
+						<div style="padding:14px 16px;background:#ecfdf5;border:1px solid #bbf7d0;border-radius:10px;font-size:12.5px;color:#065f46;margin-top:8px;">
+							<strong><?php esc_html_e( 'Integrated Membership & Progress:', 'indianagri-quiz-engine' ); ?></strong>
+							<?php esc_html_e( 'Student enrollments, 1-device / 2-device membership checks, and persistent lesson completion progress work automatically with your existing IndianAgriExam portal.', 'indianagri-quiz-engine' ); ?>
+						</div>
+					</div>
+
+					<div class="iaq-cb-bottom-nav" style="justify-content:space-between;">
+						<?php if ( $edit_course ) : ?>
+							<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $edit_course->id ) ); ?>" class="iaq-btn iaq-btn-outline">&larr; <?php esc_html_e( 'Previous: Curriculum', 'indianagri-quiz-engine' ); ?></a>
+						<?php else : ?>
+							<button type="button" class="iaq-btn iaq-btn-outline iaq-cb-step-toggle" data-step="basics">&larr; <?php esc_html_e( 'Previous: Basics', 'indianagri-quiz-engine' ); ?></button>
+						<?php endif; ?>
+						<button type="submit" name="iaq_save_course" class="iaq-btn iaq-btn-primary" onclick="document.getElementById('iaq-cb-next-step-input').value='additional';">
+							<?php esc_html_e( 'Save & Publish Course', 'indianagri-quiz-engine' ); ?>
+						</button>
+					</div>
+				</div>
+			</div>
+		</form>
+
+	<?php
+	// =========================================================================
+	// TAB 3A: TOPIC CONTENT & MCQ EDITOR (WITHIN CURRICULUM)
+	// =========================================================================
+	elseif ( 'curriculum' === $course_tab && 'edit_topic' === $action && $topic_id > 0 ) :
+		$topic        = IAQ_Courses::get_topic( $topic_id );
+		$course       = $topic ? IAQ_Courses::get_course( (int) $topic->course_id ) : null;
+		$topic_quizzes = $topic ? IAQ_Courses::get_topic_quizzes( $topic_id ) : array();
+		$all_quizzes  = IAQ_Quiz_Builder::get_quizzes( array( 'per_page' => 200, 'orderby' => 'title', 'order' => 'ASC' ) );
+		$qb_subjects  = IAQ_Question_Bank::get_subjects();
+		$qb_subject_id = isset( $_GET['qb_subj'] ) ? absint( $_GET['qb_subj'] ) : 0;
+		$qb_questions = IAQ_Question_Bank::get_questions( array( 'subject_id' => $qb_subject_id, 'per_page' => 40, 'status' => 'published' ) );
+		$diagrams_text = '';
+		if ( $topic && ! empty( $topic->diagrams_list ) ) {
+			$lines = array();
+			foreach ( $topic->diagrams_list as $dl ) {
+				$lines[] = $dl['url'] . ( ! empty( $dl['caption'] ) ? ' | ' . $dl['caption'] : '' );
+			}
+			$diagrams_text = implode( "\n", $lines );
+		}
+		$topic_preview_url = ( $topic && $course ) ? IAQ_Courses::get_url( 'topic', array( 'course_id' => $course->id, 'topic_id' => $topic->id ) ) : '';
+		?>
+		<div class="iaq-cb-shell">
+			<div class="iaq-cb-topbar">
+				<div class="iaq-cb-brand">
+					<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . ( $topic ? $topic->course_id : $course_id ) ) ); ?>" class="iaq-btn iaq-btn-outline" style="padding:5px 11px;font-size:12px;">
+						&larr; <?php esc_html_e( 'Curriculum', 'indianagri-quiz-engine' ); ?>
+					</a>
+					<span><?php echo esc_html( $course ? $course->title : __( 'Lesson Editor', 'indianagri-quiz-engine' ) ); ?></span>
+				</div>
+				<div class="iaq-cb-top-actions">
+					<?php if ( ! empty( $topic_preview_url ) ) : ?>
+						<a href="<?php echo esc_url( $topic_preview_url ); ?>" target="_blank" rel="noopener noreferrer" class="iaq-btn iaq-btn-outline" style="padding:6px 12px;font-size:12.5px;">
+							<?php esc_html_e( 'Preview Lesson', 'indianagri-quiz-engine' ); ?> &#8599;
+						</a>
+					<?php endif; ?>
+					<?php if ( $topic ) : ?>
+						<button type="submit" form="iaq-topic-content-form" name="iaq_save_course_topic" class="iaq-btn iaq-btn-primary" style="padding:7px 16px;font-size:12.5px;">
+							<?php esc_html_e( 'Save Lesson Material', 'indianagri-quiz-engine' ); ?>
+						</button>
+					<?php endif; ?>
+				</div>
+			</div>
+
+			<?php if ( $topic ) : ?>
+			<div class="iaq-cb-canvas">
+				<div class="iaq-cm-topic-editor-grid">
+					<!-- Left: Rich Topic Study Content Form -->
+					<div class="iaq-card">
+						<div class="iaq-card-header">
+							<h2><?php printf( esc_html__( 'Lesson / Chapter Editor: %s', 'indianagri-quiz-engine' ), esc_html( $topic->title ) ); ?></h2>
+						</div>
+						<div class="iaq-card-body">
+							<form method="post" action="" id="iaq-topic-content-form">
+						<?php wp_nonce_field( 'iaq_course_curriculum_nonce' ); ?>
+						<input type="hidden" name="id" value="<?php echo esc_attr( $topic->id ); ?>">
+						<input type="hidden" name="course_id" value="<?php echo esc_attr( $topic->course_id ); ?>">
+						<input type="hidden" name="unit_id" value="<?php echo esc_attr( $topic->unit_id ); ?>">
+						<input type="hidden" name="stay_on_topic" value="1">
+
+						<div class="iaq-form-group">
+							<label><?php esc_html_e( 'Topic Title', 'indianagri-quiz-engine' ); ?> <span class="iaq-required">*</span></label>
+							<input type="text" name="title" class="iaq-input iaq-full-width" required value="<?php echo esc_attr( $topic->title ); ?>">
+						</div>
+
+						<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px;">
+							<div>
+								<label><?php esc_html_e( 'Est. Minutes', 'indianagri-quiz-engine' ); ?></label>
+								<input type="number" min="1" name="estimated_minutes" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $topic->estimated_minutes ); ?>">
+							</div>
+							<div>
+								<label><?php esc_html_e( 'Status', 'indianagri-quiz-engine' ); ?></label>
+								<select name="status" class="iaq-select iaq-full-width">
+									<option value="published" <?php selected( $topic->status, 'published' ); ?>><?php esc_html_e( 'Published', 'indianagri-quiz-engine' ); ?></option>
+									<option value="draft" <?php selected( $topic->status, 'draft' ); ?>><?php esc_html_e( 'Draft', 'indianagri-quiz-engine' ); ?></option>
+								</select>
+							</div>
+							<div style="display:flex;align-items:flex-end;padding-bottom:6px;">
+								<label style="font-weight:600;cursor:pointer;">
+									<input type="checkbox" name="is_free_preview" value="1" <?php checked( ! empty( $topic->is_free_preview ) ); ?>>
+									<?php esc_html_e( 'Free Preview Topic', 'indianagri-quiz-engine' ); ?>
+								</label>
+							</div>
+						</div>
+
+						<div class="iaq-form-group">
+							<label><?php esc_html_e( 'Rich-Text Study Notes (Colors, Bold, Italic, Highlight, Headings, Images, Tables & Formulas)', 'indianagri-quiz-engine' ); ?></label>
+							<?php IAQ_Courses_Admin::render_rich_wp_editor( $topic->study_notes, 'iaq_topic_study_notes', 'study_notes', 14 ); ?>
+						</div>
+
+						<div class="iaq-form-group">
+							<label><?php esc_html_e( 'Important Examination Points (Highlighted Callout Box)', 'indianagri-quiz-engine' ); ?></label>
+							<?php IAQ_Courses_Admin::render_rich_wp_editor( $topic->exam_points, 'iaq_topic_exam_points', 'exam_points', 6 ); ?>
+						</div>
+
+						<div class="iaq-form-group">
+							<label><?php esc_html_e( 'Scientific Diagrams / Images (URL | Optional Caption per line)', 'indianagri-quiz-engine' ); ?></label>
+							<div style="display:flex;gap:8px;align-items:flex-start;">
+								<textarea name="diagram_urls_text" id="iaq-topic-diagrams-input" rows="3" class="iaq-textarea iaq-full-width" placeholder="https://example.com/soil-profile.png | Soil Horizon Diagram"><?php echo esc_textarea( $diagrams_text ); ?></textarea>
+								<button type="button" class="iaq-btn iaq-btn-outline iaq-cm-media-pick" data-target="#iaq-topic-diagrams-input" data-append="1" data-title="Add Scientific Diagram"><?php esc_html_e( '+ Add Diagram', 'indianagri-quiz-engine' ); ?></button>
+							</div>
+						</div>
+
+						<div class="iaq-form-group">
+							<label><?php esc_html_e( 'PDF Study Document URL', 'indianagri-quiz-engine' ); ?></label>
+							<div style="display:flex;gap:8px;">
+								<input type="url" name="pdf_url" id="iaq-topic-pdf-input" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $topic->pdf_url ); ?>" placeholder="https://.../notes.pdf">
+								<button type="button" class="iaq-btn iaq-btn-outline iaq-cm-media-pick" data-target="#iaq-topic-pdf-input" data-title="Select PDF Document"><?php esc_html_e( 'Upload PDF', 'indianagri-quiz-engine' ); ?></button>
+							</div>
+						</div>
+
+						<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+							<div class="iaq-form-group">
+								<label><?php esc_html_e( 'YouTube Lecture URL', 'indianagri-quiz-engine' ); ?></label>
+								<input type="url" name="youtube_url" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $topic->youtube_url ); ?>" placeholder="https://www.youtube.com/watch?v=...">
+							</div>
+							<div class="iaq-form-group">
+								<label><?php esc_html_e( 'Direct Video URL (MP4)', 'indianagri-quiz-engine' ); ?></label>
+								<input type="url" name="video_url" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $topic->video_url ); ?>" placeholder="https://.../lecture.mp4">
+							</div>
+						</div>
+
+						<button type="submit" name="iaq_save_course_topic" class="iaq-btn iaq-btn-primary iaq-full-width" style="margin-top:12px;">
+							<?php esc_html_e( 'Save Topic Study Material', 'indianagri-quiz-engine' ); ?>
+						</button>
+					</form>
+				</div>
+			</div>
+
+			<!-- Right: Integrated MCQs & Topic Test Panel (Reuses existing IAQ Quiz Builder & Question Bank) -->
+			<div>
+				<div class="iaq-card" style="margin-bottom:16px;">
+					<div class="iaq-card-header">
+						<h2><?php esc_html_e( 'Attached Topic MCQs & Tests', 'indianagri-quiz-engine' ); ?></h2>
+					</div>
+					<div class="iaq-card-body">
+						<?php if ( empty( $topic_quizzes ) ) : ?>
+							<p style="color:#64748b;font-size:13px;"><?php esc_html_e( 'No MCQs or Topic Tests attached yet. Use the panels below to create, bulk import, or assign existing questions.', 'indianagri-quiz-engine' ); ?></p>
+						<?php else : ?>
+							<?php foreach ( $topic_quizzes as $tq ) : ?>
+								<div style="display:flex;justify-content:space-between;align-items:center;padding:10px;border:1px solid #e2e8f0;border-radius:8px;margin-bottom:8px;gap:8px;flex-wrap:wrap;">
+									<div>
+										<span class="iaq-cm-pill <?php echo 'test' === $tq->item_role ? 'iaq-cm-pill-blue' : 'iaq-cm-pill-green'; ?>"><?php echo 'test' === $tq->item_role ? esc_html__( 'Topic Test', 'indianagri-quiz-engine' ) : esc_html__( 'Practice MCQs', 'indianagri-quiz-engine' ); ?></span>
+										<strong style="margin-left:6px;"><?php echo esc_html( ! empty( $tq->title_override ) ? $tq->title_override : $tq->quiz_title ); ?></strong>
+										<div style="font-size:12px;color:#64748b;margin-top:2px;"><?php printf( esc_html__( '%d Questions • %s Marks', 'indianagri-quiz-engine' ), (int) $tq->total_questions, esc_html( $tq->total_marks ) ); ?></div>
+									</div>
+									<div style="display:flex;gap:6px;">
+										<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-quizzes&action=manage_questions&id=' . $tq->quiz_id ) ); ?>" class="iaq-btn iaq-btn-outline" style="padding:4px 8px;font-size:11px;"><?php esc_html_e( 'Manage Qs', 'indianagri-quiz-engine' ); ?></a>
+										<a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $topic->course_id . '&iaq_course_action=unlink_topic_quiz&topic_id=' . $topic->id . '&quiz_id=' . $tq->quiz_id ), 'iaq_unlink_topic_quiz_' . $topic->id . '_' . $tq->quiz_id ) ); ?>" class="iaq-btn iaq-btn-outline" style="padding:4px 8px;font-size:11px;color:#b91c1c;"><?php esc_html_e( 'Unlink', 'indianagri-quiz-engine' ); ?></a>
+									</div>
+								</div>
+							<?php endforeach; ?>
+						<?php endif; ?>
+
+						<form method="post" action="" style="margin-top:12px;padding-top:12px;border-top:1px solid #e2e8f0;">
+							<?php wp_nonce_field( 'iaq_topic_mcq_nonce' ); ?>
+							<input type="hidden" name="course_id" value="<?php echo esc_attr( $topic->course_id ); ?>">
+							<input type="hidden" name="topic_id" value="<?php echo esc_attr( $topic->id ); ?>">
+							<label style="font-size:12px;font-weight:700;display:block;margin-bottom:6px;"><?php esc_html_e( 'Link Existing IAQ Practice Set / Topic Test (Zero Duplication)', 'indianagri-quiz-engine' ); ?></label>
+							<select name="quiz_id" class="iaq-select iaq-full-width" style="margin-bottom:8px;" required>
+								<option value=""><?php esc_html_e( '— Select Existing Quiz —', 'indianagri-quiz-engine' ); ?></option>
+								<?php foreach ( $all_quizzes as $qz ) : ?>
+									<option value="<?php echo esc_attr( $qz->id ); ?>"><?php echo esc_html( $qz->title . ' (' . (int) $qz->total_questions . ' Qs)' ); ?></option>
+								<?php endforeach; ?>
+							</select>
+							<div style="display:flex;gap:8px;">
+								<select name="item_role" class="iaq-select">
+									<option value="practice"><?php esc_html_e( 'Topic Practice MCQs', 'indianagri-quiz-engine' ); ?></option>
+									<option value="test"><?php esc_html_e( 'Topic Test', 'indianagri-quiz-engine' ); ?></option>
+								</select>
+								<button type="submit" name="iaq_link_topic_quiz" class="iaq-btn iaq-btn-outline" style="flex:1;"><?php esc_html_e( 'Link Quiz', 'indianagri-quiz-engine' ); ?></button>
+							</div>
+						</form>
+					</div>
+				</div>
+
+				<!-- Bulk Import CSV/JSON into Topic -->
+				<div class="iaq-card" style="margin-bottom:16px;">
+					<div class="iaq-card-header"><h2><?php esc_html_e( 'Bulk Import MCQs (CSV / JSON)', 'indianagri-quiz-engine' ); ?></h2></div>
+					<div class="iaq-card-body">
+						<form method="post" enctype="multipart/form-data" action="">
+							<?php wp_nonce_field( 'iaq_topic_mcq_nonce' ); ?>
+							<input type="hidden" name="course_id" value="<?php echo esc_attr( $topic->course_id ); ?>">
+							<input type="hidden" name="topic_id" value="<?php echo esc_attr( $topic->id ); ?>">
+							<select name="item_role" class="iaq-select iaq-full-width" style="margin-bottom:8px;">
+								<option value="practice"><?php esc_html_e( 'Import into Topic Practice MCQs', 'indianagri-quiz-engine' ); ?></option>
+								<option value="test"><?php esc_html_e( 'Import into Topic Test', 'indianagri-quiz-engine' ); ?></option>
+							</select>
+							<input type="file" name="import_file" accept=".csv,.json" required style="margin-bottom:10px;width:100%;">
+							<button type="submit" name="iaq_bulk_import_topic_mcqs" class="iaq-btn iaq-btn-primary iaq-full-width"><?php esc_html_e( 'Upload & Import MCQs', 'indianagri-quiz-engine' ); ?></button>
+						</form>
+					</div>
+				</div>
+
+				<!-- Create New MCQ directly inside Topic -->
+				<div class="iaq-card" style="margin-bottom:16px;">
+					<div class="iaq-card-header"><h2><?php esc_html_e( 'Create New MCQ for Topic', 'indianagri-quiz-engine' ); ?></h2></div>
+					<div class="iaq-card-body">
+						<form method="post" action="">
+							<?php wp_nonce_field( 'iaq_topic_mcq_nonce' ); ?>
+							<input type="hidden" name="course_id" value="<?php echo esc_attr( $topic->course_id ); ?>">
+							<input type="hidden" name="topic_id" value="<?php echo esc_attr( $topic->id ); ?>">
+							<div style="display:flex;gap:8px;margin-bottom:8px;">
+								<select name="qb_subject_id" class="iaq-select" style="flex:1;">
+									<?php foreach ( $qb_subjects as $qbs ) : ?>
+										<option value="<?php echo esc_attr( $qbs->id ); ?>"><?php echo esc_html( $qbs->name ); ?></option>
+									<?php endforeach; ?>
+								</select>
+								<select name="difficulty" class="iaq-select">
+									<option value="easy"><?php esc_html_e( 'Easy', 'indianagri-quiz-engine' ); ?></option>
+									<option value="medium" selected><?php esc_html_e( 'Medium', 'indianagri-quiz-engine' ); ?></option>
+									<option value="hard"><?php esc_html_e( 'Hard', 'indianagri-quiz-engine' ); ?></option>
+								</select>
+							</div>
+							<textarea name="question_text" rows="2" class="iaq-textarea iaq-full-width" placeholder="<?php esc_attr_e( 'Enter question stem...', 'indianagri-quiz-engine' ); ?>" required style="margin-bottom:6px;"></textarea>
+							<input type="text" name="option_a" class="iaq-input iaq-full-width" placeholder="Option A" required style="margin-bottom:4px;">
+							<input type="text" name="option_b" class="iaq-input iaq-full-width" placeholder="Option B" required style="margin-bottom:4px;">
+							<input type="text" name="option_c" class="iaq-input iaq-full-width" placeholder="Option C" required style="margin-bottom:4px;">
+							<input type="text" name="option_d" class="iaq-input iaq-full-width" placeholder="Option D" required style="margin-bottom:6px;">
+							<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:6px;">
+								<select name="correct_option" class="iaq-select"><option value="A">Ans: A</option><option value="B">Ans: B</option><option value="C">Ans: C</option><option value="D">Ans: D</option></select>
+								<input type="number" step="0.25" name="marks" class="iaq-input" value="1" title="Marks">
+								<input type="number" step="0.25" name="negative_marks" class="iaq-input" value="0.25" title="Negative Marks">
+							</div>
+							<textarea name="explanation" rows="2" class="iaq-textarea iaq-full-width" placeholder="<?php esc_attr_e( 'Scientific explanation & examination note...', 'indianagri-quiz-engine' ); ?>" style="margin-bottom:8px;"></textarea>
+							<button type="submit" name="iaq_create_topic_mcq" class="iaq-btn iaq-btn-primary iaq-full-width"><?php esc_html_e( '+ Add MCQ to Topic', 'indianagri-quiz-engine' ); ?></button>
+						</form>
+					</div>
+				</div>
+
+				<!-- Assign Existing Question Bank MCQs (with Subject + Keyword Live Search) -->
+				<div class="iaq-card">
+					<div class="iaq-card-header"><h2><?php esc_html_e( 'Assign Existing Question Bank MCQs', 'indianagri-quiz-engine' ); ?></h2></div>
+					<div class="iaq-card-body">
+						<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
+							<select id="iaq-qb-subj-filter" class="iaq-select" style="font-size:12px;">
+								<option value="0"><?php esc_html_e( 'All Subjects', 'indianagri-quiz-engine' ); ?></option>
+								<?php foreach ( $qb_subjects as $qbs ) : ?>
+									<option value="<?php echo esc_attr( $qbs->id ); ?>" <?php selected( $qb_subject_id, $qbs->id ); ?>><?php echo esc_html( $qbs->name ); ?></option>
+								<?php endforeach; ?>
+							</select>
+							<input type="search" id="iaq-qb-search-input" class="iaq-input" placeholder="<?php esc_attr_e( 'Search MCQ text...', 'indianagri-quiz-engine' ); ?>" style="font-size:12px;">
+						</div>
+						<form method="post" action="">
+							<?php wp_nonce_field( 'iaq_topic_mcq_nonce' ); ?>
+							<input type="hidden" name="course_id" value="<?php echo esc_attr( $topic->course_id ); ?>">
+							<input type="hidden" name="topic_id" value="<?php echo esc_attr( $topic->id ); ?>">
+							<div id="iaq-qb-results-list" style="max-height:210px;overflow-y:auto;border:1px solid #e2e8f0;border-radius:8px;padding:8px;margin-bottom:10px;">
+								<?php if ( empty( $qb_questions ) ) : ?>
+									<div style="font-size:12px;color:#64748b;padding:8px;"><?php esc_html_e( 'No matching Question Bank MCQs found.', 'indianagri-quiz-engine' ); ?></div>
+								<?php else : ?>
+									<?php foreach ( $qb_questions as $qbq ) : ?>
+										<label style="display:block;font-size:12px;padding:5px 0;border-bottom:1px solid #f1f5f9;cursor:pointer;">
+											<input type="checkbox" name="question_ids[]" value="<?php echo esc_attr( $qbq->id ); ?>">
+											<?php echo esc_html( wp_trim_words( wp_strip_all_tags( $qbq->question_text ), 12 ) ); ?>
+										</label>
+									<?php endforeach; ?>
+								<?php endif; ?>
+							</div>
+							<div style="display:flex;gap:8px;">
+								<select name="item_role" class="iaq-select" style="font-size:12px;">
+									<option value="practice"><?php esc_html_e( 'Practice MCQs', 'indianagri-quiz-engine' ); ?></option>
+									<option value="test"><?php esc_html_e( 'Topic Test', 'indianagri-quiz-engine' ); ?></option>
+								</select>
+								<button type="submit" name="iaq_assign_topic_qb_question" class="iaq-btn iaq-btn-outline" style="flex:1;"><?php esc_html_e( 'Assign Selected MCQs', 'indianagri-quiz-engine' ); ?></button>
+							</div>
+						</form>
+					</div>
+				</div>
+			</div>
+		</div>
+		</div>
+		<?php endif; ?>
+		</div>
+
+	<?php
+	// =========================================================================
+	// TAB 3B: MODERN CURRICULUM BUILDER (SCREENSHOT 2 ARCHITECTURE)
+	// =========================================================================
+	elseif ( 'curriculum' === $course_tab ) :
+		$active_course = $course_id ? IAQ_Courses::get_course( $course_id ) : null;
+		$curriculum    = $active_course ? IAQ_Courses::get_course_curriculum( $active_course->id, 0, false ) : array( 'semesters' => array(), 'stats' => array() );
+		$iaq_subjects  = IAQ_Question_Bank::get_subjects();
+		$all_quizzes   = IAQ_Quiz_Builder::get_quizzes( array( 'per_page' => 200, 'orderby' => 'title', 'order' => 'ASC' ) );
+		$semesters     = isset( $curriculum['semesters'] ) ? $curriculum['semesters'] : array();
+		$has_multi_sem = count( $semesters ) > 1 || ( 1 === count( $semesters ) && 'Main Curriculum' !== $semesters[0]->title );
+		$preview_url   = $active_course ? IAQ_Courses::get_url( 'course', array( 'course_id' => $active_course->id ) ) : '';
+		?>
+		<div class="iaq-cb-shell">
+			<!-- Distraction-Free 3-Step Course Builder Topbar -->
+			<div class="iaq-cb-topbar">
+				<div class="iaq-cb-brand">
+					<span class="iaq-cb-brand-mark"><span class="dashicons dashicons-welcome-learn-more"></span></span>
+					<span><?php esc_html_e( 'Course Builder', 'indianagri-quiz-engine' ); ?></span>
+				</div>
+
+				<div class="iaq-cb-stepper">
+					<?php if ( $active_course ) : ?>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-add-course&course_id=' . $active_course->id . '&step=basics' ) ); ?>" class="iaq-cb-step is-done">
+							<span class="iaq-cb-step-num">1</span>
+							<span><?php esc_html_e( 'Basics', 'indianagri-quiz-engine' ); ?></span>
+						</a>
+					<?php else : ?>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-add-course' ) ); ?>" class="iaq-cb-step">
+							<span class="iaq-cb-step-num">1</span>
+							<span><?php esc_html_e( 'Basics', 'indianagri-quiz-engine' ); ?></span>
+						</a>
+					<?php endif; ?>
+					<span class="iaq-cb-step-line"></span>
+					<span class="iaq-cb-step is-active">
+						<span class="iaq-cb-step-num">2</span>
+						<span><?php esc_html_e( 'Curriculum', 'indianagri-quiz-engine' ); ?></span>
+					</span>
+					<span class="iaq-cb-step-line"></span>
+					<?php if ( $active_course ) : ?>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-add-course&course_id=' . $active_course->id . '&step=additional' ) ); ?>" class="iaq-cb-step">
+							<span class="iaq-cb-step-num">3</span>
+							<span><?php esc_html_e( 'Additional', 'indianagri-quiz-engine' ); ?></span>
+						</a>
+					<?php else : ?>
+						<span class="iaq-cb-step" style="opacity:0.55;cursor:default;">
+							<span class="iaq-cb-step-num">3</span>
+							<span><?php esc_html_e( 'Additional', 'indianagri-quiz-engine' ); ?></span>
+						</span>
+					<?php endif; ?>
+				</div>
+
+				<div class="iaq-cb-top-actions">
+					<?php if ( ! empty( $preview_url ) ) : ?>
+						<a href="<?php echo esc_url( $preview_url ); ?>" target="_blank" rel="noopener noreferrer" class="iaq-btn iaq-btn-outline" style="padding:6px 12px;font-size:12.5px;">
+							<?php esc_html_e( 'Preview', 'indianagri-quiz-engine' ); ?> &#8599;
+						</a>
+					<?php endif; ?>
+					<?php if ( $active_course ) : ?>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-add-course&course_id=' . $active_course->id . '&step=additional' ) ); ?>" class="iaq-btn iaq-btn-primary" style="padding:7px 14px;font-size:12.5px;">
+							<?php esc_html_e( 'Next: Additional →', 'indianagri-quiz-engine' ); ?>
+						</a>
+					<?php endif; ?>
+					<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-courses' ) ); ?>" class="iaq-btn iaq-btn-outline" title="<?php esc_attr_e( 'Back to All Courses', 'indianagri-quiz-engine' ); ?>" style="padding:6px 10px;font-size:15px;line-height:1;">&times;</a>
+				</div>
+			</div>
+
+			<div class="iaq-cb-curr-canvas">
+				<div class="iaq-cb-curr-head">
+					<div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+						<?php if ( $active_course ) : ?>
+							<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-add-course&course_id=' . $active_course->id . '&step=basics' ) ); ?>" class="iaq-cb-pill-btn" title="<?php esc_attr_e( 'Back to Basics', 'indianagri-quiz-engine' ); ?>">&larr;</a>
+						<?php endif; ?>
+						<h2 style="margin:0;font-size:18px;color:#0f172a;"><?php esc_html_e( 'Curriculum', 'indianagri-quiz-engine' ); ?></h2>
+						<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>" style="display:inline-flex;">
+							<input type="hidden" name="page" value="iaq-course-curriculum">
+							<select name="course_id" class="iaq-select" onchange="this.form.submit()" style="min-width:240px;font-size:12.5px;">
+								<?php if ( empty( $all_courses ) ) : ?>
+									<option value="0"><?php esc_html_e( 'No courses found — Create one first', 'indianagri-quiz-engine' ); ?></option>
+								<?php else : ?>
+									<?php foreach ( $all_courses as $ac ) : ?>
+										<option value="<?php echo esc_attr( $ac->id ); ?>" <?php selected( $course_id, $ac->id ); ?>><?php echo esc_html( $ac->title ); ?></option>
+									<?php endforeach; ?>
+								<?php endif; ?>
+							</select>
+						</form>
+					</div>
+
+					<?php if ( $active_course ) : ?>
+						<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+							<button type="button" class="iaq-cb-pill-btn iaq-cm-toggle-next" data-target="#iaq-add-semester-form">+ <?php esc_html_e( 'Add Semester', 'indianagri-quiz-engine' ); ?></button>
+							<button type="button" class="iaq-cb-pill-btn iaq-cb-expand-all"><?php esc_html_e( 'Expand All', 'indianagri-quiz-engine' ); ?></button>
+						</div>
+					<?php endif; ?>
+				</div>
+
+				<?php if ( $active_course ) : ?>
+					<!-- Optional Add Semester Form -->
+					<form method="post" action="" id="iaq-add-semester-form" class="iaq-cm-inline-form" style="display:none;margin-bottom:16px;">
+						<?php wp_nonce_field( 'iaq_course_curriculum_nonce' ); ?>
+						<input type="hidden" name="course_id" value="<?php echo esc_attr( $active_course->id ); ?>">
+						<input type="text" name="title" class="iaq-input" style="min-width:260px;" placeholder="<?php esc_attr_e( 'e.g. Semester I', 'indianagri-quiz-engine' ); ?>" required>
+						<input type="text" name="description" class="iaq-input" style="min-width:200px;" placeholder="<?php esc_attr_e( 'Optional description...', 'indianagri-quiz-engine' ); ?>">
+						<button type="submit" name="iaq_save_course_semester" class="iaq-btn iaq-btn-primary"><?php esc_html_e( 'Save Semester', 'indianagri-quiz-engine' ); ?></button>
+					</form>
+
+					<?php
+					// If no semester exists yet, allow adding the very first Subject directly (backend auto-creates default Semester)!
+					if ( empty( $semesters ) ) :
+						?>
+						<div class="iaq-cb-panel" style="text-align:center;padding:34px 24px;">
+							<h3 style="margin:0 0 6px;font-size:17px;color:#0f172a;"><?php esc_html_e( 'Add Your First Subject & Chapters', 'indianagri-quiz-engine' ); ?></h3>
+							<p style="margin:0 0 18px;font-size:13px;color:#64748b;"><?php esc_html_e( 'Create subjects inside this course, then add Chapters/Lessons (text, PDFs, diagrams, videos) and MCQs inside each subject.', 'indianagri-quiz-engine' ); ?></p>
+							<form method="post" action="" class="iaq-cm-inline-form" style="justify-content:center;max-width:620px;margin:0 auto;">
+								<?php wp_nonce_field( 'iaq_course_curriculum_nonce' ); ?>
+								<input type="hidden" name="course_id" value="<?php echo esc_attr( $active_course->id ); ?>">
+								<input type="text" name="title" class="iaq-input" style="min-width:260px;" placeholder="<?php esc_attr_e( 'Subject Name (e.g. Fundamentals of Agronomy)', 'indianagri-quiz-engine' ); ?>" required>
+								<select name="linked_subject_id" class="iaq-select">
+									<option value="0"><?php esc_html_e( '— Link IAQ Subject (Optional) —', 'indianagri-quiz-engine' ); ?></option>
+									<?php foreach ( $iaq_subjects as $isub ) : ?>
+										<option value="<?php echo esc_attr( $isub->id ); ?>"><?php echo esc_html( $isub->name ); ?></option>
+									<?php endforeach; ?>
+								</select>
+								<button type="submit" name="iaq_save_course_subject" class="iaq-btn iaq-btn-primary">+ <?php esc_html_e( 'Add Subject', 'indianagri-quiz-engine' ); ?></button>
+							</form>
+						</div>
+					<?php else : ?>
+						<div data-iaq-drag-list="semester">
+							<?php foreach ( $semesters as $sem_idx => $sem ) : ?>
+								<?php if ( $has_multi_sem ) : ?>
+									<div class="iaq-cm-semester-box" style="margin-bottom:14px;" draggable="true" data-iaq-drag-item="semester" data-item-id="<?php echo esc_attr( $sem->id ); ?>">
+										<div class="iaq-cm-node-head">
+											<div class="iaq-cm-node-left">
+												<span class="iaq-cm-drag-handle" title="Drag to reorder">&#8942;&#8942;</span>
+												<strong style="font-size:14.5px;color:#0f172a;"><?php echo esc_html( $sem->title ); ?></strong>
+												<span class="iaq-cm-pill iaq-cm-pill-green"><?php printf( esc_html__( '%d Subjects • %d Lessons', 'indianagri-quiz-engine' ), count( $sem->subjects ), (int) $sem->total_topics ); ?></span>
+											</div>
+											<div style="display:flex;gap:6px;flex-wrap:wrap;">
+												<button type="button" class="iaq-cb-pill-btn iaq-cm-toggle-next" data-target="#iaq-edit-sem-<?php echo esc_attr( $sem->id ); ?>"><?php esc_html_e( 'Rename', 'indianagri-quiz-engine' ); ?></button>
+												<a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $active_course->id . '&iaq_course_action=delete_semester&semester_id=' . $sem->id ), 'iaq_delete_semester_' . $sem->id ) ); ?>" class="iaq-cb-pill-btn" style="color:#b91c1c;" onclick="return confirm('Delete this semester and its subjects/lessons?');"><?php esc_html_e( 'Delete', 'indianagri-quiz-engine' ); ?></a>
+											</div>
+										</div>
+										<div class="iaq-cm-node-body">
+											<form method="post" action="" id="iaq-edit-sem-<?php echo esc_attr( $sem->id ); ?>" class="iaq-cm-inline-form" style="display:none;margin-bottom:12px;">
+												<?php wp_nonce_field( 'iaq_course_curriculum_nonce' ); ?>
+												<input type="hidden" name="id" value="<?php echo esc_attr( $sem->id ); ?>">
+												<input type="hidden" name="course_id" value="<?php echo esc_attr( $active_course->id ); ?>">
+												<input type="hidden" name="sort_order" value="<?php echo esc_attr( $sem->sort_order ); ?>">
+												<input type="text" name="title" class="iaq-input" value="<?php echo esc_attr( $sem->title ); ?>" required>
+												<button type="submit" name="iaq_save_course_semester" class="iaq-btn iaq-btn-primary"><?php esc_html_e( 'Update Semester', 'indianagri-quiz-engine' ); ?></button>
+											</form>
+								<?php endif; ?>
+
+								<div data-iaq-drag-list="subject">
+									<?php foreach ( $sem->subjects as $subj_idx => $subj ) :
+										$is_subj_collapsed = ( $sem_idx > 0 || $subj_idx > 0 );
+										$subj_topic_count  = 0;
+										foreach ( $subj->units as $cnt_u ) {
+											$subj_topic_count += count( $cnt_u->topics );
+										}
+										$has_explicit_units = count( $subj->units ) > 1 || ( 1 === count( $subj->units ) && 'Chapters & Lessons' !== $subj->units[0]->title );
+									?>
+										<div class="iaq-cb-subj-card <?php echo $is_subj_collapsed ? 'is-collapsed' : ''; ?>" draggable="true" data-iaq-drag-item="subject" data-item-id="<?php echo esc_attr( $subj->id ); ?>">
+											<div class="iaq-cb-subj-head">
+												<div class="iaq-cm-node-left">
+													<span class="iaq-cm-drag-handle" title="Drag to reorder Subject">&#8942;&#8942;</span>
+													<strong style="font-size:14px;color:#0f172a;"><?php echo esc_html( $subj->title ); ?></strong>
+													<span class="iaq-cm-pill iaq-cm-pill-slate"><?php printf( esc_html__( '%d Lessons', 'indianagri-quiz-engine' ), $subj_topic_count ); ?></span>
+												</div>
+												<div style="display:flex;align-items:center;gap:6px;">
+													<button type="button" class="iaq-cb-pill-btn iaq-cm-toggle-next" data-target="#iaq-rename-subj-<?php echo esc_attr( $subj->id ); ?>" style="padding:3px 9px;font-size:11.5px;"><?php esc_html_e( 'Rename', 'indianagri-quiz-engine' ); ?></button>
+													<a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $active_course->id . '&iaq_course_action=delete_subject&subject_id=' . $subj->id ), 'iaq_delete_subject_' . $subj->id ) ); ?>" class="iaq-cb-pill-btn" style="padding:3px 9px;font-size:11.5px;color:#b91c1c;" onclick="return confirm('Delete this subject and all its chapters/lessons?');"><?php esc_html_e( 'Delete', 'indianagri-quiz-engine' ); ?></a>
+													<span style="color:#64748b;font-size:13px;padding:0 4px;">&#9662;</span>
+												</div>
+											</div>
+
+											<div class="iaq-cb-subj-body">
+												<!-- Rename Subject Inline Form (Preserves Linked Question Bank Subject) -->
+												<form method="post" action="" id="iaq-rename-subj-<?php echo esc_attr( $subj->id ); ?>" class="iaq-cm-inline-form" style="display:none;margin-bottom:10px;">
+													<?php wp_nonce_field( 'iaq_course_curriculum_nonce' ); ?>
+													<input type="hidden" name="id" value="<?php echo esc_attr( $subj->id ); ?>">
+													<input type="hidden" name="course_id" value="<?php echo esc_attr( $active_course->id ); ?>">
+													<input type="hidden" name="semester_id" value="<?php echo esc_attr( $sem->id ); ?>">
+													<input type="hidden" name="sort_order" value="<?php echo esc_attr( $subj->sort_order ); ?>">
+													<input type="text" name="title" class="iaq-input" value="<?php echo esc_attr( $subj->title ); ?>" required style="min-width:220px;flex:1;">
+													<select name="linked_subject_id" class="iaq-select">
+														<option value="0"><?php esc_html_e( '— Link IAQ Subject (Optional) —', 'indianagri-quiz-engine' ); ?></option>
+														<?php foreach ( $iaq_subjects as $isub ) : ?>
+															<option value="<?php echo esc_attr( $isub->id ); ?>" <?php selected( (int) ( $subj->linked_subject_id ?? 0 ), (int) $isub->id ); ?>><?php echo esc_html( $isub->name ); ?></option>
+														<?php endforeach; ?>
+													</select>
+													<button type="submit" name="iaq_save_course_subject" class="iaq-btn iaq-btn-primary"><?php esc_html_e( 'Update Subject', 'indianagri-quiz-engine' ); ?></button>
+												</form>
+
+												<div data-iaq-drag-list="unit">
+													<?php foreach ( $subj->units as $unit ) : ?>
+														<?php if ( $has_explicit_units ) : ?>
+															<div class="iaq-cm-unit-box" draggable="true" data-iaq-drag-item="unit" data-item-id="<?php echo esc_attr( $unit->id ); ?>" style="margin-bottom:8px;">
+																<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px;">
+																	<div style="display:flex;align-items:center;gap:8px;">
+																		<span class="iaq-cm-drag-handle">&#8942;&#8942;</span>
+																		<strong style="font-size:12.5px;color:#08783f;"><?php echo esc_html( $unit->title ); ?></strong>
+																	</div>
+																	<div style="display:flex;gap:6px;">
+																		<button type="button" class="iaq-cb-pill-btn iaq-cm-toggle-next" data-target="#iaq-add-topic-unit-<?php echo esc_attr( $unit->id ); ?>" style="padding:2px 8px;font-size:11px;">+ <?php esc_html_e( 'Lesson', 'indianagri-quiz-engine' ); ?></button>
+																		<button type="button" class="iaq-cb-pill-btn iaq-cm-toggle-next" data-target="#iaq-rename-unit-<?php echo esc_attr( $unit->id ); ?>" style="padding:2px 8px;font-size:11px;"><?php esc_html_e( 'Rename', 'indianagri-quiz-engine' ); ?></button>
+																		<a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $active_course->id . '&iaq_course_action=delete_unit&unit_id=' . $unit->id ), 'iaq_delete_unit_' . $unit->id ) ); ?>" class="iaq-cb-pill-btn" style="padding:2px 8px;font-size:11px;color:#b91c1c;" onclick="return confirm('Delete unit?');">&times;</a>
+																	</div>
+																</div>
+																<form method="post" action="" id="iaq-rename-unit-<?php echo esc_attr( $unit->id ); ?>" class="iaq-cm-inline-form" style="display:none;margin-bottom:8px;">
+																	<?php wp_nonce_field( 'iaq_course_curriculum_nonce' ); ?>
+																	<input type="hidden" name="id" value="<?php echo esc_attr( $unit->id ); ?>">
+																	<input type="hidden" name="course_id" value="<?php echo esc_attr( $active_course->id ); ?>">
+																	<input type="hidden" name="semester_id" value="<?php echo esc_attr( $sem->id ); ?>">
+																	<input type="hidden" name="subject_id" value="<?php echo esc_attr( $subj->id ); ?>">
+																	<input type="hidden" name="sort_order" value="<?php echo esc_attr( $unit->sort_order ); ?>">
+																	<input type="text" name="title" class="iaq-input" value="<?php echo esc_attr( $unit->title ); ?>" required style="min-width:220px;">
+																	<button type="submit" name="iaq_save_course_unit" class="iaq-btn iaq-btn-primary"><?php esc_html_e( 'Save Unit Name', 'indianagri-quiz-engine' ); ?></button>
+																</form>
+																<form method="post" action="" id="iaq-add-topic-unit-<?php echo esc_attr( $unit->id ); ?>" class="iaq-cm-inline-form" style="display:none;margin-bottom:8px;">
+																	<?php wp_nonce_field( 'iaq_course_curriculum_nonce' ); ?>
+																	<input type="hidden" name="course_id" value="<?php echo esc_attr( $active_course->id ); ?>">
+																	<input type="hidden" name="semester_id" value="<?php echo esc_attr( $sem->id ); ?>">
+																	<input type="hidden" name="subject_id" value="<?php echo esc_attr( $subj->id ); ?>">
+																	<input type="hidden" name="unit_id" value="<?php echo esc_attr( $unit->id ); ?>">
+																	<input type="text" name="title" class="iaq-input" style="min-width:220px;" placeholder="<?php esc_attr_e( 'Chapter / Lesson Title...', 'indianagri-quiz-engine' ); ?>" required>
+																	<button type="submit" name="iaq_save_course_topic" class="iaq-btn iaq-btn-primary"><?php esc_html_e( 'Add & Edit Content', 'indianagri-quiz-engine' ); ?></button>
+																	<input type="hidden" name="stay_on_topic" value="1">
+																</form>
+														<?php endif; ?>
+
+														<div data-iaq-drag-list="topic">
+															<?php foreach ( $unit->topics as $tp ) :
+																$has_quizzes = ! empty( $tp->quizzes );
+															?>
+																<div class="iaq-cb-lesson-row" draggable="true" data-iaq-drag-item="topic" data-item-id="<?php echo esc_attr( $tp->id ); ?>">
+																	<div class="iaq-cb-lesson-left">
+																		<span class="iaq-cm-drag-handle" title="Drag to reorder">&#8942;&#8942;</span>
+																		<span class="iaq-cb-lesson-icon">
+																			<?php if ( $has_quizzes && empty( $tp->study_notes ) ) : ?>
+																				<span class="dashicons dashicons-editor-help" style="font-size:17px;width:17px;height:17px;color:#08783f;"></span>
+																			<?php else : ?>
+																				<span class="dashicons dashicons-media-text" style="font-size:17px;width:17px;height:17px;"></span>
+																			<?php endif; ?>
+																		</span>
+																		<span style="font-weight:500;"><?php echo esc_html( $tp->title ); ?></span>
+																		<?php if ( ! empty( $tp->study_notes ) ) : ?><span class="iaq-cm-pill iaq-cm-pill-slate">Notes</span><?php endif; ?>
+																		<?php if ( ! empty( $tp->pdf_url ) ) : ?><span class="iaq-cm-pill iaq-cm-pill-slate">PDF</span><?php endif; ?>
+																		<?php if ( ! empty( $tp->youtube_url ) || ! empty( $tp->video_url ) ) : ?><span class="iaq-cm-pill iaq-cm-pill-slate">Video</span><?php endif; ?>
+																		<?php if ( $has_quizzes ) : ?><span class="iaq-cm-pill iaq-cm-pill-green"><?php printf( esc_html__( '%d MCQ', 'indianagri-quiz-engine' ), count( $tp->quizzes ) ); ?></span><?php endif; ?>
+																		<?php if ( ! empty( $tp->is_free_preview ) ) : ?><span class="iaq-cm-pill iaq-cm-pill-blue">Free Preview</span><?php endif; ?>
+																	</div>
+																	<div style="display:flex;gap:6px;align-items:center;">
+																		<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $active_course->id . '&action=edit_topic&topic_id=' . $tp->id ) ); ?>" class="iaq-cb-pill-btn" style="padding:3px 10px;font-size:11.5px;">
+																			<?php esc_html_e( 'Edit Content & MCQs', 'indianagri-quiz-engine' ); ?>
+																		</a>
+																		<a href="<?php echo esc_url( wp_nonce_url( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $active_course->id . '&iaq_course_action=delete_topic&topic_id=' . $tp->id ), 'iaq_delete_topic_' . $tp->id ) ); ?>" class="iaq-cb-pill-btn" style="padding:3px 8px;font-size:11.5px;color:#b91c1c;" onclick="return confirm('Delete this chapter/lesson?');">&times;</a>
+																	</div>
+																</div>
+															<?php endforeach; ?>
+														</div>
+
+														<?php if ( $has_explicit_units ) : ?>
+															</div>
+														<?php endif; ?>
+													<?php endforeach; ?>
+												</div>
+
+												<!-- Subject Card Footer Actions (Screenshot 2: + Lesson / + Quiz / + Unit) -->
+												<div class="iaq-cb-subj-footer">
+													<div class="iaq-cb-footer-btns">
+														<button type="button" class="iaq-cb-pill-btn iaq-cm-toggle-next" data-target="#iaq-quick-lesson-<?php echo esc_attr( $subj->id ); ?>">+ <?php esc_html_e( 'Lesson / Chapter', 'indianagri-quiz-engine' ); ?></button>
+														<button type="button" class="iaq-cb-pill-btn iaq-cm-toggle-next" data-target="#iaq-quick-quiz-<?php echo esc_attr( $subj->id ); ?>">+ <?php esc_html_e( 'Quiz / MCQ', 'indianagri-quiz-engine' ); ?></button>
+														<button type="button" class="iaq-cb-pill-btn iaq-cm-toggle-next" data-target="#iaq-add-unit-subj-<?php echo esc_attr( $subj->id ); ?>">+ <?php esc_html_e( 'Unit Group', 'indianagri-quiz-engine' ); ?></button>
+													</div>
+												</div>
+
+												<!-- Inline Quick + Lesson / Chapter Form (Direct under Subject!) -->
+												<form method="post" action="" id="iaq-quick-lesson-<?php echo esc_attr( $subj->id ); ?>" class="iaq-cm-inline-form" style="display:none;">
+													<?php wp_nonce_field( 'iaq_course_curriculum_nonce' ); ?>
+													<input type="hidden" name="course_id" value="<?php echo esc_attr( $active_course->id ); ?>">
+													<input type="hidden" name="semester_id" value="<?php echo esc_attr( $sem->id ); ?>">
+													<input type="hidden" name="subject_id" value="<?php echo esc_attr( $subj->id ); ?>">
+													<?php if ( ! empty( $subj->units ) ) : ?>
+														<input type="hidden" name="unit_id" value="<?php echo esc_attr( $subj->units[0]->id ); ?>">
+													<?php endif; ?>
+													<input type="text" name="title" class="iaq-input" style="min-width:260px;flex:1;" placeholder="<?php esc_attr_e( 'Chapter / Lesson Title (e.g. Meaning and Scope)', 'indianagri-quiz-engine' ); ?>" required>
+													<label style="font-size:12px;"><input type="checkbox" name="is_free_preview" value="1"> <?php esc_html_e( 'Free Preview', 'indianagri-quiz-engine' ); ?></label>
+													<button type="submit" name="iaq_save_course_topic" class="iaq-btn iaq-btn-primary"><?php esc_html_e( 'Add Lesson & Edit Notes →', 'indianagri-quiz-engine' ); ?></button>
+													<input type="hidden" name="stay_on_topic" value="1">
+												</form>
+
+												<!-- Inline Quick + Quiz / MCQ Form -->
+												<form method="post" action="" id="iaq-quick-quiz-<?php echo esc_attr( $subj->id ); ?>" class="iaq-cm-inline-form" style="display:none;">
+													<?php wp_nonce_field( 'iaq_course_curriculum_nonce' ); ?>
+													<input type="hidden" name="course_id" value="<?php echo esc_attr( $active_course->id ); ?>">
+													<input type="hidden" name="semester_id" value="<?php echo esc_attr( $sem->id ); ?>">
+													<input type="hidden" name="subject_id" value="<?php echo esc_attr( $subj->id ); ?>">
+													<?php if ( ! empty( $subj->units ) ) : ?>
+														<input type="hidden" name="unit_id" value="<?php echo esc_attr( $subj->units[0]->id ); ?>">
+													<?php endif; ?>
+													<input type="text" name="title" class="iaq-input" style="min-width:220px;flex:1;" placeholder="<?php esc_attr_e( 'MCQ / Quiz Title (e.g. Unit 1 Practice MCQs)', 'indianagri-quiz-engine' ); ?>" required>
+													<select name="item_role" class="iaq-select">
+														<option value="practice"><?php esc_html_e( 'Practice MCQs', 'indianagri-quiz-engine' ); ?></option>
+														<option value="test"><?php esc_html_e( 'Topic Test', 'indianagri-quiz-engine' ); ?></option>
+													</select>
+													<select name="quiz_id" class="iaq-select" style="max-width:210px;">
+														<option value="0"><?php esc_html_e( '+ Create Fresh Topic Quiz', 'indianagri-quiz-engine' ); ?></option>
+														<?php foreach ( $all_quizzes as $qz ) : ?>
+															<option value="<?php echo esc_attr( $qz->id ); ?>"><?php echo esc_html( $qz->title . ' (' . (int) $qz->total_questions . ' Qs)' ); ?></option>
+														<?php endforeach; ?>
+													</select>
+													<button type="submit" name="iaq_quick_add_subject_quiz" class="iaq-btn iaq-btn-primary"><?php esc_html_e( 'Add & Open MCQs →', 'indianagri-quiz-engine' ); ?></button>
+												</form>
+
+												<!-- Optional Inline + Unit Group Form -->
+												<form method="post" action="" id="iaq-add-unit-subj-<?php echo esc_attr( $subj->id ); ?>" class="iaq-cm-inline-form" style="display:none;">
+													<?php wp_nonce_field( 'iaq_course_curriculum_nonce' ); ?>
+													<input type="hidden" name="course_id" value="<?php echo esc_attr( $active_course->id ); ?>">
+													<input type="hidden" name="semester_id" value="<?php echo esc_attr( $sem->id ); ?>">
+													<input type="hidden" name="subject_id" value="<?php echo esc_attr( $subj->id ); ?>">
+													<input type="text" name="title" class="iaq-input" style="min-width:240px;" placeholder="<?php esc_attr_e( 'Unit Title (e.g. Unit 1: Introduction)', 'indianagri-quiz-engine' ); ?>" required>
+													<button type="submit" name="iaq_save_course_unit" class="iaq-btn iaq-btn-primary"><?php esc_html_e( 'Save Unit Group', 'indianagri-quiz-engine' ); ?></button>
+												</form>
+											</div>
+										</div>
+									<?php endforeach; ?>
+								</div>
+
+								<!-- Add Subject Button Inside Semester -->
+								<div style="margin-top:8px;">
+									<button type="button" class="iaq-cb-add-subj-btn iaq-cm-toggle-next" data-target="#iaq-add-subj-sem-<?php echo esc_attr( $sem->id ); ?>">
+										+ <?php esc_html_e( 'Add Subject', 'indianagri-quiz-engine' ); ?>
+									</button>
+									<form method="post" action="" id="iaq-add-subj-sem-<?php echo esc_attr( $sem->id ); ?>" class="iaq-cm-inline-form" style="display:none;margin-top:10px;">
+										<?php wp_nonce_field( 'iaq_course_curriculum_nonce' ); ?>
+										<input type="hidden" name="course_id" value="<?php echo esc_attr( $active_course->id ); ?>">
+										<input type="hidden" name="semester_id" value="<?php echo esc_attr( $sem->id ); ?>">
+										<input type="text" name="title" class="iaq-input" style="min-width:250px;flex:1;" placeholder="<?php esc_attr_e( 'Subject Name (e.g. Principles of Genetics 3(2+1))', 'indianagri-quiz-engine' ); ?>" required>
+										<select name="linked_subject_id" class="iaq-select">
+											<option value="0"><?php esc_html_e( '— Link IAQ Subject (Optional) —', 'indianagri-quiz-engine' ); ?></option>
+											<?php foreach ( $iaq_subjects as $isub ) : ?>
+												<option value="<?php echo esc_attr( $isub->id ); ?>"><?php echo esc_html( $isub->name ); ?></option>
+											<?php endforeach; ?>
+										</select>
+										<button type="submit" name="iaq_save_course_subject" class="iaq-btn iaq-btn-primary"><?php esc_html_e( 'Save Subject', 'indianagri-quiz-engine' ); ?></button>
+									</form>
+								</div>
+
+								<?php if ( $has_multi_sem ) : ?>
+										</div>
+									</div>
+								<?php endif; ?>
+							<?php endforeach; ?>
+						</div>
+
+						<div class="iaq-cb-bottom-nav" style="justify-content:space-between;">
+							<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-add-course&course_id=' . $active_course->id . '&step=basics' ) ); ?>" class="iaq-btn iaq-btn-outline">&larr; <?php esc_html_e( 'Previous: Basics', 'indianagri-quiz-engine' ); ?></a>
+							<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-add-course&course_id=' . $active_course->id . '&step=additional' ) ); ?>" class="iaq-btn iaq-btn-primary"><?php esc_html_e( 'Next: Additional →', 'indianagri-quiz-engine' ); ?></a>
+						</div>
+					<?php endif; ?>
+				<?php endif; ?>
+			</div>
+		</div>
+
+	<?php
+	// =========================================================================
+	// TAB 4: COURSE PROGRESS ANALYTICS
+	// =========================================================================
+	elseif ( 'progress' === $course_tab ) :
+		$progress_rows = IAQ_Courses::get_admin_course_progress_summary( $course_id );
+		?>
+		<div class="iaq-card">
+			<div class="iaq-card-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+				<h2><?php esc_html_e( 'Student Course Progress Tracker', 'indianagri-quiz-engine' ); ?></h2>
+				<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>" style="display:flex;gap:8px;align-items:center;">
+					<input type="hidden" name="page" value="iaq-course-progress">
+					<select name="course_id" class="iaq-select" onchange="this.form.submit()">
+						<option value="0"><?php esc_html_e( 'All Courses', 'indianagri-quiz-engine' ); ?></option>
+						<?php foreach ( $all_courses as $ac ) : ?>
+							<option value="<?php echo esc_attr( $ac->id ); ?>" <?php selected( $course_id, $ac->id ); ?>><?php echo esc_html( $ac->title ); ?></option>
+						<?php endforeach; ?>
+					</select>
+				</form>
+			</div>
+			<div class="iaq-card-body" style="padding:0;">
+				<table class="iaq-table">
+					<thead>
+						<tr>
+							<th><?php esc_html_e( 'Student', 'indianagri-quiz-engine' ); ?></th>
+							<th><?php esc_html_e( 'Course', 'indianagri-quiz-engine' ); ?></th>
+							<th><?php esc_html_e( 'Completed Topics', 'indianagri-quiz-engine' ); ?></th>
+							<th><?php esc_html_e( 'Progress %', 'indianagri-quiz-engine' ); ?></th>
+							<th><?php esc_html_e( 'Last Accessed', 'indianagri-quiz-engine' ); ?></th>
+						</tr>
+					</thead>
+					<tbody>
+						<?php if ( empty( $progress_rows ) ) : ?>
+							<tr><td colspan="5" style="text-align:center;padding:30px;color:#64748b;"><?php esc_html_e( 'No course learning activity recorded yet.', 'indianagri-quiz-engine' ); ?></td></tr>
+						<?php else : ?>
+							<?php foreach ( $progress_rows as $pr ) :
+								$done = (int) $pr->completed_topics;
+								$tot  = max( 1, (int) $pr->total_topics );
+								$pct  = min( 100, (int) round( ( $done / $tot ) * 100 ) );
+							?>
+								<tr>
+									<td>
+										<strong><?php echo esc_html( $pr->display_name ? $pr->display_name : 'Student #' . $pr->user_id ); ?></strong>
+										<?php if ( ! empty( $pr->user_email ) ) : ?>
+											<div style="font-size:11px;color:#64748b;"><?php echo esc_html( $pr->user_email ); ?></div>
+										<?php endif; ?>
+									</td>
+									<td><?php echo esc_html( $pr->course_title ); ?></td>
+									<td><?php echo esc_html( $done . ' / ' . (int) $pr->total_topics ); ?></td>
+									<td><span class="iaq-cm-pill iaq-cm-pill-green"><?php echo esc_html( $pct ); ?>%</span></td>
+									<td><?php echo esc_html( $pr->last_activity ); ?></td>
+								</tr>
+							<?php endforeach; ?>
+						<?php endif; ?>
+					</tbody>
+				</table>
+			</div>
+		</div>
+	<?php endif; ?>
+</div>

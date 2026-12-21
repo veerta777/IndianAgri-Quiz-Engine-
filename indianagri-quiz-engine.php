@@ -3,7 +3,7 @@
  * Plugin Name:       IndianAgri Quiz Engine
  * Plugin URI:        https://indianagriexam.com
  * Description:       Secure, high-performance MCQ Question Bank, Quiz Builder, and Mock Test Engine tailored for agricultural competitive examinations.
- * Version:           3.4.9
+ * Version:           3.5.0
  * Author:            IndianAgriExam.com
  * Author URI:        https://indianagriexam.com
  * License:           GPL-2.0+
@@ -21,11 +21,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // Plugin constants.
 if ( ! defined( 'IAQ_VERSION' ) ) {
-	define( 'IAQ_VERSION', '3.4.9' );
+	define( 'IAQ_VERSION', '3.5.0' );
 }
 
 if ( ! defined( 'IAQ_DB_VERSION' ) ) {
-	define( 'IAQ_DB_VERSION', '1.7.0' );
+	define( 'IAQ_DB_VERSION', '1.8.0' );
 }
 
 if ( ! defined( 'IAQ_PLUGIN_DIR' ) ) {
@@ -51,6 +51,9 @@ require_once IAQ_PLUGIN_DIR . 'includes/class-quiz-builder.php';
 require_once IAQ_PLUGIN_DIR . 'includes/class-practice-sets.php';
 require_once IAQ_PLUGIN_DIR . 'includes/class-mock-tests.php';
 require_once IAQ_PLUGIN_DIR . 'includes/class-pyq.php';
+require_once IAQ_PLUGIN_DIR . 'includes/class-courses.php';
+require_once IAQ_PLUGIN_DIR . 'includes/class-courses-admin.php';
+require_once IAQ_PLUGIN_DIR . 'includes/class-courses-frontend.php';
 require_once IAQ_PLUGIN_DIR . 'includes/class-quiz-attempt.php';
 require_once IAQ_PLUGIN_DIR . 'includes/class-bookmarks.php';
 require_once IAQ_PLUGIN_DIR . 'includes/class-wrong-notebook.php';

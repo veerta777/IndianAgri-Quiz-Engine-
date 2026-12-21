@@ -33,10 +33,14 @@ class _ExaminationsScreenState extends State<ExaminationsScreen> {
     });
 
     try {
-      final res = await ApiClient.get(ApiEndpoints.examinations);
+      final res = await ApiClient.get('${ApiEndpoints.examinations}?only_with_content=1', forceRefresh: true);
       if (res is List<dynamic>) {
+        final filtered = res.where((raw) {
+          if (raw is! Map) return false;
+          return SafeParse.toInt(raw['practice_sets_count']) > 0;
+        }).toList();
         setState(() {
-          _examinations = res;
+          _examinations = filtered;
           _isLoading = false;
         });
         return;

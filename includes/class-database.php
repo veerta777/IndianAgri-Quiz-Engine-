@@ -47,6 +47,13 @@ class IAQ_Database {
 			'mock_vacancies'           => $wpdb->prefix . 'iaq_mock_vacancies',
 			'mock_states_universities' => $wpdb->prefix . 'iaq_mock_states_universities',
 			'mock_test_relations'      => $wpdb->prefix . 'iaq_mock_test_relations',
+			'courses'                  => $wpdb->prefix . 'iaq_courses',
+			'course_semesters'         => $wpdb->prefix . 'iaq_course_semesters',
+			'course_subjects'          => $wpdb->prefix . 'iaq_course_subjects',
+			'course_units'             => $wpdb->prefix . 'iaq_course_units',
+			'course_topics'            => $wpdb->prefix . 'iaq_course_topics',
+			'course_topic_quizzes'     => $wpdb->prefix . 'iaq_course_topic_quizzes',
+			'course_progress'          => $wpdb->prefix . 'iaq_course_progress',
 		);
 
 		return isset( $tables[ $table ] ) ? $tables[ $table ] : '';
@@ -83,6 +90,13 @@ class IAQ_Database {
 		$table_mock_vacancies       = self::get_table_name( 'mock_vacancies' );
 		$table_mock_states_univs    = self::get_table_name( 'mock_states_universities' );
 		$table_mock_test_relations  = self::get_table_name( 'mock_test_relations' );
+		$table_courses              = self::get_table_name( 'courses' );
+		$table_course_semesters     = self::get_table_name( 'course_semesters' );
+		$table_course_subjects      = self::get_table_name( 'course_subjects' );
+		$table_course_units         = self::get_table_name( 'course_units' );
+		$table_course_topics        = self::get_table_name( 'course_topics' );
+		$table_course_topic_quizzes = self::get_table_name( 'course_topic_quizzes' );
+		$table_course_progress      = self::get_table_name( 'course_progress' );
 
 		// dbDelta requires specific syntax (2 spaces after PRIMARY KEY, lowercase types, uppercase keywords).
 		$sql = "
@@ -539,6 +553,140 @@ CREATE TABLE {$table_mock_test_relations} (
   KEY idx_state_id (state_id),
   KEY idx_series_id (series_id),
   KEY idx_sort_order (sort_order)
+) {$charset_collate};
+
+CREATE TABLE {$table_courses} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  title varchar(255) NOT NULL,
+  slug varchar(191) NOT NULL,
+  code varchar(60) DEFAULT NULL,
+  thumbnail_url varchar(500) DEFAULT NULL,
+  description longtext DEFAULT NULL,
+  category varchar(120) DEFAULT 'Degree Program',
+  duration varchar(120) DEFAULT NULL,
+  instructor varchar(150) DEFAULT NULL,
+  learning_objectives longtext DEFAULT NULL,
+  access_type enum('free','membership') NOT NULL DEFAULT 'membership',
+  display_order int(11) NOT NULL DEFAULT 0,
+  status enum('draft','published','archived') NOT NULL DEFAULT 'draft',
+  created_by bigint(20) unsigned NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY  (id),
+  UNIQUE KEY uq_slug (slug),
+  KEY idx_status (status),
+  KEY idx_access_type (access_type),
+  KEY idx_display_order (display_order)
+) {$charset_collate};
+
+CREATE TABLE {$table_course_semesters} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  course_id bigint(20) unsigned NOT NULL,
+  title varchar(255) NOT NULL,
+  description text DEFAULT NULL,
+  sort_order int(11) NOT NULL DEFAULT 0,
+  status enum('active','inactive') NOT NULL DEFAULT 'active',
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY  (id),
+  KEY idx_course_id (course_id),
+  KEY idx_sort_order (sort_order)
+) {$charset_collate};
+
+CREATE TABLE {$table_course_subjects} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  course_id bigint(20) unsigned NOT NULL,
+  semester_id bigint(20) unsigned NOT NULL,
+  linked_subject_id bigint(20) unsigned DEFAULT NULL,
+  title varchar(255) NOT NULL,
+  code varchar(60) DEFAULT NULL,
+  description text DEFAULT NULL,
+  sort_order int(11) NOT NULL DEFAULT 0,
+  status enum('active','inactive') NOT NULL DEFAULT 'active',
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY  (id),
+  KEY idx_course_id (course_id),
+  KEY idx_semester_id (semester_id),
+  KEY idx_sort_order (sort_order)
+) {$charset_collate};
+
+CREATE TABLE {$table_course_units} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  course_id bigint(20) unsigned NOT NULL,
+  semester_id bigint(20) unsigned NOT NULL,
+  subject_id bigint(20) unsigned NOT NULL,
+  title varchar(255) NOT NULL,
+  description text DEFAULT NULL,
+  sort_order int(11) NOT NULL DEFAULT 0,
+  status enum('active','inactive') NOT NULL DEFAULT 'active',
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY  (id),
+  KEY idx_course_id (course_id),
+  KEY idx_subject_id (subject_id),
+  KEY idx_sort_order (sort_order)
+) {$charset_collate};
+
+CREATE TABLE {$table_course_topics} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  course_id bigint(20) unsigned NOT NULL,
+  semester_id bigint(20) unsigned NOT NULL,
+  subject_id bigint(20) unsigned NOT NULL,
+  unit_id bigint(20) unsigned NOT NULL,
+  title varchar(255) NOT NULL,
+  slug varchar(191) NOT NULL,
+  study_notes longtext DEFAULT NULL,
+  exam_points longtext DEFAULT NULL,
+  pdf_url varchar(500) DEFAULT NULL,
+  video_url varchar(500) DEFAULT NULL,
+  youtube_url varchar(500) DEFAULT NULL,
+  diagram_urls longtext DEFAULT NULL,
+  quiz_id bigint(20) unsigned DEFAULT NULL,
+  is_free_preview tinyint(1) NOT NULL DEFAULT 0,
+  estimated_minutes int(11) NOT NULL DEFAULT 15,
+  sort_order int(11) NOT NULL DEFAULT 0,
+  status enum('draft','published') NOT NULL DEFAULT 'published',
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY  (id),
+  KEY idx_course_id (course_id),
+  KEY idx_unit_id (unit_id),
+  KEY idx_quiz_id (quiz_id),
+  KEY idx_sort_order (sort_order)
+) {$charset_collate};
+
+CREATE TABLE {$table_course_topic_quizzes} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  course_id bigint(20) unsigned NOT NULL,
+  topic_id bigint(20) unsigned NOT NULL,
+  quiz_id bigint(20) unsigned NOT NULL,
+  item_role enum('practice','test') NOT NULL DEFAULT 'practice',
+  title_override varchar(255) DEFAULT NULL,
+  sort_order int(11) NOT NULL DEFAULT 0,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY  (id),
+  UNIQUE KEY uq_topic_quiz (topic_id,quiz_id),
+  KEY idx_course_id (course_id),
+  KEY idx_topic_id (topic_id),
+  KEY idx_quiz_id (quiz_id)
+) {$charset_collate};
+
+CREATE TABLE {$table_course_progress} (
+  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+  user_id bigint(20) unsigned NOT NULL,
+  course_id bigint(20) unsigned NOT NULL,
+  semester_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  subject_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  unit_id bigint(20) unsigned NOT NULL DEFAULT 0,
+  topic_id bigint(20) unsigned NOT NULL,
+  is_completed tinyint(1) NOT NULL DEFAULT 0,
+  notes_read tinyint(1) NOT NULL DEFAULT 0,
+  completed_at datetime DEFAULT NULL,
+  last_accessed_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY  (id),
+  UNIQUE KEY uq_user_topic (user_id,topic_id),
+  KEY idx_user_course (user_id,course_id),
+  KEY idx_topic_id (topic_id)
 ) {$charset_collate};
 ";
 

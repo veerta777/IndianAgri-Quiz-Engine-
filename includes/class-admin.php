@@ -34,6 +34,10 @@ class IAQ_Admin {
 		// AJAX endpoints.
 		add_action( 'wp_ajax_iaq_get_topics_by_subject', array( $this, 'ajax_get_topics_by_subject' ) );
 		add_action( 'wp_ajax_iaq_get_subject_practice_sets', array( $this, 'ajax_get_subject_practice_sets' ) );
+
+		if ( class_exists( 'IAQ_Courses_Admin' ) ) {
+			IAQ_Courses_Admin::init();
+		}
 	}
 
 	/**
@@ -250,6 +254,10 @@ class IAQ_Admin {
 			'iaq-settings',
 			array( $this, 'render_settings_page' )
 		);
+
+		if ( class_exists( 'IAQ_Courses_Admin' ) ) {
+			IAQ_Courses_Admin::register_menus( $capability );
+		}
 	}
 
 	/**
@@ -270,6 +278,10 @@ class IAQ_Admin {
 		$admin_js  = ( $use_min && file_exists( IAQ_PLUGIN_DIR . 'assets/js/admin.min.js' ) )
 			? 'assets/js/admin.min.js'
 			: 'assets/js/admin.js';
+
+		if ( class_exists( 'IAQ_Courses_Admin' ) ) {
+			IAQ_Courses_Admin::enqueue_assets( $hook_suffix );
+		}
 
 		// Enable WordPress Media Library picker on Books management screen.
 		if ( false !== strpos( $hook_suffix, 'iaq-books' ) && function_exists( 'wp_enqueue_media' ) ) {

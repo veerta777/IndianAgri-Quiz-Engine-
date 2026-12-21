@@ -37,7 +37,7 @@ class PyqBodyView extends StatefulWidget {
   State<PyqBodyView> createState() => _PyqBodyViewState();
 }
 
-class _PyqBodyViewState extends State<PyqBodyView> {
+class _PyqBodyViewState extends State<PyqBodyView> with WidgetsBindingObserver {
   bool _isLoading = true;
   String? _errorMessage;
   List<dynamic> _categories = [];
@@ -49,7 +49,21 @@ class _PyqBodyViewState extends State<PyqBodyView> {
   @override
   void initState() {
     super.initState();
-    _loadInitial();
+    WidgetsBinding.instance.addObserver(this);
+    _loadInitial(forceRefresh: true);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      _loadInitial(forceRefresh: true);
+    }
   }
 
   Future<void> _loadInitial({bool forceRefresh = false}) async {
@@ -59,13 +73,29 @@ class _PyqBodyViewState extends State<PyqBodyView> {
     });
 
     try {
-      final catRes = await ApiClient.get(ApiEndpoints.pyqCategories, forceRefresh: forceRefresh);
+      final catRes = await ApiClient.get('${ApiEndpoints.pyqCategories}?only_with_content=1', forceRefresh: forceRefresh);
+      List<dynamic> rawCats = [];
       if (catRes is Map<String, dynamic>) {
-        _categories = (catRes['categories'] as List<dynamic>?) ?? [];
+        rawCats = (catRes['categories'] as List<dynamic>?) ?? [];
         final rawYears = (catRes['available_years'] as List<dynamic>?) ?? [];
         _years = rawYears.map((y) => SafeParse.toInt(y)).where((y) => y > 0).toList();
       } else if (catRes is List<dynamic>) {
-        _categories = catRes;
+        rawCats = catRes;
+      }
+
+      // Only show PYQ categories that have published papers on the website.
+      _categories = rawCats.where((raw) {
+        if (raw is! Map) return false;
+        if (!raw.containsKey('paper_count')) return true;
+        return SafeParse.toInt(raw['paper_count']) > 0;
+      }).toList();
+
+      if (_selectedCategoryId > 0 &&
+          !_categories.any((c) => c is Map && SafeParse.toInt(c['id']) == _selectedCategoryId)) {
+        _selectedCategoryId = 0;
+      }
+      if (_selectedYear > 0 && !_years.contains(_selectedYear)) {
+        _selectedYear = 0;
       }
 
       await _fetchPapers(forceRefresh: forceRefresh);
@@ -159,8 +189,10 @@ class _PyqBodyViewState extends State<PyqBodyView> {
                     if (raw is! Map) return const SizedBox.shrink();
                     final cId = SafeParse.toInt(raw['id']);
                     final cName = (raw['name'] ?? 'Exam').toString();
+                    final count = SafeParse.toInt(raw['paper_count']);
+                    final chipLabel = count > 0 ? '$cName ($count)' : cName;
                     return _buildFilterChip(
-                      label: cName,
+                      label: chipLabel,
                       selected: _selectedCategoryId == cId,
                       onTap: () {
                         setState(() {
@@ -252,6 +284,7 @@ class _PyqBodyViewState extends State<PyqBodyView> {
     if (raw is! Map) return const SizedBox.shrink();
     final p = Map<String, dynamic>.from(raw);
     final quizId = SafeParse.toInt(p['quiz_id'] ?? p['id']);
+    if (quizId <= 0) return const SizedBox.shrink();
     final title = (p['title'] ?? 'PYQ Paper ${index + 1}').toString();
     final year = SafeParse.toInt(p['exam_year'] ?? p['year']);
     final totalQ = SafeParse.toInt(p['total_questions'], 50);
@@ -304,54 +337,32 @@ class _PyqBodyViewState extends State<PyqBodyView> {
             const SizedBox(height: 14),
             const Divider(height: 1),
             const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => CbtExamScreen(quizId: quizId, isDemoMode: true),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.remove_red_eye_outlined, size: 14),
-                    label: const Text('Sample Drill (10 Qs)', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      side: const BorderSide(color: AppColors.primary),
-                    ),
-                  ),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  if (isLocked) {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const SubscriptionPlansScreen()),
+                    );
+                  } else {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => QuizInstructionsScreen(quizId: quizId)),
+                    );
+                  }
+                },
+                icon: Icon(isLocked ? Icons.lock_open : Icons.play_arrow, size: 16),
+                label: Text(
+                  isLocked ? 'Unlock ($totalQ Qs)' : 'Attempt ($totalQ Qs)',
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Colors.white),
                 ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      if (isLocked) {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => const SubscriptionPlansScreen()),
-                        );
-                      } else {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => QuizInstructionsScreen(quizId: quizId)),
-                        );
-                      }
-                    },
-                    icon: Icon(isLocked ? Icons.lock_open : Icons.play_arrow, size: 16),
-                    label: Text(
-                      isLocked ? 'Unlock ($totalQ Qs)' : 'Attempt ($totalQ Qs)',
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: Colors.white),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isLocked ? AppColors.accent : AppColors.primary,
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                    ),
-                  ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isLocked ? AppColors.accent : AppColors.primary,
+                  padding: const EdgeInsets.symmetric(vertical: 10),
                 ),
-              ],
+              ),
             ),
           ],
         ),

@@ -612,6 +612,7 @@ class IAQ_Practice_Sets {
 		);
 
 		$wpdb->delete( $table_titles, array( 'id' => $title_id ), array( '%d' ) );
+		self::flush_rest_cache();
 		return true;
 	}
 
@@ -1023,6 +1024,7 @@ class IAQ_Practice_Sets {
 		);
 
 		$wpdb->delete( $table_titles, array( 'id' => $title_id ), array( '%d' ) );
+		self::flush_rest_cache();
 		return true;
 	}
 
@@ -1292,6 +1294,7 @@ class IAQ_Practice_Sets {
 				array( '%d' ),
 				array( '%d' )
 			);
+			self::flush_rest_cache();
 			return true;
 		}
 
@@ -1316,7 +1319,17 @@ class IAQ_Practice_Sets {
 			array( '%d', '%d', '%d', '%s' )
 		);
 
+		self::flush_rest_cache();
 		return true;
+	}
+
+	/**
+	 * Flush REST API catalog cache after Practice Set mutations.
+	 */
+	private static function flush_rest_cache() {
+		if ( class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'flush_catalog_transients' ) ) {
+			IAQ_Rest_Api::flush_catalog_transients();
+		}
 	}
 
 	/**
@@ -1350,6 +1363,7 @@ class IAQ_Practice_Sets {
 			array( '%d', '%d' )
 		);
 
+		self::flush_rest_cache();
 		return true;
 	}
 
@@ -1548,6 +1562,7 @@ class IAQ_Practice_Sets {
 				$update_format,
 				array( '%d' )
 			);
+			self::flush_rest_cache();
 			return true;
 		}
 
@@ -1576,6 +1591,7 @@ class IAQ_Practice_Sets {
 			array( '%d', '%d', '%d', '%d', '%d', '%s' )
 		);
 
+		self::flush_rest_cache();
 		return true;
 	}
 
@@ -1700,11 +1716,13 @@ class IAQ_Practice_Sets {
 
 		if ( $id > 0 ) {
 			$wpdb->update( $table_titles, $fields, array( 'id' => $id ), array( '%d', '%d', '%d', '%s', '%s', '%s', '%d', '%s' ), array( '%d' ) );
+			self::flush_rest_cache();
 			return $id;
 		}
 
 		$fields['created_at'] = current_time( 'mysql' );
 		$wpdb->insert( $table_titles, $fields, array( '%d', '%d', '%d', '%s', '%s', '%s', '%d', '%s', '%s' ) );
+		self::flush_rest_cache();
 		return (int) $wpdb->insert_id;
 	}
 
@@ -1734,6 +1752,7 @@ class IAQ_Practice_Sets {
 		);
 
 		$wpdb->delete( $table_titles, array( 'id' => $title_id ), array( '%d' ) );
+		self::flush_rest_cache();
 		return true;
 	}
 
@@ -1843,6 +1862,7 @@ class IAQ_Practice_Sets {
 			array( '%d', '%d', '%d' )
 		);
 
+		self::flush_rest_cache();
 		return true;
 	}
 

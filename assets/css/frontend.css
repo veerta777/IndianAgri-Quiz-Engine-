@@ -5581,7 +5581,7 @@ body.iaq-portal-active {
 
 .iaq-pathways-grid-modern {
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
 	gap: 18px;
 	width: 100%;
 	margin-bottom: 22px;
@@ -5611,6 +5611,10 @@ body.iaq-portal-active {
 
 .iaq-pathway-card-modern.is-purple {
 	background: linear-gradient(135deg, #f5f3ff 0%, #ffffff 62%);
+}
+
+.iaq-pathway-card-modern.is-teal {
+	background: linear-gradient(135deg, #ecfdf5 0%, #ffffff 62%);
 }
 
 .iaq-pathway-card-modern:hover {
@@ -5690,6 +5694,7 @@ body.iaq-portal-active {
 .iaq-pcm-btn.is-green { background: #0f7a38; }
 .iaq-pcm-btn.is-blue { background: #1d4ed8; }
 .iaq-pcm-btn.is-purple { background: #7c3aed; }
+.iaq-pcm-btn.is-teal { background: #08783f; }
 
 /* Bottom 2-Column Grid: Continue Learning + Performance Overview */
 .iaq-dashboard-bottom-grid {
