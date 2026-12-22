@@ -23,6 +23,7 @@ class Test_Rest_Api {
 
 		self::test_route_registration();
 		self::test_auth_login_and_token_generation();
+		self::test_google_oauth_flow();
 		self::test_token_authentication_middleware();
 		self::test_single_device_subscription_enforcement();
 		self::test_dashboard_summary_endpoint();
@@ -46,6 +47,9 @@ class Test_Rest_Api {
 			'/iaq/v1/auth/login',
 			'/iaq/v1/auth/register',
 			'/iaq/v1/auth/forgot-password',
+			'/iaq/v1/auth/google/init',
+			'/iaq/v1/auth/google/callback',
+			'/iaq/v1/auth/google/exchange',
 			'/iaq/v1/auth/me',
 			'/iaq/v1/dashboard/summary',
 			'/iaq/v1/examinations',
@@ -690,5 +694,92 @@ class Test_Rest_Api {
 		assert( empty( $pyq_h_data['examinations'] ) && empty( $pyq_h_data['pyq_papers'] ), 'Empty PYQ category returned dummy fallback exams or papers!' );
 
 		echo "  [PASS] Live REST catalog parity (no draft/dummy leakage) and instant no-cache headers verified\n";
+	}
+
+	private static function test_google_oauth_flow() {
+		global $mock_wp_http_responses;
+
+		// 1. Unconfigured Google OAuth must return 503.
+		update_option( 'iaq_settings', array() );
+		delete_option( 'iaq_google_client_id' );
+		delete_option( 'iaq_google_client_secret' );
+
+		$unconf_res = IAQ_Rest_Api::handle_google_oauth_init( new WP_REST_Request( 'POST', '/iaq/v1/auth/google/init' ) );
+		assert( is_wp_error( $unconf_res ) && 'google_oauth_not_configured' === $unconf_res->get_error_code(), 'Expected 503 error when Google OAuth is unconfigured' );
+
+		// 2. Configure Google OAuth credentials and init flow.
+		update_option( 'iaq_google_client_id', 'test-client-id.apps.googleusercontent.com' );
+		update_option( 'iaq_google_client_secret', 'GOCSPX-test-secret' );
+		update_option( 'iaq_google_auto_register', 1 );
+
+		$init_res = IAQ_Rest_Api::handle_google_oauth_init( new WP_REST_Request( 'POST', '/iaq/v1/auth/google/init' ) );
+		assert( ! is_wp_error( $init_res ), 'Google OAuth init failed with configured credentials' );
+		$init_data = $init_res->get_data();
+
+		assert( ! empty( $init_data['auth_url'] ) && strpos( $init_data['auth_url'], 'accounts.google.com/o/oauth2/v2/auth' ) !== false, 'Invalid Google auth_url' );
+		assert( ! empty( $init_data['state'] ) && ! empty( $init_data['poll_secret'] ), 'Missing OAuth state or poll_secret' );
+
+		// 3. Pending exchange returns status = pending, and wrong poll_secret returns 403.
+		$bad_secret_req = new WP_REST_Request( 'POST', '/iaq/v1/auth/google/exchange' );
+		$bad_secret_req->set_param( 'state', $init_data['state'] );
+		$bad_secret_req->set_param( 'poll_secret', 'wrong-secret' );
+		$bad_secret_res = IAQ_Rest_Api::handle_google_oauth_exchange( $bad_secret_req );
+		assert( is_wp_error( $bad_secret_res ) && 'invalid_poll_secret' === $bad_secret_res->get_error_code(), 'Wrong poll_secret was not rejected' );
+
+		$pending_req = new WP_REST_Request( 'POST', '/iaq/v1/auth/google/exchange' );
+		$pending_req->set_param( 'state', $init_data['state'] );
+		$pending_req->set_param( 'poll_secret', $init_data['poll_secret'] );
+		$pending_res = IAQ_Rest_Api::handle_google_oauth_exchange( $pending_req );
+		assert( ! is_wp_error( $pending_res ) && 'pending' === $pending_res->get_data()['status'], 'Pending OAuth exchange did not report pending status' );
+
+		// 4. Mock Google token + userinfo endpoints and invoke browser callback.
+		$mock_wp_http_responses['https://oauth2.googleapis.com/token'] = array(
+			'response' => array( 'code' => 200 ),
+			'body'     => wp_json_encode( array( 'access_token' => 'mock-google-access-token' ) ),
+		);
+		$mock_wp_http_responses['https://www.googleapis.com/oauth2/v3/userinfo'] = array(
+			'response' => array( 'code' => 200 ),
+			'body'     => wp_json_encode(
+				array(
+					'sub'            => 'google-sub-999',
+					'email'          => 'new_google_student@gmail.com',
+					'email_verified' => true,
+					'name'           => 'New Google Student',
+					'given_name'     => 'New',
+					'family_name'    => 'Student',
+					'picture'        => 'https://lh3.googleusercontent.com/a/mock',
+				)
+			),
+		);
+
+		$cb_req = new WP_REST_Request( 'GET', '/iaq/v1/auth/google/callback' );
+		$cb_req->set_param( 'state', $init_data['state'] );
+		$cb_req->set_param( 'code', 'mock-google-auth-code' );
+		$cb_res = IAQ_Rest_Api::handle_google_oauth_callback( $cb_req );
+		$html   = $cb_res->get_data();
+
+		assert( is_string( $html ) && strpos( $html, 'indianagriexam://auth?' ) !== false, 'Google OAuth callback HTML missing app deep link' );
+		assert( preg_match( '/code=([^&"\']+)/', $html, $matches ) === 1, 'Deep link missing one-time exchange code' );
+		$exchange_code = urldecode( $matches[1] );
+
+		// 5. Complete exchange using state + poll_secret + code, and verify Bearer token works + replay fails.
+		$ex_req = new WP_REST_Request( 'POST', '/iaq/v1/auth/google/exchange' );
+		$ex_req->set_param( 'state', $init_data['state'] );
+		$ex_req->set_param( 'poll_secret', $init_data['poll_secret'] );
+		$ex_req->set_param( 'code', $exchange_code );
+		$ex_res = IAQ_Rest_Api::handle_google_oauth_exchange( $ex_req );
+		assert( ! is_wp_error( $ex_res ), 'Completed Google OAuth exchange returned error' );
+		$ex_data = $ex_res->get_data();
+		assert( ! empty( $ex_data['token'] ) && 'completed' === $ex_data['status'], 'Google OAuth exchange missing Bearer token' );
+
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $ex_data['token'];
+		assert( IAQ_Rest_Api::determine_current_user_from_bearer_token( false ) === (int) $ex_data['user']['id'], 'Bearer token issued via Google OAuth failed authentication middleware' );
+		unset( $_SERVER['HTTP_AUTHORIZATION'] );
+
+		// Replay must fail (one-time transient deleted).
+		$replay_res = IAQ_Rest_Api::handle_google_oauth_exchange( $ex_req );
+		assert( is_wp_error( $replay_res ) && 'oauth_session_expired' === $replay_res->get_error_code(), 'Google OAuth session was replayable after completion!' );
+
+		echo "  [PASS] Browser Google OAuth 2.0 flow (init, callback deep-link, user sync, one-time token exchange, anti-replay) verified\n";
 	}
 }

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../../core/api/api_endpoints.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/storage/secure_storage.dart';
+import '../../../core/widgets/google_sign_in_button.dart';
 import '../../../core/widgets/language_toggle.dart';
 import '../../dashboard/screens/dashboard_screen.dart';
 import '../auth_provider.dart';
@@ -76,36 +77,56 @@ class _LoginScreenState extends State<LoginScreen> {
         MaterialPageRoute(builder: (_) => const DashboardScreen()),
       );
     } else if (auth.errorMessage != null) {
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const Icon(Icons.error_outline, color: Colors.white, size: 22),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  auth.errorMessage!,
-                  style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white, fontSize: 13.5),
-                ),
-              ),
-            ],
-          ),
-          backgroundColor: AppColors.incorrectRed,
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          duration: const Duration(seconds: 5),
-          action: SnackBarAction(
-            label: 'DISMISS',
-            textColor: Colors.white,
-            onPressed: () {
-              ScaffoldMessenger.of(context).hideCurrentSnackBar();
-            },
-          ),
-        ),
-      );
+      _showAuthError(auth.errorMessage!);
     }
+  }
+
+  Future<void> _handleGoogleLogin() async {
+    FocusScope.of(context).unfocus();
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final success = await auth.signInWithGoogle();
+    if (!mounted) return;
+
+    if (success) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (_) => const DashboardScreen()),
+      );
+    } else if (auth.errorMessage != null) {
+      _showAuthError(auth.errorMessage!);
+    }
+  }
+
+  void _showAuthError(String message) {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            const Icon(Icons.error_outline, color: Colors.white, size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(fontWeight: FontWeight.w600, color: Colors.white, fontSize: 13.5),
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: AppColors.incorrectRed,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        duration: const Duration(seconds: 5),
+        action: SnackBarAction(
+          label: 'DISMISS',
+          textColor: Colors.white,
+          onPressed: () {
+            ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          },
+        ),
+      ),
+    );
   }
 
   void _showServerConfigDialog() {
@@ -356,7 +377,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   SizedBox(
                                     height: 52,
                                     child: ElevatedButton(
-                                      onPressed: auth.isLoading ? null : _handleLogin,
+                                      onPressed: (auth.isLoading || auth.isGoogleLoading) ? null : _handleLogin,
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: _forestGreen,
                                         foregroundColor: Colors.white,
@@ -384,6 +405,13 @@ class _LoginScreenState extends State<LoginScreen> {
                                               ],
                                             ),
                                     ),
+                                  ),
+                                  const SizedBox(height: 16),
+
+                                  // OR Divider + Continue with Google
+                                  GoogleSignInSection(
+                                    isLoading: auth.isGoogleLoading,
+                                    onPressed: auth.isLoading ? null : _handleGoogleLogin,
                                   ),
                                   const SizedBox(height: 18),
 

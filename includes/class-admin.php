@@ -539,6 +539,10 @@ class IAQ_Admin {
 				'app_release_notes'              => ! empty( $_POST['app_release_notes'] ) ? sanitize_textarea_field( wp_unslash( $_POST['app_release_notes'] ) ) : '',
 				'app_update_url'                 => ! empty( $_POST['app_update_url'] ) ? esc_url_raw( wp_unslash( $_POST['app_update_url'] ) ) : 'https://github.com/veerta777/IndianAgri-Quiz-Engine-/releases/latest/download/IndianAgriExam.apk',
 				'app_update_date'                => ! empty( $_POST['app_update_date'] ) ? sanitize_text_field( wp_unslash( $_POST['app_update_date'] ) ) : current_time( 'Y-m-d' ),
+				// Mobile Google OAuth Settings
+				'google_client_id'               => isset( $_POST['google_client_id'] ) ? sanitize_text_field( wp_unslash( $_POST['google_client_id'] ) ) : '',
+				'google_client_secret'           => isset( $_POST['google_client_secret'] ) ? sanitize_text_field( wp_unslash( $_POST['google_client_secret'] ) ) : '',
+				'google_auto_register'           => isset( $_POST['google_auto_register'] ) ? 1 : 0,
 			);
 
 			update_option( 'iaq_settings', $settings );
@@ -559,6 +563,9 @@ class IAQ_Admin {
 			update_option( 'iaq_app_release_notes', $settings['app_release_notes'] );
 			update_option( 'iaq_app_update_url', $settings['app_update_url'] );
 			update_option( 'iaq_app_update_date', $settings['app_update_date'] );
+			update_option( 'iaq_google_client_id', $settings['google_client_id'] );
+			update_option( 'iaq_google_client_secret', $settings['google_client_secret'] );
+			update_option( 'iaq_google_auto_register', $settings['google_auto_register'] );
 
 			$this->add_notice( 'success', __( 'Plugin settings saved successfully.', 'indianagri-quiz-engine' ) );
 		}

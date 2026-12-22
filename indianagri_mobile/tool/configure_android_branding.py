@@ -40,6 +40,19 @@ def patch_manifest() -> None:
             '<application android:usesCleartextTraffic="true"',
         )
 
+    # Add deep link intent-filter for browser-based Google Sign-In callback (indianagriexam://auth).
+    if 'android:scheme="indianagriexam"' not in content and "</activity>" in content:
+        deep_link_filter = (
+            "\n            <intent-filter>\n"
+            '                <action android:name="android.intent.action.VIEW" />\n'
+            '                <category android:name="android.intent.category.DEFAULT" />\n'
+            '                <category android:name="android.intent.category.BROWSABLE" />\n'
+            '                <data android:scheme="indianagriexam" android:host="auth" />\n'
+            "            </intent-filter>\n"
+            "        </activity>"
+        )
+        content = content.replace("</activity>", deep_link_filter, 1)
+
     with open(MANIFEST_PATH, "w", encoding="utf-8") as f:
         f.write(content)
 

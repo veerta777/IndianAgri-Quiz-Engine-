@@ -36,6 +36,7 @@ class IAQ_Rest_Api {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ) );
 		add_filter( 'determine_current_user', array( __CLASS__, 'determine_current_user_from_bearer_token' ), 20 );
 		add_filter( 'rest_post_dispatch', array( __CLASS__, 'apply_no_cache_rest_headers' ), 20, 3 );
+		add_filter( 'rest_pre_serve_request', array( __CLASS__, 'serve_google_oauth_callback_html' ), 10, 4 );
 	}
 
 	/**
@@ -90,6 +91,36 @@ class IAQ_Rest_Api {
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( __CLASS__, 'handle_logout' ),
 				'permission_callback' => array( __CLASS__, 'require_authenticated_student' ),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/auth/google/init',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( __CLASS__, 'handle_google_oauth_init' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/auth/google/callback',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( __CLASS__, 'handle_google_oauth_callback' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/auth/google/exchange',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( __CLASS__, 'handle_google_oauth_exchange' ),
+				'permission_callback' => '__return_true',
 			)
 		);
 
@@ -645,6 +676,31 @@ class IAQ_Rest_Api {
 	 * ========================================================================= */
 
 	/**
+	 * Build the standard authenticated payload (Bearer token, user profile, subscriptions).
+	 *
+	 * @param WP_User $user Authenticated WordPress user.
+	 * @return array
+	 */
+	protected static function build_auth_login_payload( $user ) {
+		$token         = self::generate_auth_token( $user->ID );
+		$subscriptions = IAQ_Access_Control::get_user_active_subscriptions( $user->ID );
+
+		return array(
+			'token'         => $token,
+			'user'          => array(
+				'id'           => $user->ID,
+				'username'     => $user->user_login,
+				'email'        => $user->user_email,
+				'display_name' => $user->display_name,
+				'first_name'   => isset( $user->first_name ) ? $user->first_name : '',
+				'last_name'    => isset( $user->last_name ) ? $user->last_name : '',
+				'avatar'       => get_avatar_url( $user->ID, array( 'size' => 128 ) ),
+			),
+			'subscriptions' => $subscriptions,
+		);
+	}
+
+	/**
 	 * Handle student login.
 	 *
 	 * @param WP_REST_Request $request
@@ -671,24 +727,7 @@ class IAQ_Rest_Api {
 			);
 		}
 
-		$token         = self::generate_auth_token( $user->ID );
-		$subscriptions = IAQ_Access_Control::get_user_active_subscriptions( $user->ID );
-
-		$response_data = array(
-			'token'         => $token,
-			'user'          => array(
-				'id'           => $user->ID,
-				'username'     => $user->user_login,
-				'email'        => $user->user_email,
-				'display_name' => $user->display_name,
-				'first_name'   => $user->first_name,
-				'last_name'    => $user->last_name,
-				'avatar'       => get_avatar_url( $user->ID, array( 'size' => 128 ) ),
-			),
-			'subscriptions' => $subscriptions,
-		);
-
-		return rest_ensure_response( $response_data );
+		return rest_ensure_response( self::build_auth_login_payload( $user ) );
 	}
 
 	/**
@@ -854,6 +893,504 @@ class IAQ_Rest_Api {
 				'message' => __( 'Successfully logged out.', 'indianagri-quiz-engine' ),
 			)
 		);
+	}
+
+	/**
+	 * Read Google OAuth configuration from IAQ settings or filter overrides.
+	 *
+	 * @return array
+	 */
+	public static function get_google_oauth_config() {
+		$settings = get_option( 'iaq_settings', array() );
+		if ( ! is_array( $settings ) ) {
+			$settings = array();
+		}
+
+		$client_id = ! empty( $settings['google_client_id'] )
+			? trim( (string) $settings['google_client_id'] )
+			: trim( (string) get_option( 'iaq_google_client_id', '' ) );
+
+		$client_secret = ! empty( $settings['google_client_secret'] )
+			? trim( (string) $settings['google_client_secret'] )
+			: trim( (string) get_option( 'iaq_google_client_secret', '' ) );
+
+		$auto_register = isset( $settings['google_auto_register'] )
+			? (bool) $settings['google_auto_register']
+			: (bool) get_option( 'iaq_google_auto_register', 1 );
+
+		$config = array(
+			'client_id'     => $client_id,
+			'client_secret' => $client_secret,
+			'auto_register' => $auto_register,
+			'redirect_uri'  => function_exists( 'rest_url' ) ? rest_url( self::NAMESPACE . '/auth/google/callback' ) : 'https://indianagriexam.com/wp-json/iaq/v1/auth/google/callback',
+		);
+
+		return apply_filters( 'iaq_google_oauth_config', $config );
+	}
+
+	/**
+	 * Transient key helper for a Google OAuth login session.
+	 *
+	 * @param string $state OAuth state token.
+	 * @return string
+	 */
+	protected static function google_oauth_transient_key( $state ) {
+		return 'iaq_goauth_' . substr( hash( 'sha256', (string) $state ), 0, 32 );
+	}
+
+	/**
+	 * Step 1: Initialize a browser-based Google OAuth 2.0 session for the mobile app.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function handle_google_oauth_init( $request ) {
+		$config = self::get_google_oauth_config();
+		if ( empty( $config['client_id'] ) || empty( $config['client_secret'] ) ) {
+			return new WP_Error(
+				'google_oauth_not_configured',
+				__( 'Google Sign-In is not configured yet. Ask admin to enter Google Client ID and Client Secret in Quiz Engine → Settings.', 'indianagri-quiz-engine' ),
+				array( 'status' => 503 )
+			);
+		}
+
+		$state       = wp_generate_password( 32, false, false );
+		$poll_secret = wp_generate_password( 32, false, false );
+
+		set_transient(
+			self::google_oauth_transient_key( $state ),
+			array(
+				'status'           => 'pending',
+				'poll_secret_hash' => hash( 'sha256', $poll_secret ),
+				'app_redirect'     => 'indianagriexam://auth',
+				'created_at'       => time(),
+			),
+			15 * MINUTE_IN_SECONDS
+		);
+
+		$auth_url = add_query_arg(
+			array(
+				'client_id'     => $config['client_id'],
+				'redirect_uri'  => $config['redirect_uri'],
+				'response_type' => 'code',
+				'scope'         => 'openid email profile',
+				'state'         => $state,
+				'prompt'        => 'select_account',
+				'access_type'   => 'online',
+			),
+			'https://accounts.google.com/o/oauth2/v2/auth'
+		);
+
+		return rest_ensure_response(
+			array(
+				'auth_url'     => $auth_url,
+				'state'        => $state,
+				'poll_secret'  => $poll_secret,
+				'redirect_uri' => $config['redirect_uri'],
+				'expires_in'   => 900,
+			)
+		);
+	}
+
+	/**
+	 * Step 2: Handle Google OAuth browser callback, verify Google profile, and redirect back to the app.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response
+	 */
+	public static function handle_google_oauth_callback( $request ) {
+		$state = sanitize_text_field( (string) $request->get_param( 'state' ) );
+		$code  = sanitize_text_field( (string) $request->get_param( 'code' ) );
+		$error = sanitize_text_field( (string) $request->get_param( 'error' ) );
+
+		if ( empty( $state ) ) {
+			return self::render_google_oauth_html_response(
+				__( 'Invalid Sign-In Session', 'indianagri-quiz-engine' ),
+				__( 'Missing session state. Please return to the Indianagriexam app and try again.', 'indianagri-quiz-engine' ),
+				false
+			);
+		}
+
+		$t_key   = self::google_oauth_transient_key( $state );
+		$session = get_transient( $t_key );
+		if ( ! is_array( $session ) || empty( $session['poll_secret_hash'] ) ) {
+			return self::render_google_oauth_html_response(
+				__( 'Sign-In Session Expired', 'indianagri-quiz-engine' ),
+				__( 'This Google sign-in session has expired. Please return to the app and tap Continue with Google again.', 'indianagri-quiz-engine' ),
+				false
+			);
+		}
+
+		$app_base = ! empty( $session['app_redirect'] ) ? $session['app_redirect'] : 'indianagriexam://auth';
+
+		if ( ! empty( $error ) || empty( $code ) ) {
+			$err_msg                  = 'access_denied' === $error
+				? __( 'Google sign-in was cancelled.', 'indianagri-quiz-engine' )
+				: __( 'Google did not authorize this request. Please try again.', 'indianagri-quiz-engine' );
+			$session['status']        = 'error';
+			$session['error_message'] = $err_msg;
+			set_transient( $t_key, $session, 10 * MINUTE_IN_SECONDS );
+
+			$deep_link = add_query_arg(
+				array(
+					'state' => $state,
+					'error' => ! empty( $error ) ? $error : 'cancelled',
+				),
+				$app_base
+			);
+			return self::render_google_oauth_html_response(
+				__( 'Google Sign-In Cancelled', 'indianagri-quiz-engine' ),
+				$err_msg,
+				false,
+				$deep_link
+			);
+		}
+
+		$config    = self::get_google_oauth_config();
+		$token_res = wp_remote_post(
+			'https://oauth2.googleapis.com/token',
+			array(
+				'timeout' => 20,
+				'body'    => array(
+					'code'          => $code,
+					'client_id'     => $config['client_id'],
+					'client_secret' => $config['client_secret'],
+					'redirect_uri'  => $config['redirect_uri'],
+					'grant_type'    => 'authorization_code',
+				),
+			)
+		);
+
+		if ( is_wp_error( $token_res ) || 200 !== (int) wp_remote_retrieve_response_code( $token_res ) ) {
+			$session['status']        = 'error';
+			$session['error_message'] = __( 'Could not verify authorization code with Google. Please try again.', 'indianagri-quiz-engine' );
+			set_transient( $t_key, $session, 10 * MINUTE_IN_SECONDS );
+
+			return self::render_google_oauth_html_response(
+				__( 'Verification Failed', 'indianagri-quiz-engine' ),
+				$session['error_message'],
+				false,
+				add_query_arg( array( 'state' => $state, 'error' => 'token_exchange_failed' ), $app_base )
+			);
+		}
+
+		$token_body   = json_decode( (string) wp_remote_retrieve_body( $token_res ), true );
+		$access_token = is_array( $token_body ) && ! empty( $token_body['access_token'] ) ? (string) $token_body['access_token'] : '';
+		if ( empty( $access_token ) ) {
+			$session['status']        = 'error';
+			$session['error_message'] = __( 'Google did not return an access token.', 'indianagri-quiz-engine' );
+			set_transient( $t_key, $session, 10 * MINUTE_IN_SECONDS );
+
+			return self::render_google_oauth_html_response(
+				__( 'Verification Failed', 'indianagri-quiz-engine' ),
+				$session['error_message'],
+				false,
+				add_query_arg( array( 'state' => $state, 'error' => 'missing_access_token' ), $app_base )
+			);
+		}
+
+		$userinfo_res = wp_remote_get(
+			'https://www.googleapis.com/oauth2/v3/userinfo',
+			array(
+				'timeout' => 20,
+				'headers' => array(
+					'Authorization' => 'Bearer ' . $access_token,
+				),
+			)
+		);
+
+		if ( is_wp_error( $userinfo_res ) || 200 !== (int) wp_remote_retrieve_response_code( $userinfo_res ) ) {
+			$session['status']        = 'error';
+			$session['error_message'] = __( 'Unable to fetch Google profile information.', 'indianagri-quiz-engine' );
+			set_transient( $t_key, $session, 10 * MINUTE_IN_SECONDS );
+
+			return self::render_google_oauth_html_response(
+				__( 'Profile Lookup Failed', 'indianagri-quiz-engine' ),
+				$session['error_message'],
+				false,
+				add_query_arg( array( 'state' => $state, 'error' => 'userinfo_failed' ), $app_base )
+			);
+		}
+
+		$profile        = json_decode( (string) wp_remote_retrieve_body( $userinfo_res ), true );
+		$email          = is_array( $profile ) && ! empty( $profile['email'] ) ? sanitize_email( $profile['email'] ) : '';
+		$email_verified = is_array( $profile ) && ! empty( $profile['email_verified'] ) && ( true === $profile['email_verified'] || 'true' === $profile['email_verified'] || 1 === (int) $profile['email_verified'] );
+
+		if ( empty( $email ) || ! is_email( $email ) || ! $email_verified ) {
+			$session['status']        = 'error';
+			$session['error_message'] = __( 'Your Google account email is not verified.', 'indianagri-quiz-engine' );
+			set_transient( $t_key, $session, 10 * MINUTE_IN_SECONDS );
+
+			return self::render_google_oauth_html_response(
+				__( 'Unverified Email', 'indianagri-quiz-engine' ),
+				$session['error_message'],
+				false,
+				add_query_arg( array( 'state' => $state, 'error' => 'email_not_verified' ), $app_base )
+			);
+		}
+
+		$user = self::find_or_create_google_user( $profile, ! empty( $config['auto_register'] ) );
+		if ( is_wp_error( $user ) ) {
+			$session['status']        = 'error';
+			$session['error_message'] = $user->get_error_message();
+			set_transient( $t_key, $session, 10 * MINUTE_IN_SECONDS );
+
+			return self::render_google_oauth_html_response(
+				__( 'Sign-In Not Allowed', 'indianagri-quiz-engine' ),
+				$session['error_message'],
+				false,
+				add_query_arg( array( 'state' => $state, 'error' => $user->get_error_code() ), $app_base )
+			);
+		}
+
+		$exchange_code                 = wp_generate_password( 32, false, false );
+		$session['status']             = 'ready';
+		$session['user_id']            = (int) $user->ID;
+		$session['exchange_code_hash'] = hash( 'sha256', $exchange_code );
+		set_transient( $t_key, $session, 5 * MINUTE_IN_SECONDS );
+
+		$deep_link = add_query_arg(
+			array(
+				'state' => $state,
+				'code'  => $exchange_code,
+			),
+			$app_base
+		);
+
+		return self::render_google_oauth_html_response(
+			__( 'Sign-In Successful!', 'indianagri-quiz-engine' ),
+			sprintf(
+				/* translators: %s: student email */
+				__( 'Signed in as %s. Returning to Indianagriexam...', 'indianagri-quiz-engine' ),
+				$user->user_email
+			),
+			true,
+			$deep_link
+		);
+	}
+
+	/**
+	 * Find an existing WordPress student matching the verified Google profile or create one.
+	 *
+	 * @param array $profile             Google userinfo payload.
+	 * @param bool  $allow_auto_register Whether to auto-create new users.
+	 * @return WP_User|WP_Error
+	 */
+	public static function find_or_create_google_user( $profile, $allow_auto_register = true ) {
+		$email      = sanitize_email( $profile['email'] );
+		$google_sub = ! empty( $profile['sub'] ) ? sanitize_text_field( (string) $profile['sub'] ) : '';
+		$first_name = ! empty( $profile['given_name'] ) ? sanitize_text_field( (string) $profile['given_name'] ) : '';
+		$last_name  = ! empty( $profile['family_name'] ) ? sanitize_text_field( (string) $profile['family_name'] ) : '';
+		$full_name  = ! empty( $profile['name'] ) ? sanitize_text_field( (string) $profile['name'] ) : trim( $first_name . ' ' . $last_name );
+		$picture    = ! empty( $profile['picture'] ) ? esc_url_raw( (string) $profile['picture'] ) : '';
+
+		$user = false;
+		if ( ! empty( $google_sub ) && function_exists( 'get_users' ) ) {
+			$matched = get_users(
+				array(
+					'meta_key'   => '_iaq_google_sub',
+					'meta_value' => $google_sub,
+					'number'     => 1,
+				)
+			);
+			if ( ! empty( $matched ) && is_object( $matched[0] ) && ! empty( $matched[0]->ID ) ) {
+				$user = $matched[0];
+			}
+		}
+
+		if ( ! $user ) {
+			$user = get_user_by( 'email', $email );
+		}
+
+		if ( is_object( $user ) && ! empty( $user->ID ) ) {
+			if ( ! empty( $google_sub ) ) {
+				update_user_meta( $user->ID, '_iaq_google_sub', $google_sub );
+			}
+			if ( ! empty( $picture ) ) {
+				update_user_meta( $user->ID, '_iaq_google_avatar', $picture );
+			}
+			if ( empty( $user->display_name ) && ! empty( $full_name ) ) {
+				wp_update_user(
+					array(
+						'ID'           => $user->ID,
+						'display_name' => $full_name,
+					)
+				);
+			}
+			return get_userdata( $user->ID );
+		}
+
+		if ( ! $allow_auto_register ) {
+			return new WP_Error(
+				'account_not_found',
+				__( 'No student account found for this Google email. Please register first.', 'indianagri-quiz-engine' )
+			);
+		}
+
+		$email_parts = explode( '@', $email );
+		$base_login  = sanitize_user( preg_replace( '/[^a-zA-Z0-9._-]/', '', $email_parts[0] ), true );
+		if ( strlen( $base_login ) < 3 ) {
+			$base_login = 'student';
+		}
+
+		$username = $base_login;
+		$suffix   = 1;
+		while ( username_exists( $username ) ) {
+			$username = $base_login . $suffix;
+			++$suffix;
+		}
+
+		$user_id = wp_create_user( $username, wp_generate_password( 24, true, true ), $email );
+		if ( is_wp_error( $user_id ) ) {
+			return $user_id;
+		}
+
+		wp_update_user(
+			array(
+				'ID'           => $user_id,
+				'display_name' => ! empty( $full_name ) ? $full_name : $username,
+				'first_name'   => $first_name,
+				'last_name'    => $last_name,
+			)
+		);
+
+		if ( ! empty( $google_sub ) ) {
+			update_user_meta( $user_id, '_iaq_google_sub', $google_sub );
+		}
+		if ( ! empty( $picture ) ) {
+			update_user_meta( $user_id, '_iaq_google_avatar', $picture );
+		}
+
+		return get_userdata( $user_id );
+	}
+
+	/**
+	 * Step 3: Exchange a verified Google OAuth session for an IAQ mobile Bearer token.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function handle_google_oauth_exchange( $request ) {
+		$state       = sanitize_text_field( (string) $request->get_param( 'state' ) );
+		$poll_secret = sanitize_text_field( (string) $request->get_param( 'poll_secret' ) );
+		$code        = sanitize_text_field( (string) $request->get_param( 'code' ) );
+
+		if ( empty( $state ) || empty( $poll_secret ) ) {
+			return new WP_Error(
+				'missing_oauth_params',
+				__( 'Missing Google OAuth session credentials.', 'indianagri-quiz-engine' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		$t_key   = self::google_oauth_transient_key( $state );
+		$session = get_transient( $t_key );
+		if ( ! is_array( $session ) || empty( $session['poll_secret_hash'] ) ) {
+			return new WP_Error(
+				'oauth_session_expired',
+				__( 'Google sign-in session expired. Please try again.', 'indianagri-quiz-engine' ),
+				array( 'status' => 410 )
+			);
+		}
+
+		if ( ! hash_equals( $session['poll_secret_hash'], hash( 'sha256', $poll_secret ) ) ) {
+			return new WP_Error(
+				'invalid_poll_secret',
+				__( 'Unauthorized OAuth session exchange.', 'indianagri-quiz-engine' ),
+				array( 'status' => 403 )
+			);
+		}
+
+		if ( 'pending' === $session['status'] ) {
+			return rest_ensure_response( array( 'status' => 'pending' ) );
+		}
+
+		if ( 'error' === $session['status'] ) {
+			delete_transient( $t_key );
+			$msg = ! empty( $session['error_message'] ) ? $session['error_message'] : __( 'Google sign-in failed.', 'indianagri-quiz-engine' );
+			return new WP_Error( 'google_oauth_failed', $msg, array( 'status' => 400 ) );
+		}
+
+		if ( 'ready' !== $session['status'] || empty( $session['user_id'] ) ) {
+			return new WP_Error( 'invalid_oauth_state', __( 'Invalid Google OAuth session state.', 'indianagri-quiz-engine' ), array( 'status' => 400 ) );
+		}
+
+		if ( ! empty( $code ) && ! empty( $session['exchange_code_hash'] ) && ! hash_equals( $session['exchange_code_hash'], hash( 'sha256', $code ) ) ) {
+			return new WP_Error( 'invalid_exchange_code', __( 'Invalid Google OAuth exchange code.', 'indianagri-quiz-engine' ), array( 'status' => 403 ) );
+		}
+
+		$user = get_userdata( (int) $session['user_id'] );
+		delete_transient( $t_key );
+
+		if ( ! ( is_object( $user ) && ! empty( $user->ID ) ) ) {
+			return new WP_Error( 'user_not_found', __( 'Student user record not found.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+		}
+
+		$payload           = self::build_auth_login_payload( $user );
+		$payload['status'] = 'completed';
+
+		return rest_ensure_response( $payload );
+	}
+
+	/**
+	 * Build branded HTML redirect response for the OAuth browser callback.
+	 *
+	 * @param string $title            Heading text.
+	 * @param string $message          Description text.
+	 * @param bool   $is_success       Whether authentication succeeded.
+	 * @param string $app_redirect_url Deep link back into mobile app.
+	 * @return WP_REST_Response
+	 */
+	protected static function render_google_oauth_html_response( $title, $message, $is_success = true, $app_redirect_url = 'indianagriexam://auth' ) {
+		$accent       = $is_success ? '#08783F' : '#DC2626';
+		$badge_bg     = $is_success ? '#ECFDF5' : '#FEF2F2';
+		$icon_char    = $is_success ? '&#10003;' : '&#33;';
+		$safe_title   = esc_html( $title );
+		$safe_message = esc_html( $message );
+		$safe_link    = esc_url( $app_redirect_url, array( 'indianagriexam', 'http', 'https' ) );
+		$js_link      = wp_json_encode( $app_redirect_url );
+
+		$html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+			. '<title>' . $safe_title . ' - Indianagriexam.com</title>'
+			. '<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#F4F8F5;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;padding:20px;box-sizing:border-box;}'
+			. '.card{background:#fff;border-radius:20px;max-width:400px;width:100%;padding:32px 24px;text-align:center;box-shadow:0 12px 32px rgba(0,0,0,0.08);border:1px solid #E2E8F0;}'
+			. '.badge{width:64px;height:64px;border-radius:50%;background:' . $badge_bg . ';color:' . $accent . ';font-size:30px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;margin-bottom:16px;}'
+			. 'h1{margin:0 0 8px;font-size:20px;color:#0F172A;}p{margin:0 0 24px;font-size:14px;line-height:1.5;color:#475569;}'
+			. '.btn{display:inline-block;background:' . $accent . ';color:#fff;text-decoration:none;font-weight:600;padding:13px 26px;border-radius:28px;font-size:15px;}'
+			. '</style></head><body><div class="card">'
+			. '<div class="badge">' . $icon_char . '</div>'
+			. '<h1>' . $safe_title . '</h1>'
+			. '<p>' . $safe_message . '</p>'
+			. '<a class="btn" href="' . $safe_link . '">' . esc_html__( 'Return to Indianagriexam App', 'indianagri-quiz-engine' ) . '</a>'
+			. '</div><script>setTimeout(function(){window.location.href=' . $js_link . ';},250);</script></body></html>';
+
+		$response = new WP_REST_Response( $html, 200 );
+		$response->header( 'Content-Type', 'text/html; charset=utf-8' );
+		return $response;
+	}
+
+	/**
+	 * Output raw HTML instead of JSON for the browser Google OAuth callback route.
+	 *
+	 * @param bool             $served  Whether request has already been served.
+	 * @param WP_HTTP_Response $result  Result object.
+	 * @param WP_REST_Request  $request Request object.
+	 * @param WP_REST_Server   $server  Server instance.
+	 * @return bool
+	 */
+	public static function serve_google_oauth_callback_html( $served, $result, $request, $server ) {
+		if ( $served || ! ( $request instanceof WP_REST_Request ) ) {
+			return $served;
+		}
+		if ( '/' . self::NAMESPACE . '/auth/google/callback' === $request->get_route() && $result instanceof WP_REST_Response ) {
+			$data = $result->get_data();
+			if ( is_string( $data ) ) {
+				header( 'Content-Type: text/html; charset=utf-8' );
+				echo $data; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- HTML already escaped in builder.
+				return true;
+			}
+		}
+		return $served;
 	}
 
 	/* =========================================================================

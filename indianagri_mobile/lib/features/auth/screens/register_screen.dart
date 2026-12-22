@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/google_sign_in_button.dart';
 import '../auth_provider.dart';
 import '../../dashboard/screens/dashboard_screen.dart';
 
@@ -39,6 +40,29 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _passwordController.text,
       _nameController.text.trim(),
     );
+
+    if (!mounted) return;
+
+    if (success) {
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => const DashboardScreen()),
+        (route) => false,
+      );
+    } else if (auth.errorMessage != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(auth.errorMessage!),
+          backgroundColor: AppColors.incorrectRed,
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleGoogleSignUp() async {
+    FocusScope.of(context).unfocus();
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final success = await auth.signInWithGoogle();
 
     if (!mounted) return;
 
@@ -180,7 +204,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 AppButton(
                   label: 'Register & Continue',
                   isLoading: auth.isLoading,
-                  onPressed: _handleRegister,
+                  onPressed: auth.isGoogleLoading ? null : _handleRegister,
+                ),
+                const SizedBox(height: 18),
+
+                GoogleSignInSection(
+                  isLoading: auth.isGoogleLoading,
+                  onPressed: auth.isLoading ? null : _handleGoogleSignUp,
                 ),
               ],
             ),

@@ -21,6 +21,8 @@ class ApiEndpoints {
   static String get login => '$activeBaseUrl/auth/login';
   static String get register => '$activeBaseUrl/auth/register';
   static String get forgotPassword => '$activeBaseUrl/auth/forgot-password';
+  static String get googleAuthInit => '$activeBaseUrl/auth/google/init';
+  static String get googleAuthExchange => '$activeBaseUrl/auth/google/exchange';
   static String get me => '$activeBaseUrl/auth/me';
   static String get logout => '$activeBaseUrl/auth/logout';
 

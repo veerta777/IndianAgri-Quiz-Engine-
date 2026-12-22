@@ -296,11 +296,11 @@ function esc_attr( $str ) {
 	return htmlspecialchars( (string) $str, ENT_QUOTES, 'UTF-8' );
 }
 
-function esc_url( $url ) {
+function esc_url( $url, $protocols = null ) {
 	return (string) $url;
 }
 
-function esc_url_raw( $url ) {
+function esc_url_raw( $url, $protocols = null ) {
 	return (string) $url;
 }
 
@@ -768,11 +768,61 @@ function wp_update_user( $userdata ) {
 }
 
 function get_user_by( $field, $value ) {
+	if ( 'email' === $field && 'new_google_student@gmail.com' === $value ) {
+		return false;
+	}
 	$user = new stdClass();
 	$user->ID = 1;
 	$user->user_login = is_string( $value ) ? $value : 'student1';
-	$user->user_email = 'student1@indianagriexam.com';
+	$user->user_email = 'email' === $field ? (string) $value : 'student1@indianagriexam.com';
+	$user->display_name = 'Student Demo';
 	return $user;
+}
+
+function get_users( $args = array() ) {
+	return array();
+}
+
+function rest_url( $path = '' ) {
+	return 'https://indianagriexam.com/wp-json/' . ltrim( (string) $path, '/' );
+}
+
+$mock_wp_http_responses = array();
+
+function wp_remote_post( $url, $args = array() ) {
+	global $mock_wp_http_responses;
+	if ( isset( $mock_wp_http_responses[ $url ] ) ) {
+		return $mock_wp_http_responses[ $url ];
+	}
+	return array(
+		'response' => array( 'code' => 200 ),
+		'body'     => '{}',
+	);
+}
+
+function wp_remote_get( $url, $args = array() ) {
+	global $mock_wp_http_responses;
+	if ( isset( $mock_wp_http_responses[ $url ] ) ) {
+		return $mock_wp_http_responses[ $url ];
+	}
+	return array(
+		'response' => array( 'code' => 200 ),
+		'body'     => '{}',
+	);
+}
+
+function wp_remote_retrieve_response_code( $response ) {
+	if ( is_array( $response ) && isset( $response['response']['code'] ) ) {
+		return (int) $response['response']['code'];
+	}
+	return 0;
+}
+
+function wp_remote_retrieve_body( $response ) {
+	if ( is_array( $response ) && isset( $response['body'] ) ) {
+		return (string) $response['body'];
+	}
+	return '';
 }
 
 /**

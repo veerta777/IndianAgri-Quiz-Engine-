@@ -44,6 +44,12 @@ $app_update_message        = isset( $settings['app_update_message'] ) ? $setting
 $app_release_notes         = isset( $settings['app_release_notes'] ) ? $settings['app_release_notes'] : get_option( 'iaq_app_release_notes', "• Redesigned Home Dashboard with Greeting Hero & Continue Learning\n• Study (Warm Sepia), Light & Dark Display Modes\n• Updated Official Indianagriexam.com Logo\n• Live website content sync with zero dummy Mock Tests, PYQs or Exam sets" );
 $app_update_url            = isset( $settings['app_update_url'] ) ? $settings['app_update_url'] : get_option( 'iaq_app_update_url', 'https://github.com/veerta777/IndianAgri-Quiz-Engine-/releases/latest/download/IndianAgriExam.apk' );
 $app_update_date           = isset( $settings['app_update_date'] ) ? $settings['app_update_date'] : get_option( 'iaq_app_update_date', current_time( 'Y-m-d' ) );
+
+// Mobile Google Sign-In OAuth Config
+$google_client_id          = isset( $settings['google_client_id'] ) ? $settings['google_client_id'] : get_option( 'iaq_google_client_id', '' );
+$google_client_secret      = isset( $settings['google_client_secret'] ) ? $settings['google_client_secret'] : get_option( 'iaq_google_client_secret', '' );
+$google_auto_register      = isset( $settings['google_auto_register'] ) ? (int) $settings['google_auto_register'] : (int) get_option( 'iaq_google_auto_register', 1 );
+$google_redirect_uri       = rest_url( 'iaq/v1/auth/google/callback' );
 ?>
 
 <div class="wrap iaq-admin-wrap">
@@ -298,6 +304,49 @@ $app_update_date           = isset( $settings['app_update_date'] ) ? $settings['
 					<label for="iaq-app-update-url"><strong><?php esc_html_e( 'APK / Google Play Store Update Download URL', 'indianagri-quiz-engine' ); ?></strong></label>
 					<input type="url" name="app_update_url" id="iaq-app-update-url" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $app_update_url ); ?>" placeholder="https://play.google.com/store/apps/details?id=... or https://indianagriexam.com/app/">
 					<span class="iaq-card-help"><?php esc_html_e( 'The "Update Now" button in the mobile app redirects to this download link.', 'indianagri-quiz-engine' ); ?></span>
+				</div>
+			</div>
+		</div>
+
+		<!-- Google Sign-In OAuth (Mobile App) -->
+		<div class="iaq-card" style="margin-bottom: 24px;">
+			<div class="iaq-card-header">
+				<h2><span class="dashicons dashicons-google"></span> <?php esc_html_e( 'Continue with Google (Mobile App OAuth)', 'indianagri-quiz-engine' ); ?></h2>
+			</div>
+			<div class="iaq-card-body">
+				<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:12px 14px;margin-bottom:16px;">
+					<strong style="display:block;margin-bottom:6px;color:#0f172a;"><?php esc_html_e( 'Authorized Redirect URI (Add this in Google Cloud Console)', 'indianagri-quiz-engine' ); ?></strong>
+					<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+						<code id="iaq-google-redirect-uri" style="background:#ffffff;border:1px solid #cbd5e1;padding:6px 10px;border-radius:6px;font-size:12.5px;user-select:all;word-break:break-all;"><?php echo esc_html( $google_redirect_uri ); ?></code>
+						<button type="button" class="button button-secondary" onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('iaq-google-redirect-uri').textContent).then(()=>{this.textContent='Copied!';setTimeout(()=>{this.textContent='Copy URI';},2000);});"><?php esc_html_e( 'Copy URI', 'indianagri-quiz-engine' ); ?></button>
+					</div>
+				</div>
+
+				<div class="iaq-form-grid-2">
+					<div class="iaq-form-group">
+						<label for="iaq-google-client-id"><strong><?php esc_html_e( 'Google Web Client ID', 'indianagri-quiz-engine' ); ?></strong></label>
+						<input type="text" name="google_client_id" id="iaq-google-client-id" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $google_client_id ); ?>" placeholder="1234567890-xxxx.apps.googleusercontent.com" autocomplete="off">
+						<span class="iaq-card-help"><?php esc_html_e( 'From Google Cloud Console → APIs & Services → Credentials (Web application).', 'indianagri-quiz-engine' ); ?></span>
+					</div>
+
+					<div class="iaq-form-group">
+						<label for="iaq-google-client-secret"><strong><?php esc_html_e( 'Google Web Client Secret', 'indianagri-quiz-engine' ); ?></strong></label>
+						<div style="display:flex;gap:6px;">
+							<input type="password" name="google_client_secret" id="iaq-google-client-secret" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $google_client_secret ); ?>" placeholder="GOCSPX-..." autocomplete="new-password">
+							<button type="button" class="button button-secondary" onclick="const inp=document.getElementById('iaq-google-client-secret');inp.type=inp.type==='password'?'text':'password';this.textContent=inp.type==='password'?'Show':'Hide';"><?php esc_html_e( 'Show', 'indianagri-quiz-engine' ); ?></button>
+						</div>
+						<span class="iaq-card-help"><?php esc_html_e( 'Kept securely on your server; never embedded in the APK.', 'indianagri-quiz-engine' ); ?></span>
+					</div>
+				</div>
+
+				<div class="iaq-form-group" style="margin-top:16px;">
+					<label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
+						<input type="checkbox" name="google_auto_register" value="1" <?php checked( $google_auto_register, 1 ); ?>>
+						<strong><?php esc_html_e( 'Automatically create student account on first Google Sign-In', 'indianagri-quiz-engine' ); ?></strong>
+					</label>
+					<span class="iaq-card-help" style="margin-left:26px;display:block;">
+						<?php esc_html_e( 'Existing accounts matching the student\'s Gmail address are matched automatically so subscriptions and progress stay intact.', 'indianagri-quiz-engine' ); ?>
+					</span>
 				</div>
 			</div>
 		</div>
