@@ -81,6 +81,23 @@ class SecureStorage {
     return prefs.getString(_keyDisplayMode);
   }
 
+  // Remember Me Username
+  static const String _keyRememberUsername = 'iaq_remember_username';
+
+  static Future<void> saveRememberedUsername(String? username) async {
+    final prefs = await _instance;
+    if (username == null || username.trim().isEmpty) {
+      await prefs.remove(_keyRememberUsername);
+    } else {
+      await prefs.setString(_keyRememberUsername, username.trim());
+    }
+  }
+
+  static Future<String?> getRememberedUsername() async {
+    final prefs = await _instance;
+    return prefs.getString(_keyRememberUsername);
+  }
+
   // Server Base URL Management
   static const String _keyBaseUrl = 'iaq_custom_base_url';
 
