@@ -326,7 +326,7 @@ $google_redirect_uri       = rest_url( 'iaq/v1/auth/google/callback' );
 					<div class="iaq-form-group">
 						<label for="iaq-google-client-id"><strong><?php esc_html_e( 'Google Web Client ID', 'indianagri-quiz-engine' ); ?></strong></label>
 						<input type="text" name="google_client_id" id="iaq-google-client-id" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $google_client_id ); ?>" placeholder="1234567890-xxxx.apps.googleusercontent.com" autocomplete="off">
-						<span class="iaq-card-help"><?php esc_html_e( 'From Google Cloud Console → APIs & Services → Credentials (Web application).', 'indianagri-quiz-engine' ); ?></span>
+						<span class="iaq-card-help"><?php esc_html_e( 'Used by both Native Google Sign-In and Browser OAuth fallback (from Google Cloud Console → Web application).', 'indianagri-quiz-engine' ); ?></span>
 					</div>
 
 					<div class="iaq-form-group">

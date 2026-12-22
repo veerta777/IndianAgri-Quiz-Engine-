@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/api_endpoints.dart';
@@ -256,8 +257,100 @@ class AuthProvider extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  /// Start Browser-based Google OAuth 2.0 Sign-In flow.
+  /// Primary Google Sign-In flow: Native Android Google Sign-In first,
+  /// with automatic fallback to Browser-based Google OAuth when unavailable.
   Future<bool> signInWithGoogle() async {
+    _isGoogleLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    String webClientId = '';
+    bool webFallbackAllowed = true;
+
+    try {
+      final cfg = await ApiClient.get(ApiEndpoints.googleAuthConfig);
+      if (cfg is Map) {
+        if (cfg['enabled'] != true ||
+            cfg['web_client_id'] == null ||
+            cfg['web_client_id'].toString().trim().isEmpty) {
+          _errorMessage =
+              'Google Sign-In is not configured yet. Please ask admin to enter the Google Web Client ID in Quiz Engine → Settings.';
+          _isGoogleLoading = false;
+          notifyListeners();
+          return false;
+        }
+        webClientId = cfg['web_client_id'].toString().trim();
+        webFallbackAllowed = cfg['web_fallback'] == true;
+      }
+    } catch (e) {
+      debugPrint('Google config fetch warning: $e');
+      // If config endpoint fails with network/SSL error, report clearly; otherwise allow browser fallback.
+      if (e is! ApiException) {
+        _errorMessage = _formatAuthError(e);
+        _isGoogleLoading = false;
+        notifyListeners();
+        return false;
+      }
+    }
+
+    // 1. Try Native Google Sign-In when Web Client ID is available.
+    if (webClientId.isNotEmpty) {
+      try {
+        final googleSignIn = GoogleSignIn(
+          scopes: const ['email', 'profile'],
+          serverClientId: webClientId,
+        );
+
+        try {
+          await googleSignIn.signOut();
+        } catch (_) {}
+
+        final account = await googleSignIn.signIn();
+        if (account == null) {
+          // User explicitly dismissed the native Google account chooser.
+          _isGoogleLoading = false;
+          notifyListeners();
+          return false;
+        }
+
+        final googleAuth = await account.authentication;
+        final idToken = googleAuth.idToken;
+        if (idToken != null && idToken.isNotEmpty) {
+          final res = await ApiClient.post(
+            ApiEndpoints.googleAuthNative,
+            body: {'id_token': idToken},
+          );
+          if (res is Map && await _persistAuthenticatedSession(res)) {
+            _isGoogleLoading = false;
+            notifyListeners();
+            return true;
+          }
+        }
+        debugPrint('Native Google Sign-In returned empty idToken; attempting browser fallback.');
+      } catch (e) {
+        debugPrint('Native Google Sign-In unavailable ($e); attempting browser fallback.');
+        if (!webFallbackAllowed) {
+          _errorMessage = _formatAuthError(e);
+          _isGoogleLoading = false;
+          notifyListeners();
+          return false;
+        }
+      }
+    }
+
+    // 2. Browser-based Google OAuth fallback (when native Play Services / ID token is unavailable).
+    if (!webFallbackAllowed) {
+      _errorMessage ??= 'Google Sign-In failed. Please try again.';
+      _isGoogleLoading = false;
+      notifyListeners();
+      return false;
+    }
+
+    return _signInWithGoogleBrowser();
+  }
+
+  /// Fallback: Browser-based Google OAuth 2.0 Sign-In flow.
+  Future<bool> _signInWithGoogleBrowser() async {
     _ensureGoogleOAuthListeners();
     if (_googleAuthCompleter != null && !_googleAuthCompleter!.isCompleted) {
       _finishGoogleAttempt(false);
@@ -422,6 +515,10 @@ class AuthProvider extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> logout() async {
     try {
       await ApiClient.post(ApiEndpoints.logout);
+    } catch (_) {}
+
+    try {
+      await GoogleSignIn().signOut();
     } catch (_) {}
 
     await SecureStorage.clearAll();

@@ -96,6 +96,26 @@ class IAQ_Rest_Api {
 
 		register_rest_route(
 			self::NAMESPACE,
+			'/auth/google/config',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( __CLASS__, 'get_public_google_oauth_config' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/auth/google/native',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( __CLASS__, 'handle_google_native_login' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
 			'/auth/google/init',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -926,6 +946,117 @@ class IAQ_Rest_Api {
 		);
 
 		return apply_filters( 'iaq_google_oauth_config', $config );
+	}
+
+	/**
+	 * Public Google OAuth configuration endpoint for mobile app (never returns client_secret).
+	 *
+	 * @return WP_REST_Response
+	 */
+	public static function get_public_google_oauth_config() {
+		$config = self::get_google_oauth_config();
+		$has_id = ! empty( $config['client_id'] );
+
+		return rest_ensure_response(
+			array(
+				'enabled'        => $has_id,
+				'native_enabled' => $has_id,
+				'web_fallback'   => $has_id && ! empty( $config['client_secret'] ),
+				'web_client_id'  => $has_id ? $config['client_id'] : '',
+			)
+		);
+	}
+
+	/**
+	 * Native Google Sign-In: verify Google ID token and issue an IAQ mobile Bearer token.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function handle_google_native_login( $request ) {
+		$config = self::get_google_oauth_config();
+		if ( empty( $config['client_id'] ) ) {
+			return new WP_Error(
+				'google_oauth_not_configured',
+				__( 'Google Sign-In is not configured yet. Ask admin to enter Google Web Client ID in Quiz Engine → Settings.', 'indianagri-quiz-engine' ),
+				array( 'status' => 503 )
+			);
+		}
+
+		$id_token = trim( sanitize_text_field( (string) $request->get_param( 'id_token' ) ) );
+		if ( empty( $id_token ) ) {
+			return new WP_Error(
+				'missing_id_token',
+				__( 'Missing Google ID token.', 'indianagri-quiz-engine' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		$verify_url = 'https://oauth2.googleapis.com/tokeninfo?id_token=' . rawurlencode( $id_token );
+		$verify_res = wp_remote_get( $verify_url, array( 'timeout' => 20 ) );
+
+		if ( is_wp_error( $verify_res ) || 200 !== (int) wp_remote_retrieve_response_code( $verify_res ) ) {
+			return new WP_Error(
+				'invalid_google_token',
+				__( 'Unable to verify Google Sign-In token. Please try again.', 'indianagri-quiz-engine' ),
+				array( 'status' => 401 )
+			);
+		}
+
+		$claims = json_decode( (string) wp_remote_retrieve_body( $verify_res ), true );
+		if ( ! is_array( $claims ) || empty( $claims['aud'] ) ) {
+			return new WP_Error(
+				'invalid_google_token',
+				__( 'Invalid Google token claims.', 'indianagri-quiz-engine' ),
+				array( 'status' => 401 )
+			);
+		}
+
+		$iss = isset( $claims['iss'] ) ? (string) $claims['iss'] : '';
+		if ( ! in_array( $iss, array( 'https://accounts.google.com', 'accounts.google.com' ), true ) ) {
+			return new WP_Error(
+				'invalid_google_issuer',
+				__( 'Invalid Google token issuer.', 'indianagri-quiz-engine' ),
+				array( 'status' => 401 )
+			);
+		}
+
+		if ( ! hash_equals( $config['client_id'], (string) $claims['aud'] ) ) {
+			return new WP_Error(
+				'google_audience_mismatch',
+				__( 'Google token does not match this application.', 'indianagri-quiz-engine' ),
+				array( 'status' => 401 )
+			);
+		}
+
+		if ( isset( $claims['exp'] ) && (int) $claims['exp'] < ( time() - 60 ) ) {
+			return new WP_Error(
+				'google_token_expired',
+				__( 'Google Sign-In session expired. Please try again.', 'indianagri-quiz-engine' ),
+				array( 'status' => 401 )
+			);
+		}
+
+		$email          = ! empty( $claims['email'] ) ? sanitize_email( (string) $claims['email'] ) : '';
+		$email_verified = ! empty( $claims['email_verified'] ) && ( true === $claims['email_verified'] || 'true' === $claims['email_verified'] || 1 === (int) $claims['email_verified'] );
+
+		if ( empty( $email ) || ! is_email( $email ) || ! $email_verified ) {
+			return new WP_Error(
+				'email_not_verified',
+				__( 'Your Google account email is not verified.', 'indianagri-quiz-engine' ),
+				array( 'status' => 403 )
+			);
+		}
+
+		$user = self::find_or_create_google_user( $claims, ! empty( $config['auto_register'] ) );
+		if ( is_wp_error( $user ) ) {
+			return $user;
+		}
+
+		$payload                = self::build_auth_login_payload( $user );
+		$payload['auth_method'] = 'google_native';
+
+		return rest_ensure_response( $payload );
 	}
 
 	/**

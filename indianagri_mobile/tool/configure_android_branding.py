@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Configure AndroidManifest.xml, launcher icons, and native white splash screen."""
 
+import base64
 import os
 import re
 import shutil
@@ -166,8 +167,113 @@ def generate_launcher_icons_and_splash() -> None:
             f.write(st)
 
 
+def configure_release_signing() -> None:
+    """Decode release keystore from CI env secrets and configure Gradle signing."""
+    ks_b64 = os.environ.get("ANDROID_KEYSTORE_BASE64", "").strip()
+    ks_pass = os.environ.get("ANDROID_KEYSTORE_PASSWORD", "")
+    key_alias = os.environ.get("ANDROID_KEY_ALIAS", "").strip()
+    key_pass = os.environ.get("ANDROID_KEY_PASSWORD", "")
+
+    if not (ks_b64 and ks_pass and key_alias and key_pass):
+        print("Release keystore env vars not set; keeping default debug signing.")
+        return
+
+    android_dir = os.path.join(ROOT, "android")
+    app_dir = os.path.join(android_dir, "app")
+    keystore_path = os.path.join(app_dir, "release-keystore.jks")
+    key_props_path = os.path.join(android_dir, "key.properties")
+
+    with open(keystore_path, "wb") as f:
+        f.write(base64.b64decode(ks_b64))
+
+    with open(key_props_path, "w", encoding="utf-8") as f:
+        f.write(
+            f"storePassword={ks_pass}\n"
+            f"keyPassword={key_pass}\n"
+            f"keyAlias={key_alias}\n"
+            "storeFile=release-keystore.jks\n"
+        )
+
+    kts_path = os.path.join(app_dir, "build.gradle.kts")
+    groovy_path = os.path.join(app_dir, "build.gradle")
+
+    if os.path.exists(kts_path):
+        with open(kts_path, "r", encoding="utf-8") as f:
+            gradle = f.read()
+
+        if "keystoreProperties" not in gradle:
+            imports = "import java.util.Properties\nimport java.io.FileInputStream\n\n"
+            loader = (
+                "val keystoreProperties = Properties()\n"
+                'val keystorePropertiesFile = rootProject.file("key.properties")\n'
+                "if (keystorePropertiesFile.exists()) {\n"
+                "    keystoreProperties.load(FileInputStream(keystorePropertiesFile))\n"
+                "}\n\n"
+                "android {"
+            )
+            signing_cfg = (
+                "android {\n"
+                "    signingConfigs {\n"
+                '        create("release") {\n'
+                "            if (keystorePropertiesFile.exists()) {\n"
+                '                keyAlias = keystoreProperties.getProperty("keyAlias")\n'
+                '                keyPassword = keystoreProperties.getProperty("keyPassword")\n'
+                '                storeFile = keystoreProperties.getProperty("storeFile")?.let { file(it) }\n'
+                '                storePassword = keystoreProperties.getProperty("storePassword")\n'
+                "            }\n"
+                "        }\n"
+                "    }"
+            )
+            gradle = imports + gradle
+            gradle = gradle.replace("android {", loader, 1)
+            gradle = gradle.replace("android {", signing_cfg, 1)
+            gradle = gradle.replace(
+                'signingConfig = signingConfigs.getByName("debug")',
+                'signingConfig = if (keystorePropertiesFile.exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")',
+            )
+            with open(kts_path, "w", encoding="utf-8") as f:
+                f.write(gradle)
+        print("Configured Kotlin DSL release signing in android/app/build.gradle.kts.")
+    elif os.path.exists(groovy_path):
+        with open(groovy_path, "r", encoding="utf-8") as f:
+            gradle = f.read()
+
+        if "keystoreProperties" not in gradle:
+            loader = (
+                "def keystoreProperties = new Properties()\n"
+                "def keystorePropertiesFile = rootProject.file('key.properties')\n"
+                "if (keystorePropertiesFile.exists()) {\n"
+                "    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))\n"
+                "}\n\n"
+                "android {"
+            )
+            signing_cfg = (
+                "android {\n"
+                "    signingConfigs {\n"
+                "        release {\n"
+                "            if (keystorePropertiesFile.exists()) {\n"
+                "                keyAlias keystoreProperties['keyAlias']\n"
+                "                keyPassword keystoreProperties['keyPassword']\n"
+                "                storeFile keystoreProperties['storeFile'] ? file(keystoreProperties['storeFile']) : null\n"
+                "                storePassword keystoreProperties['storePassword']\n"
+                "            }\n"
+                "        }\n"
+                "    }"
+            )
+            gradle = gradle.replace("android {", loader, 1)
+            gradle = gradle.replace("android {", signing_cfg, 1)
+            gradle = gradle.replace(
+                "signingConfig signingConfigs.debug",
+                "signingConfig keystorePropertiesFile.exists() ? signingConfigs.release : signingConfigs.debug",
+            )
+            with open(groovy_path, "w", encoding="utf-8") as f:
+                f.write(gradle)
+        print("Configured Groovy release signing in android/app/build.gradle.")
+
+
 if __name__ == "__main__":
     patch_manifest()
     patch_gradle_settings()
     generate_launcher_icons_and_splash()
-    print("Android branding, launcher icons, and splash configured cleanly.")
+    configure_release_signing()
+    print("Android branding, launcher icons, splash, and signing configured cleanly.")

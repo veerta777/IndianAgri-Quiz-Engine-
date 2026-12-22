@@ -47,6 +47,8 @@ class Test_Rest_Api {
 			'/iaq/v1/auth/login',
 			'/iaq/v1/auth/register',
 			'/iaq/v1/auth/forgot-password',
+			'/iaq/v1/auth/google/config',
+			'/iaq/v1/auth/google/native',
 			'/iaq/v1/auth/google/init',
 			'/iaq/v1/auth/google/callback',
 			'/iaq/v1/auth/google/exchange',
@@ -780,6 +782,60 @@ class Test_Rest_Api {
 		$replay_res = IAQ_Rest_Api::handle_google_oauth_exchange( $ex_req );
 		assert( is_wp_error( $replay_res ) && 'oauth_session_expired' === $replay_res->get_error_code(), 'Google OAuth session was replayable after completion!' );
 
-		echo "  [PASS] Browser Google OAuth 2.0 flow (init, callback deep-link, user sync, one-time token exchange, anti-replay) verified\n";
+		// 6. Verify public Google OAuth config endpoint never exposes client_secret.
+		$pub_cfg = IAQ_Rest_Api::get_public_google_oauth_config()->get_data();
+		assert( ! empty( $pub_cfg['enabled'] ) && ! empty( $pub_cfg['native_enabled'] ) && ! empty( $pub_cfg['web_fallback'] ), 'Public Google OAuth config flags mismatch' );
+		assert( 'test-client-id.apps.googleusercontent.com' === $pub_cfg['web_client_id'], 'Public Google OAuth config client_id mismatch' );
+		assert( ! array_key_exists( 'client_secret', $pub_cfg ), 'Security violation: client_secret exposed in public Google OAuth config!' );
+
+		// 7. Native Google Sign-In: reject mismatched audience, then accept valid ID token and issue Bearer token.
+		$bad_token_url = 'https://oauth2.googleapis.com/tokeninfo?id_token=bad-aud-token';
+		$mock_wp_http_responses[ $bad_token_url ] = array(
+			'response' => array( 'code' => 200 ),
+			'body'     => wp_json_encode(
+				array(
+					'iss'            => 'https://accounts.google.com',
+					'aud'            => 'other-app.apps.googleusercontent.com',
+					'sub'            => 'google-sub-bad',
+					'email'          => 'bad@gmail.com',
+					'email_verified' => 'true',
+					'exp'            => (string) ( time() + 3600 ),
+				)
+			),
+		);
+		$bad_native_req = new WP_REST_Request( 'POST', '/iaq/v1/auth/google/native' );
+		$bad_native_req->set_param( 'id_token', 'bad-aud-token' );
+		$bad_native_res = IAQ_Rest_Api::handle_google_native_login( $bad_native_req );
+		assert( is_wp_error( $bad_native_res ) && 'google_audience_mismatch' === $bad_native_res->get_error_code(), 'Mismatched Google token audience was not rejected' );
+
+		$good_token_url = 'https://oauth2.googleapis.com/tokeninfo?id_token=valid-native-id-token';
+		$mock_wp_http_responses[ $good_token_url ] = array(
+			'response' => array( 'code' => 200 ),
+			'body'     => wp_json_encode(
+				array(
+					'iss'            => 'https://accounts.google.com',
+					'aud'            => 'test-client-id.apps.googleusercontent.com',
+					'sub'            => 'google-sub-native-1',
+					'email'          => 'student1@indianagriexam.com',
+					'email_verified' => 'true',
+					'name'           => 'Student One',
+					'given_name'     => 'Student',
+					'family_name'    => 'One',
+					'exp'            => (string) ( time() + 3600 ),
+				)
+			),
+		);
+		$native_req = new WP_REST_Request( 'POST', '/iaq/v1/auth/google/native' );
+		$native_req->set_param( 'id_token', 'valid-native-id-token' );
+		$native_res = IAQ_Rest_Api::handle_google_native_login( $native_req );
+		assert( ! is_wp_error( $native_res ), 'Valid Native Google Sign-In returned WP_Error' );
+		$native_data = $native_res->get_data();
+		assert( ! empty( $native_data['token'] ) && 'google_native' === $native_data['auth_method'], 'Native Google Sign-In did not issue token cleanly' );
+
+		$_SERVER['HTTP_AUTHORIZATION'] = 'Bearer ' . $native_data['token'];
+		assert( IAQ_Rest_Api::determine_current_user_from_bearer_token( false ) === (int) $native_data['user']['id'], 'Native Google Bearer token failed authentication middleware' );
+		unset( $_SERVER['HTTP_AUTHORIZATION'] );
+
+		echo "  [PASS] Native + Browser Google OAuth 2.0 flow (config, ID token verification, callback deep-link, user sync, one-time token exchange) verified\n";
 	}
 }
