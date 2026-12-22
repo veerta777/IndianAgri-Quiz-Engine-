@@ -200,73 +200,8 @@ class _CbtExamScreenState extends State<CbtExamScreen> {
       if (_currentStreak > _highestStreak) {
         _highestStreak = _currentStreak;
       }
-      String? milestoneMsg;
-      bool isCelebration = false;
-      if (_currentStreak == 1) {
-        milestoneMsg = 'Good start! Keep it up!';
-      } else if (_currentStreak == 2) {
-        milestoneMsg = 'Great! 2 correct in a row!';
-      } else if (_currentStreak == 3) {
-        milestoneMsg = '🔥 3 in a Row! Excellent Performance!';
-        isCelebration = true;
-      } else if (_currentStreak == 4) {
-        milestoneMsg = 'Superb! 4 in a Row!';
-      } else if (_currentStreak == 5) {
-        milestoneMsg = 'Amazing! 5 Correct Answers in a Row!';
-        isCelebration = true;
-      } else if (_currentStreak == 10) {
-        milestoneMsg = 'Outstanding! 10 Correct Answers in a Row!';
-        isCelebration = true;
-      } else if (_currentStreak == 15) {
-        milestoneMsg = 'Incredible! 15 Correct Answers in a Row!';
-        isCelebration = true;
-      } else if (_currentStreak == 20) {
-        milestoneMsg = 'Unstoppable! 20 Correct Answers in a Row!';
-        isCelebration = true;
-      } else if (_currentStreak > 20 && _currentStreak % 5 == 0) {
-        milestoneMsg = 'Mastery! $_currentStreak Correct Answers in a Row!';
-        isCelebration = true;
-      }
-
-      if (milestoneMsg != null && mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                Icon(isCelebration ? Icons.local_fire_department : Icons.stars, color: Colors.amber, size: 20),
-                const SizedBox(width: 8),
-                Expanded(child: Text(milestoneMsg, style: const TextStyle(fontWeight: FontWeight.bold))),
-              ],
-            ),
-            backgroundColor: const Color(0xFF117E3A),
-            duration: const Duration(milliseconds: 2200),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-        );
-      }
     } else {
-      final hadStreak = _currentStreak > 0;
       _currentStreak = 0;
-      if (hadStreak && mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Row(
-              children: [
-                Icon(Icons.emoji_objects_outlined, color: Colors.amber, size: 20),
-                SizedBox(width: 8),
-                Expanded(child: Text("Don't give up! Keep practicing — you'll get the next one!", style: TextStyle(fontWeight: FontWeight.bold))),
-              ],
-            ),
-            backgroundColor: const Color(0xFF991B1B),
-            duration: const Duration(milliseconds: 2200),
-            behavior: SnackBarBehavior.floating,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-          ),
-        );
-      }
     }
   }
 
