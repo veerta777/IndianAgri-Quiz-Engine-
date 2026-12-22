@@ -36,28 +36,8 @@ jobs:
         run: |
           rm -rf android
           flutter create --org com.indianagriexam --project-name indianagri_mobile --platforms=android .
-          python3 -c "
-          import os
-
-          # Manifest permissions
-          with open('android/app/src/main/AndroidManifest.xml', 'r') as f:
-              c = f.read()
-          if 'android.permission.INTERNET' not in c:
-              c = c.replace('<application', '<uses-permission android:name=\"android.permission.INTERNET\" />\n    <uses-permission android:name=\"android.permission.ACCESS_NETWORK_STATE\" />\n    <application')
-          if 'usesCleartextTraffic' not in c:
-              c = c.replace('<application', '<application android:usesCleartextTraffic=\"true\"')
-          with open('android/app/src/main/AndroidManifest.xml', 'w') as f:
-              f.write(c)
-
-          # Inject google() & mavenCentral() into Gradle settings to resolve Kotlin & loader plugins
-          for sf in ['android/settings.gradle.kts', 'android/settings.gradle']:
-              if os.path.exists(sf):
-                  with open(sf, 'r') as f:
-                      sc = f.read()
-                  sc = sc.replace('repositories {', 'repositories {\n        google()\n        mavenCentral()')
-                  with open(sf, 'w') as f:
-                      f.write(sc)
-          "
+          sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil
+          python3 tool/configure_android_branding.py
 
 
       - name: Fetch Flutter Dependencies

@@ -73,7 +73,7 @@ class IndianAgriExamApp extends StatelessWidget {
     final displayProvider = Provider.of<DisplayModeProvider>(context);
 
     return MaterialApp(
-      title: 'IndianAgriExam',
+      title: 'Indianagriexam.com',
       debugShowCheckedModeBanner: false,
       theme: displayProvider.themeData,
       darkTheme: AppTheme.darkTheme,

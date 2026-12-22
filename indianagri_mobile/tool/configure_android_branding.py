@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+"""Configure AndroidManifest.xml, launcher icons, and native white splash screen."""
+
+import os
+import re
+import shutil
+from PIL import Image, ImageDraw
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LOGO_PATH = os.path.join(ROOT, "assets", "images", "indianagri_logo.jpg")
+ANDROID_MAIN = os.path.join(ROOT, "android", "app", "src", "main")
+MANIFEST_PATH = os.path.join(ANDROID_MAIN, "AndroidManifest.xml")
+RES_DIR = os.path.join(ANDROID_MAIN, "res")
+
+
+def patch_manifest() -> None:
+    with open(MANIFEST_PATH, "r", encoding="utf-8") as f:
+        content = f.read()
+
+    # Add required network permissions if absent.
+    if "android.permission.INTERNET" not in content:
+        content = content.replace(
+            "<application",
+            '<uses-permission android:name="android.permission.INTERNET" />\n'
+            '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n'
+            "    <application",
+        )
+
+    # Set launcher display name cleanly from indianagri_mobile -> Indianagriexam.
+    content = re.sub(
+        r'android:label="[^"]*"',
+        'android:label="Indianagriexam"',
+        content,
+        count=1,
+    )
+
+    if "usesCleartextTraffic" not in content:
+        content = content.replace(
+            "<application",
+            '<application android:usesCleartextTraffic="true"',
+        )
+
+    with open(MANIFEST_PATH, "w", encoding="utf-8") as f:
+        f.write(content)
+
+
+def patch_gradle_settings() -> None:
+    for rel in ("android/settings.gradle.kts", "android/settings.gradle"):
+        path = os.path.join(ROOT, rel)
+        if not os.path.exists(path):
+            continue
+        with open(path, "r", encoding="utf-8") as f:
+            txt = f.read()
+        if "google()" not in txt:
+            txt = txt.replace("repositories {", "repositories {\n        google()\n        mavenCentral()")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(txt)
+
+
+def make_square_white_logo(logo: Image.Image, size: int, padding_ratio: float = 0.08) -> Image.Image:
+    canvas = Image.new("RGBA", (size, size), (255, 255, 255, 255))
+    inner = max(1, int(size * (1.0 - 2.0 * padding_ratio)))
+    fitted = logo.copy()
+    fitted.thumbnail((inner, inner), Image.Resampling.LANCZOS)
+    offset = ((size - fitted.width) // 2, (size - fitted.height) // 2)
+    canvas.paste(fitted, offset, fitted if fitted.mode == "RGBA" else None)
+    return canvas
+
+
+def make_round_icon(square_img: Image.Image) -> Image.Image:
+    size = square_img.width
+    mask = Image.new("L", (size, size), 0)
+    draw = ImageDraw.Draw(mask)
+    draw.ellipse((0, 0, size - 1, size - 1), fill=255)
+    out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    out.paste(square_img, (0, 0), mask)
+    return out
+
+
+def generate_launcher_icons_and_splash() -> None:
+    if not os.path.exists(LOGO_PATH):
+        raise FileNotFoundError(f"Logo missing at {LOGO_PATH}")
+
+    logo = Image.open(LOGO_PATH).convert("RGBA")
+
+    # 1. Generate legacy + density mipmaps.
+    densities = {
+        "mipmap-mdpi": 48,
+        "mipmap-hdpi": 72,
+        "mipmap-xhdpi": 96,
+        "mipmap-xxhdpi": 144,
+        "mipmap-xxxhdpi": 192,
+    }
+    for folder, px in densities.items():
+        d_path = os.path.join(RES_DIR, folder)
+        os.makedirs(d_path, exist_ok=True)
+        sq = make_square_white_logo(logo, px, padding_ratio=0.06)
+        sq.save(os.path.join(d_path, "ic_launcher.png"), "PNG")
+        make_round_icon(sq).save(os.path.join(d_path, "ic_launcher_round.png"), "PNG")
+
+    # 2. Configure clean Adaptive Icon (API 26+) with safe padding so launcher masks never clip the logo.
+    anydpi = os.path.join(RES_DIR, "mipmap-anydpi-v26")
+    os.makedirs(anydpi, exist_ok=True)
+    adaptive_fg = make_square_white_logo(logo, 432, padding_ratio=0.18)
+    adaptive_fg.save(os.path.join(RES_DIR, "mipmap-xxxhdpi", "ic_launcher_foreground.png"), "PNG")
+
+    values_dir = os.path.join(RES_DIR, "values")
+    os.makedirs(values_dir, exist_ok=True)
+    with open(os.path.join(values_dir, "ic_launcher_background.xml"), "w", encoding="utf-8") as f:
+        f.write('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#FFFFFF</color>\n</resources>\n')
+
+    adaptive_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '    <background android:drawable="@color/ic_launcher_background"/>\n'
+        '    <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n'
+        '</adaptive-icon>\n'
+    )
+    for xml_name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+        with open(os.path.join(anydpi, xml_name), "w", encoding="utf-8") as f:
+            f.write(adaptive_xml)
+
+    # 3. Configure clean pure-white native launch splash screen + centered official logo.
+    drawable_dir = os.path.join(RES_DIR, "drawable")
+    os.makedirs(drawable_dir, exist_ok=True)
+    splash_logo = make_square_white_logo(logo, 600, padding_ratio=0.04)
+    splash_logo.save(os.path.join(drawable_dir, "splash_logo.png"), "PNG")
+
+    launch_bg_xml = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '    <item android:drawable="@android:color/white" />\n'
+        '    <item>\n'
+        '        <bitmap\n'
+        '            android:gravity="center"\n'
+        '            android:src="@drawable/splash_logo" />\n'
+        '    </item>\n'
+        '</layer-list>\n'
+    )
+    for d in ("drawable", "drawable-v21"):
+        ddir = os.path.join(RES_DIR, d)
+        os.makedirs(ddir, exist_ok=True)
+        with open(os.path.join(ddir, "launch_background.xml"), "w", encoding="utf-8") as f:
+            f.write(launch_bg_xml)
+
+    # Ensure dark-mode native launch screen also opens on clean white + official logo.
+    night_styles = os.path.join(RES_DIR, "values-night", "styles.xml")
+    if os.path.exists(night_styles):
+        with open(night_styles, "r", encoding="utf-8") as f:
+            st = f.read()
+        st = st.replace("@android:color/black", "@android:color/white")
+        with open(night_styles, "w", encoding="utf-8") as f:
+            f.write(st)
+
+
+if __name__ == "__main__":
+    patch_manifest()
+    patch_gradle_settings()
+    generate_launcher_icons_and_splash()
+    print("Android branding, launcher icons, and splash configured cleanly.")

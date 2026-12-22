@@ -295,7 +295,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     if (_errorMessage != null && _summary == null) {
       return Scaffold(
         backgroundColor: canvasBg,
-        appBar: AppBar(title: const Text('IndianAgriExam')),
+        appBar: AppBar(title: const Text('Indianagriexam.com')),
         body: ErrorStateView(
           message: _errorMessage!,
           onRetry: () {
@@ -531,11 +531,11 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  'IndianAgriExam',
+                                  'Indianagriexam.com',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: screenWidth < 360 ? 16 : 18,
+                                    fontSize: screenWidth < 360 ? 15 : 16.5,
                                     fontWeight: FontWeight.w800,
                                     color: isDark ? const Color(0xFF4ADE80) : _forestGreen,
                                     letterSpacing: -0.3,

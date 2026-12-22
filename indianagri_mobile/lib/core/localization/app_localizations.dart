@@ -16,7 +16,7 @@ class AppLocalizations {
 
   static final Map<String, Map<String, String>> _localizedValues = {
     'en': {
-      'appName': 'IndianAgriExam',
+      'appName': 'Indianagriexam.com',
       'tagline': 'India\'s #1 Agricultural Examination Preparation Portal',
       'login': 'Log In',
       'register': 'Sign Up',

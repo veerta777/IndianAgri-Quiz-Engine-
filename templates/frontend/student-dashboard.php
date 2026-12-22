@@ -129,7 +129,7 @@ $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_pla
 						<img src="<?php echo esc_url( IAQ_PLUGIN_URL . 'assets/images/indianagri-logo.jpg' ); ?>" alt="IndianAgriExam.com" class="iaq-brand-logo-img" />
 					</div>
 					<div class="iaq-logo-text-block">
-						<span class="iaq-logo-site-title">IndianAgriExam.com</span>
+						<span class="iaq-logo-site-title">Indianagriexam.com</span>
 						<span class="iaq-logo-site-sub"><?php esc_html_e( "Let's Learn and Grow Together", 'indianagri-quiz-engine' ); ?></span>
 					</div>
 				</div>
