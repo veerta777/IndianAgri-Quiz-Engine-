@@ -177,7 +177,13 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       const PracticeSetsScreen(),
       const MockTestsScreen(),
       _buildLearningView(),
-      const ProfileScreen(),
+      ProfileScreen(
+        onBackPressed: () {
+          setState(() {
+            _currentNavIndex = 0;
+          });
+        },
+      ),
     ];
 
     return Scaffold(
@@ -232,6 +238,8 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                     });
                     if (idx == 0) {
                       _fetchDashboardSummary(forceRefresh: true);
+                      _fetchLiveSubscriptions();
+                    } else if (idx == 4) {
                       _fetchLiveSubscriptions();
                     }
                   },

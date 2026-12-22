@@ -66,7 +66,7 @@ class DisplayModeToggle extends StatelessWidget {
     // Full 3-way segmented selector (Profile / Settings)
     final surfaceBg = AppColors.isDark(context)
         ? AppColors.backgroundDark
-        : (AppColors.isStudy(context) ? AppColors.studyTintBg : const Color(0xFFF1F5F9));
+        : AppColors.studyTintBg;
 
     return Container(
       padding: const EdgeInsets.all(4),
