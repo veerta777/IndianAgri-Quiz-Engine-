@@ -221,38 +221,57 @@ class _LoginScreenState extends State<LoginScreen> {
         bottom: false,
         child: LayoutBuilder(
           builder: (context, constraints) {
+            final viewportH = constraints.maxHeight;
+            final logoH = (viewportH * 0.125).clamp(66.0, 96.0);
+            final heroH = (viewportH * 0.175).clamp(102.0, 134.0);
+            final footerH = (viewportH * 0.08).clamp(40.0, 62.0);
+
             return SingleChildScrollView(
+              physics: const ClampingScrollPhysics(),
               child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                constraints: BoxConstraints(minHeight: viewportH),
                 child: IntrinsicHeight(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Top controls + Logo + Welcome Hero Stack
+                      // Top controls overlaid cleanly + Logo + Welcome Hero Stack
                       _buildTopBrandAndHero(
                         context: context,
                         screenWidth: screenWidth,
+                        logoHeight: logoH,
+                        heroHeight: heroH,
                         canvasBg: canvasBg,
                         isDark: isDark,
                         textPrimary: textPrimary,
                       ),
 
-                      // Overlapping Rounded White Login Card
+                      // Overlapping Premium Login Card
                       Transform.translate(
-                        offset: const Offset(0, -18),
+                        offset: const Offset(0, -16),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           child: Container(
-                            padding: const EdgeInsets.fromLTRB(18, 22, 18, 22),
+                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
                             decoration: BoxDecoration(
                               color: surfaceBg,
                               borderRadius: BorderRadius.circular(24),
-                              border: Border.all(color: borderClr),
+                              border: Border.all(
+                                color: isDark
+                                    ? borderClr
+                                    : const Color(0xFFD9EAE0),
+                                width: 1.1,
+                              ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.black.withOpacity(isDark ? 0.25 : 0.08),
-                                  blurRadius: 22,
-                                  offset: const Offset(0, 8),
+                                  color: const Color(0xFF08783F).withOpacity(isDark ? 0.14 : 0.07),
+                                  blurRadius: 24,
+                                  spreadRadius: 1,
+                                  offset: const Offset(0, 10),
+                                ),
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(isDark ? 0.25 : 0.04),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 3),
                                 ),
                               ],
                             ),
@@ -270,6 +289,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     borderClr: borderClr,
                                     textPrimary: textPrimary,
                                     textSecondary: textSecondary,
+                                    isDark: isDark,
                                     validator: (val) {
                                       if (val == null || val.trim().isEmpty) {
                                         return 'Please enter your username or registered email.';
@@ -277,7 +297,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                       return null;
                                     },
                                   ),
-                                  const SizedBox(height: 14),
+                                  const SizedBox(height: 10),
 
                                   _buildLabeledField(
                                     label: 'Password',
@@ -289,11 +309,14 @@ class _LoginScreenState extends State<LoginScreen> {
                                     borderClr: borderClr,
                                     textPrimary: textPrimary,
                                     textSecondary: textSecondary,
+                                    isDark: isDark,
                                     suffixWidget: IconButton(
+                                      padding: EdgeInsets.zero,
+                                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                                       icon: Icon(
                                         _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
                                         color: textSecondary,
-                                        size: 20,
+                                        size: 19,
                                       ),
                                       onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                                     ),
@@ -304,7 +327,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                       return null;
                                     },
                                   ),
-                                  const SizedBox(height: 10),
+                                  const SizedBox(height: 8),
 
                                   // Remember Me + Forgot Password?
                                   Row(
@@ -313,13 +336,13 @@ class _LoginScreenState extends State<LoginScreen> {
                                         onTap: () => setState(() => _rememberMe = !_rememberMe),
                                         borderRadius: BorderRadius.circular(6),
                                         child: Padding(
-                                          padding: const EdgeInsets.symmetric(vertical: 4),
+                                          padding: const EdgeInsets.symmetric(vertical: 2),
                                           child: Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               Container(
-                                                width: 19,
-                                                height: 19,
+                                                width: 18,
+                                                height: 18,
                                                 decoration: BoxDecoration(
                                                   color: _rememberMe ? _forestGreen : Colors.transparent,
                                                   borderRadius: BorderRadius.circular(5),
@@ -329,14 +352,14 @@ class _LoginScreenState extends State<LoginScreen> {
                                                   ),
                                                 ),
                                                 child: _rememberMe
-                                                    ? const Icon(Icons.check_rounded, size: 14, color: Colors.white)
+                                                    ? const Icon(Icons.check_rounded, size: 13, color: Colors.white)
                                                     : null,
                                               ),
-                                              const SizedBox(width: 8),
+                                              const SizedBox(width: 7),
                                               Text(
                                                 'Remember Me',
                                                 style: TextStyle(
-                                                  fontSize: 13,
+                                                  fontSize: 12.5,
                                                   fontWeight: FontWeight.w500,
                                                   color: textPrimary,
                                                 ),
@@ -354,7 +377,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                           );
                                         },
                                         style: TextButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                                           minimumSize: Size.zero,
                                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                         ),
@@ -363,7 +386,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                           style: TextStyle(
                                             color: isDark ? const Color(0xFF4ADE80) : _forestGreen,
                                             fontWeight: FontWeight.w600,
-                                            fontSize: 13,
+                                            fontSize: 12.5,
                                             decoration: TextDecoration.underline,
                                             decorationColor: isDark ? const Color(0xFF4ADE80) : _forestGreen,
                                           ),
@@ -371,49 +394,71 @@ class _LoginScreenState extends State<LoginScreen> {
                                       ),
                                     ],
                                   ),
-                                  const SizedBox(height: 18),
+                                  const SizedBox(height: 12),
 
-                                  // Green Pill Log In Button
-                                  SizedBox(
-                                    height: 52,
-                                    child: ElevatedButton(
-                                      onPressed: (auth.isLoading || auth.isGoogleLoading) ? null : _handleLogin,
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: _forestGreen,
-                                        foregroundColor: Colors.white,
-                                        elevation: 3,
-                                        shadowColor: _forestGreen.withOpacity(0.35),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(28),
+                                  // Premium Gradient Log In Pill Button
+                                  Container(
+                                    height: 48,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(26),
+                                      gradient: (auth.isLoading || auth.isGoogleLoading)
+                                          ? null
+                                          : const LinearGradient(
+                                              begin: Alignment.topLeft,
+                                              end: Alignment.bottomRight,
+                                              colors: [Color(0xFF0A8E4B), Color(0xFF066334)],
+                                            ),
+                                      color: (auth.isLoading || auth.isGoogleLoading)
+                                          ? _forestGreen.withOpacity(0.55)
+                                          : null,
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: _forestGreen.withOpacity(0.28),
+                                          blurRadius: 12,
+                                          offset: const Offset(0, 5),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Material(
+                                      color: Colors.transparent,
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(26),
+                                        onTap: (auth.isLoading || auth.isGoogleLoading) ? null : _handleLogin,
+                                        child: Center(
+                                          child: auth.isLoading
+                                              ? const SizedBox(
+                                                  width: 21,
+                                                  height: 21,
+                                                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                                                )
+                                              : const Row(
+                                                  mainAxisAlignment: MainAxisAlignment.center,
+                                                  children: [
+                                                    Icon(Icons.login_rounded, size: 19, color: Colors.white),
+                                                    SizedBox(width: 8),
+                                                    Text(
+                                                      'Log In',
+                                                      style: TextStyle(
+                                                        fontSize: 16,
+                                                        fontWeight: FontWeight.w700,
+                                                        color: Colors.white,
+                                                        letterSpacing: 0.2,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
                                         ),
                                       ),
-                                      child: auth.isLoading
-                                          ? const SizedBox(
-                                              width: 22,
-                                              height: 22,
-                                              child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
-                                            )
-                                          : const Row(
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              children: [
-                                                Icon(Icons.login_rounded, size: 20),
-                                                SizedBox(width: 8),
-                                                Text(
-                                                  'Log In',
-                                                  style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w700),
-                                                ),
-                                              ],
-                                            ),
                                     ),
                                   ),
-                                  const SizedBox(height: 16),
+                                  const SizedBox(height: 12),
 
                                   // OR Divider + Continue with Google
                                   GoogleSignInSection(
                                     isLoading: auth.isGoogleLoading,
                                     onPressed: auth.isLoading ? null : _handleGoogleLogin,
                                   ),
-                                  const SizedBox(height: 18),
+                                  const SizedBox(height: 12),
 
                                   // Registration Prompt
                                   Row(
@@ -421,7 +466,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     children: [
                                       Text(
                                         "Don't have an account? ",
-                                        style: TextStyle(fontSize: 13.5, color: textPrimary),
+                                        style: TextStyle(fontSize: 13, color: textPrimary),
                                       ),
                                       GestureDetector(
                                         onTap: () {
@@ -435,7 +480,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                           style: TextStyle(
                                             color: isDark ? const Color(0xFF4ADE80) : _forestGreen,
                                             fontWeight: FontWeight.w700,
-                                            fontSize: 13.5,
+                                            fontSize: 13,
                                             decoration: TextDecoration.underline,
                                             decorationColor: isDark ? const Color(0xFF4ADE80) : _forestGreen,
                                           ),
@@ -463,7 +508,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 iconColor: _forestGreen,
                               ),
                             ),
-                            Container(width: 1, height: 28, color: borderClr),
+                            Container(width: 1, height: 24, color: borderClr),
                             Expanded(
                               child: _buildTrustItem(
                                 icon: Icons.gpp_good_rounded,
@@ -472,7 +517,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 iconColor: _forestGreen,
                               ),
                             ),
-                            Container(width: 1, height: 28, color: borderClr),
+                            Container(width: 1, height: 24, color: borderClr),
                             Expanded(
                               child: _buildTrustItem(
                                 icon: Icons.lock_rounded,
@@ -486,11 +531,11 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
 
                       const Spacer(),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 6),
 
                       // Rolling Green Hills Farm Footer Illustration
                       SizedBox(
-                        height: 82,
+                        height: footerH,
                         width: double.infinity,
                         child: CustomPaint(painter: _FarmLandscapePainter()),
                       ),
@@ -508,57 +553,74 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget _buildTopBrandAndHero({
     required BuildContext context,
     required double screenWidth,
+    required double logoHeight,
+    required double heroHeight,
     required Color canvasBg,
     required bool isDark,
     required Color textPrimary,
   }) {
     return Container(
-      color: canvasBg,
+      decoration: BoxDecoration(
+        gradient: isDark
+            ? null
+            : LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: const [0.0, 0.45, 1.0],
+                colors: [const Color(0xFFF2FAF5), canvasBg, canvasBg],
+              ),
+        color: isDark ? canvasBg : null,
+      ),
       child: Column(
         children: [
-          // Top utility strip (Server Endpoint + Language Toggle) with prominent central logo below
+          // Brand logo header with utility controls positioned at top corners (saves 44px vertical height!)
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 4, 14, 0),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            padding: const EdgeInsets.fromLTRB(6, 4, 10, 2),
+            child: Stack(
+              alignment: Alignment.center,
               children: [
-                IconButton(
-                  icon: Icon(Icons.dns_outlined, size: 20, color: AppColors.textSecondaryOf(context)),
-                  tooltip: 'Server Connection',
-                  onPressed: _showServerConfigDialog,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 54),
+                  child: Container(
+                    height: logoHeight,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: isDark
+                        ? BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                          )
+                        : null,
+                    child: Image.asset(
+                      'assets/images/indianagri_logo.jpg',
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => const Center(
+                        child: Icon(Icons.school, size: 48, color: _forestGreen),
+                      ),
+                    ),
+                  ),
                 ),
-                const LanguageToggle(),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  child: IconButton(
+                    icon: Icon(Icons.dns_outlined, size: 19, color: AppColors.textSecondaryOf(context)),
+                    tooltip: 'Server Connection',
+                    onPressed: _showServerConfigDialog,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+                const Positioned(
+                  right: 0,
+                  top: 2,
+                  child: LanguageToggle(),
+                ),
               ],
             ),
           ),
 
-          // Full Official Brand Logo Mark + Title + Tagline
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Container(
-              height: screenWidth < 360 ? 120 : 138,
-              padding: const EdgeInsets.all(6),
-              decoration: isDark
-                  ? BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(18),
-                    )
-                  : null,
-              child: Image.asset(
-                'assets/images/indianagri_logo.jpg',
-                fit: BoxFit.contain,
-                errorBuilder: (_, __, ___) => const Center(
-                  child: Icon(Icons.school, size: 60, color: _forestGreen),
-                ),
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 6),
-
           // Hero Welcome Banner ("Welcome Back!" left + Student holding books right)
           SizedBox(
-            height: screenWidth < 360 ? 152 : 168,
+            height: heroHeight,
             width: double.infinity,
             child: Stack(
               fit: StackFit.expand,
@@ -580,11 +642,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     gradient: LinearGradient(
                       begin: Alignment.centerLeft,
                       end: Alignment.centerRight,
-                      stops: const [0.0, 0.42, 0.60, 1.0],
+                      stops: const [0.0, 0.42, 0.62, 1.0],
                       colors: [
                         canvasBg,
                         canvasBg.withOpacity(0.95),
-                        canvasBg.withOpacity(isDark ? 0.45 : 0.25),
+                        canvasBg.withOpacity(isDark ? 0.45 : 0.22),
                         canvasBg.withOpacity(isDark ? 0.22 : 0.0),
                       ],
                     ),
@@ -593,7 +655,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 Align(
                   alignment: Alignment.topCenter,
                   child: Container(
-                    height: 28,
+                    height: 20,
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         begin: Alignment.topCenter,
@@ -604,7 +666,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 16, 26),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 16, 18),
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: SizedBox(
@@ -618,29 +680,29 @@ class _LoginScreenState extends State<LoginScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: screenWidth < 360 ? 21 : 23.5,
+                              fontSize: screenWidth < 360 ? 20 : 22,
                               fontWeight: FontWeight.w800,
                               color: isDark ? const Color(0xFF4ADE80) : _forestGreenDark,
                               letterSpacing: -0.4,
                               height: 1.15,
                             ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 4),
                           Text(
                             'Sign in to continue\nyour learning journey',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 13.5,
+                              fontSize: 12.5,
                               fontWeight: FontWeight.w500,
                               color: textPrimary,
-                              height: 1.32,
+                              height: 1.28,
                             ),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 6),
                           SizedBox(
-                            width: 118,
-                            height: 8,
+                            width: 110,
+                            height: 7,
                             child: CustomPaint(painter: _LoginSwoopPainter()),
                           ),
                         ],
@@ -665,22 +727,34 @@ class _LoginScreenState extends State<LoginScreen> {
     required Color borderClr,
     required Color textPrimary,
     required Color textSecondary,
+    required bool isDark,
     bool obscureText = false,
     Widget? suffixWidget,
     String? Function(String?)? validator,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: surfaceBg,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderClr, width: 1.2),
+        color: isDark ? surfaceBg : const Color(0xFFFAFDFB),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isDark ? borderClr : const Color(0xFFD5E3DA),
+          width: 1.2,
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Icon(prefixIcon, color: _forestGreen, size: 22),
-          const SizedBox(width: 12),
+          Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E293B) : const Color(0xFFEAF5EE),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(prefixIcon, color: _forestGreen, size: 18),
+          ),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -689,27 +763,26 @@ class _LoginScreenState extends State<LoginScreen> {
                 Text(
                   label,
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: 11,
                     fontWeight: FontWeight.w600,
                     color: textSecondary,
-                    height: 1.2,
+                    height: 1.15,
                   ),
                 ),
-                const SizedBox(height: 2),
                 TextFormField(
                   controller: controller,
                   obscureText: obscureText,
                   validator: validator,
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: 13.5,
                     color: textPrimary,
                     fontWeight: FontWeight.w500,
-                    height: 1.3,
+                    height: 1.25,
                   ),
                   decoration: InputDecoration(
                     hintText: hint,
                     hintStyle: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 13,
                       color: textSecondary.withOpacity(0.75),
                       fontWeight: FontWeight.w400,
                     ),
@@ -720,7 +793,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     focusedErrorBorder: InputBorder.none,
                     isDense: true,
                     filled: false,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 4),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 3),
                   ),
                 ),
               ],

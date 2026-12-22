@@ -28,9 +28,9 @@ class GoogleSignInSection extends StatelessWidget {
           children: [
             Expanded(child: Divider(color: dividerClr, thickness: 1)),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 3),
                 decoration: BoxDecoration(
                   color: isDark ? const Color(0xFF1E293B) : const Color(0xFFEAF5EE),
                   borderRadius: BorderRadius.circular(14),
@@ -38,7 +38,7 @@ class GoogleSignInSection extends StatelessWidget {
                 child: Text(
                   'OR',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11.5,
                     fontWeight: FontWeight.w700,
                     color: isDark ? Colors.white70 : const Color(0xFF1F2937),
                     letterSpacing: 0.4,
@@ -49,19 +49,20 @@ class GoogleSignInSection extends StatelessWidget {
             Expanded(child: Divider(color: dividerClr, thickness: 1)),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 11),
 
         // Continue with Google Outlined Pill Button
         SizedBox(
-          height: 50,
+          height: 46,
           child: OutlinedButton(
             onPressed: isLoading ? null : onPressed,
             style: OutlinedButton.styleFrom(
               backgroundColor: surfaceBg,
               foregroundColor: textPrimary,
               side: BorderSide(color: borderClr, width: 1.3),
+              elevation: 0,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(28),
+                borderRadius: BorderRadius.circular(26),
               ),
             ),
             child: isLoading
@@ -91,15 +92,15 @@ class GoogleSignInSection extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       SizedBox(
-                        width: 22,
-                        height: 22,
+                        width: 20,
+                        height: 20,
                         child: CustomPaint(painter: _GoogleLogoPainter()),
                       ),
                       const SizedBox(width: 10),
                       Text(
                         'Continue with Google',
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: 14.5,
                           fontWeight: FontWeight.w700,
                           color: textPrimary,
                         ),
