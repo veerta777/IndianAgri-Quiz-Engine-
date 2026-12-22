@@ -72,14 +72,32 @@ def patch_manifest() -> None:
 
 
 def patch_gradle_settings() -> None:
-    for rel in ("android/settings.gradle.kts", "android/settings.gradle"):
+    mirror_kts = 'maven { url = uri("https://maven-central.storage-download.googleapis.com/maven2") }'
+    mirror_groovy = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2' }"
+
+    for rel in (
+        "android/settings.gradle.kts",
+        "android/settings.gradle",
+        "android/build.gradle.kts",
+        "android/build.gradle",
+    ):
         path = os.path.join(ROOT, rel)
         if not os.path.exists(path):
             continue
         with open(path, "r", encoding="utf-8") as f:
             txt = f.read()
+
+        changed = False
         if "google()" not in txt:
             txt = txt.replace("repositories {", "repositories {\n        google()\n        mavenCentral()")
+            changed = True
+
+        mirror_line = mirror_kts if rel.endswith(".kts") else mirror_groovy
+        if "maven-central.storage-download.googleapis.com" not in txt and "repositories {" in txt:
+            txt = txt.replace("repositories {", f"repositories {{\n        {mirror_line}")
+            changed = True
+
+        if changed:
             with open(path, "w", encoding="utf-8") as f:
                 f.write(txt)
 
