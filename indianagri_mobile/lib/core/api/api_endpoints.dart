@@ -81,6 +81,8 @@ class ApiEndpoints {
   static String get subscriptionPlans => '$activeBaseUrl/subscriptions/plans';
   static String get mySubscriptions => '$activeBaseUrl/subscriptions/my-subscriptions';
   static String get checkoutUrl => '$activeBaseUrl/subscriptions/checkout-url';
+  static String get razorpayCreateOrder => '$activeBaseUrl/subscriptions/razorpay/create-order';
+  static String get razorpayVerify => '$activeBaseUrl/subscriptions/razorpay/verify';
 
   // 9. Mobile App Version & Updates
   static String appVersion([String? currentVer]) {

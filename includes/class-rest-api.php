@@ -512,6 +512,26 @@ class IAQ_Rest_Api {
 			)
 		);
 
+		register_rest_route(
+			self::NAMESPACE,
+			'/subscriptions/razorpay/create-order',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( __CLASS__, 'handle_razorpay_create_order' ),
+				'permission_callback' => array( __CLASS__, 'require_authenticated_student' ),
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/subscriptions/razorpay/verify',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( __CLASS__, 'handle_razorpay_verify_payment' ),
+				'permission_callback' => array( __CLASS__, 'require_authenticated_student' ),
+			)
+		);
+
 		// --- 9. Mobile App Version & Update Information ---
 		register_rest_route(
 			self::NAMESPACE,
@@ -2850,6 +2870,250 @@ class IAQ_Rest_Api {
 				'price'        => (float) $plan->price,
 				'currency'     => $plan->currency,
 				'checkout_url' => $checkout_url,
+			)
+		);
+	}
+
+	/**
+	 * Resolve Razorpay Key ID & Key Secret (IAQ Settings first, then WooCommerce Razorpay plugin fallback).
+	 *
+	 * @return array
+	 */
+	public static function get_razorpay_config() {
+		$settings = get_option( 'iaq_settings', array() );
+		if ( ! is_array( $settings ) ) {
+			$settings = array();
+		}
+
+		$key_id = ! empty( $settings['razorpay_key_id'] )
+			? trim( (string) $settings['razorpay_key_id'] )
+			: trim( (string) get_option( 'iaq_razorpay_key_id', '' ) );
+
+		$key_secret = ! empty( $settings['razorpay_key_secret'] )
+			? trim( (string) $settings['razorpay_key_secret'] )
+			: trim( (string) get_option( 'iaq_razorpay_key_secret', '' ) );
+
+		if ( empty( $key_id ) || empty( $key_secret ) ) {
+			$wc_rzp = get_option( 'woocommerce_razorpay_settings', array() );
+			if ( is_array( $wc_rzp ) ) {
+				if ( empty( $key_id ) && ! empty( $wc_rzp['key_id'] ) ) {
+					$key_id = trim( (string) $wc_rzp['key_id'] );
+				}
+				if ( empty( $key_secret ) && ! empty( $wc_rzp['key_secret'] ) ) {
+					$key_secret = trim( (string) $wc_rzp['key_secret'] );
+				}
+			}
+		}
+
+		return apply_filters(
+			'iaq_razorpay_config',
+			array(
+				'key_id'     => $key_id,
+				'key_secret' => $key_secret,
+			)
+		);
+	}
+
+	/**
+	 * Create a server-verified Razorpay Order for in-app mobile checkout.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function handle_razorpay_create_order( $request ) {
+		$user_id = get_current_user_id();
+		$plan_id = absint( $request->get_param( 'plan_id' ) );
+		$plan    = IAQ_Access_Control::get_plan( $plan_id );
+
+		if ( ! $plan || 'active' !== $plan->status ) {
+			return new WP_Error( 'not_found', __( 'Subscription plan not found or inactive.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+		}
+
+		$config = self::get_razorpay_config();
+		if ( empty( $config['key_id'] ) || empty( $config['key_secret'] ) ) {
+			return new WP_Error(
+				'razorpay_not_configured',
+				__( 'Razorpay API keys are not configured yet.', 'indianagri-quiz-engine' ),
+				array( 'status' => 503 )
+			);
+		}
+
+		$amount_paise = max( 100, (int) round( floatval( $plan->price ) * 100 ) );
+		$currency     = ! empty( $plan->currency ) ? strtoupper( sanitize_text_field( (string) $plan->currency ) ) : 'INR';
+		$receipt      = sprintf( 'iaq_u%d_p%d_%d', $user_id, $plan_id, time() );
+
+		$rzp_res = wp_remote_post(
+			'https://api.razorpay.com/v1/orders',
+			array(
+				'timeout' => 20,
+				'headers' => array(
+					'Authorization' => 'Basic ' . base64_encode( $config['key_id'] . ':' . $config['key_secret'] ),
+					'Content-Type'  => 'application/json',
+				),
+				'body'    => wp_json_encode(
+					array(
+						'amount'          => $amount_paise,
+						'currency'        => $currency,
+						'receipt'         => $receipt,
+						'payment_capture' => 1,
+						'notes'           => array(
+							'user_id'   => (string) $user_id,
+							'plan_id'   => (string) $plan_id,
+							'plan_name' => (string) $plan->name,
+							'source'    => 'indianagri_mobile',
+						),
+					)
+				),
+			)
+		);
+
+		if ( is_wp_error( $rzp_res ) ) {
+			return new WP_Error( 'razorpay_connection_error', $rzp_res->get_error_message(), array( 'status' => 502 ) );
+		}
+
+		$http_code = (int) wp_remote_retrieve_response_code( $rzp_res );
+		$rzp_body  = json_decode( (string) wp_remote_retrieve_body( $rzp_res ), true );
+
+		if ( $http_code < 200 || $http_code >= 300 || ! is_array( $rzp_body ) || empty( $rzp_body['id'] ) ) {
+			$err_desc = is_array( $rzp_body ) && isset( $rzp_body['error']['description'] )
+				? sanitize_text_field( (string) $rzp_body['error']['description'] )
+				: __( 'Unable to initialize Razorpay order.', 'indianagri-quiz-engine' );
+			return new WP_Error( 'razorpay_order_failed', $err_desc, array( 'status' => 502 ) );
+		}
+
+		$order_id = sanitize_text_field( (string) $rzp_body['id'] );
+		$t_key    = 'iaq_rzp_ord_' . substr( hash( 'sha256', $order_id ), 0, 32 );
+		set_transient(
+			$t_key,
+			array(
+				'user_id'      => (int) $user_id,
+				'plan_id'      => (int) $plan->id,
+				'amount_paise' => $amount_paise,
+				'currency'     => $currency,
+				'created_at'   => time(),
+			),
+			HOUR_IN_SECONDS
+		);
+
+		$user = get_userdata( $user_id );
+
+		return rest_ensure_response(
+			array(
+				'order_id'     => $order_id,
+				'key_id'       => $config['key_id'],
+				'amount_paise' => $amount_paise,
+				'currency'     => $currency,
+				'plan_id'      => (int) $plan->id,
+				'plan_name'    => (string) $plan->name,
+				'prefill'      => array(
+					'name'  => is_object( $user ) && ! empty( $user->display_name ) ? (string) $user->display_name : 'Student',
+					'email' => is_object( $user ) && ! empty( $user->user_email ) ? (string) $user->user_email : '',
+				),
+			)
+		);
+	}
+
+	/**
+	 * Verify Razorpay HMAC-SHA256 payment signature and activate student subscription immediately.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function handle_razorpay_verify_payment( $request ) {
+		$user_id             = get_current_user_id();
+		$razorpay_order_id   = sanitize_text_field( (string) $request->get_param( 'razorpay_order_id' ) );
+		$razorpay_payment_id = sanitize_text_field( (string) $request->get_param( 'razorpay_payment_id' ) );
+		$razorpay_signature  = sanitize_text_field( (string) $request->get_param( 'razorpay_signature' ) );
+		$requested_plan_id   = absint( $request->get_param( 'plan_id' ) );
+
+		if ( empty( $razorpay_order_id ) || empty( $razorpay_payment_id ) || empty( $razorpay_signature ) ) {
+			return new WP_Error( 'missing_payment_proof', __( 'Missing Razorpay payment confirmation fields.', 'indianagri-quiz-engine' ), array( 'status' => 400 ) );
+		}
+
+		$config = self::get_razorpay_config();
+		if ( empty( $config['key_secret'] ) ) {
+			return new WP_Error( 'razorpay_not_configured', __( 'Razorpay Key Secret is missing on server.', 'indianagri-quiz-engine' ), array( 'status' => 503 ) );
+		}
+
+		$t_key      = 'iaq_rzp_ord_' . substr( hash( 'sha256', $razorpay_order_id ), 0, 32 );
+		$order_meta = get_transient( $t_key );
+		if ( ! is_array( $order_meta ) || empty( $order_meta['user_id'] ) || empty( $order_meta['plan_id'] ) ) {
+			return new WP_Error( 'razorpay_order_expired', __( 'Payment order session expired or already processed.', 'indianagri-quiz-engine' ), array( 'status' => 410 ) );
+		}
+
+		if ( (int) $order_meta['user_id'] !== (int) $user_id ) {
+			return new WP_Error( 'razorpay_user_mismatch', __( 'Payment order does not belong to the signed-in student.', 'indianagri-quiz-engine' ), array( 'status' => 403 ) );
+		}
+
+		$expected_signature = hash_hmac( 'sha256', $razorpay_order_id . '|' . $razorpay_payment_id, $config['key_secret'] );
+		if ( ! hash_equals( $expected_signature, $razorpay_signature ) ) {
+			return new WP_Error( 'invalid_razorpay_signature', __( 'Payment signature verification failed.', 'indianagri-quiz-engine' ), array( 'status' => 403 ) );
+		}
+
+		$plan_id = $requested_plan_id > 0 ? $requested_plan_id : (int) $order_meta['plan_id'];
+		if ( (int) $order_meta['plan_id'] !== $plan_id ) {
+			return new WP_Error( 'razorpay_plan_mismatch', __( 'Subscription plan mismatch detected.', 'indianagri-quiz-engine' ), array( 'status' => 403 ) );
+		}
+
+		$plan = IAQ_Access_Control::get_plan( $plan_id );
+		if ( ! $plan ) {
+			return new WP_Error( 'invalid_plan', __( 'Subscription plan does not exist.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+		}
+
+		// Consume order session once so it cannot be replayed.
+		delete_transient( $t_key );
+
+		// Record WooCommerce Order (if WooCommerce is active) while preventing double-provisioning via hook guard.
+		$wc_order_id = null;
+		if ( function_exists( 'wc_create_order' ) ) {
+			try {
+				$order = wc_create_order( array( 'customer_id' => $user_id ) );
+				if ( $order && ! is_wp_error( $order ) ) {
+					if ( ! empty( $plan->wc_product_id ) && function_exists( 'wc_get_product' ) ) {
+						$product = wc_get_product( (int) $plan->wc_product_id );
+						if ( $product ) {
+							$order->add_product( $product, 1 );
+						}
+					}
+					$order->set_payment_method( 'razorpay' );
+					$order->set_payment_method_title( 'Razorpay (Mobile App)' );
+					$order->set_transaction_id( $razorpay_payment_id );
+					$order->update_meta_data( '_iaq_subscription_provisioned', 'yes' );
+					$order->update_meta_data( '_iaq_razorpay_order_id', $razorpay_order_id );
+					$order->update_meta_data( '_iaq_razorpay_payment_id', $razorpay_payment_id );
+					$order->calculate_totals();
+					$order->update_status(
+						'completed',
+						sprintf( 'In-App Razorpay payment verified (%s).', $razorpay_payment_id )
+					);
+					$wc_order_id = (int) $order->get_id();
+				}
+			} catch ( Exception $e ) {
+				$wc_order_id = null;
+			}
+		}
+
+		$grant_result = IAQ_Access_Control::grant_subscription(
+			$user_id,
+			$plan->id,
+			$wc_order_id,
+			sprintf( 'In-App Razorpay Payment %s (Order %s)', $razorpay_payment_id, $razorpay_order_id )
+		);
+
+		if ( is_wp_error( $grant_result ) ) {
+			return $grant_result;
+		}
+
+		$active = IAQ_Access_Control::get_user_active_subscriptions( $user_id );
+
+		return rest_ensure_response(
+			array(
+				'success'       => true,
+				'message'       => __( 'Payment verified and subscription activated!', 'indianagri-quiz-engine' ),
+				'plan_id'       => (int) $plan->id,
+				'plan_name'     => (string) $plan->name,
+				'wc_order_id'   => $wc_order_id,
+				'subscriptions' => $active,
 			)
 		);
 	}

@@ -50,6 +50,12 @@ $google_client_id          = isset( $settings['google_client_id'] ) ? $settings[
 $google_client_secret      = isset( $settings['google_client_secret'] ) ? $settings['google_client_secret'] : get_option( 'iaq_google_client_secret', '' );
 $google_auto_register      = isset( $settings['google_auto_register'] ) ? (int) $settings['google_auto_register'] : (int) get_option( 'iaq_google_auto_register', 1 );
 $google_redirect_uri       = rest_url( 'iaq/v1/auth/google/callback' );
+
+// Mobile Razorpay Payment Gateway Config
+$razorpay_key_id           = isset( $settings['razorpay_key_id'] ) ? $settings['razorpay_key_id'] : get_option( 'iaq_razorpay_key_id', '' );
+$razorpay_key_secret       = isset( $settings['razorpay_key_secret'] ) ? $settings['razorpay_key_secret'] : get_option( 'iaq_razorpay_key_secret', '' );
+$wc_razorpay_settings      = get_option( 'woocommerce_razorpay_settings', array() );
+$wc_razorpay_detected      = is_array( $wc_razorpay_settings ) && ! empty( $wc_razorpay_settings['key_id'] ) && ! empty( $wc_razorpay_settings['key_secret'] );
 ?>
 
 <div class="wrap iaq-admin-wrap">
@@ -347,6 +353,38 @@ $google_redirect_uri       = rest_url( 'iaq/v1/auth/google/callback' );
 					<span class="iaq-card-help" style="margin-left:26px;display:block;">
 						<?php esc_html_e( 'Existing accounts matching the student\'s Gmail address are matched automatically so subscriptions and progress stay intact.', 'indianagri-quiz-engine' ); ?>
 					</span>
+				</div>
+			</div>
+		</div>
+
+		<!-- Razorpay Payment Gateway (Mobile App In-App Checkout) -->
+		<div class="iaq-card" style="margin-bottom: 24px;">
+			<div class="iaq-card-header">
+				<h2><span class="dashicons dashicons-money-alt"></span> <?php esc_html_e( 'Razorpay In-App Payment Gateway (Mobile App)', 'indianagri-quiz-engine' ); ?></h2>
+			</div>
+			<div class="iaq-card-body">
+				<?php if ( $wc_razorpay_detected ) : ?>
+					<div style="background:#ECFDF5;border:1px solid #BBF7D0;color:#065F46;border-radius:8px;padding:10px 14px;margin-bottom:16px;font-size:13px;">
+						<strong><?php esc_html_e( 'WooCommerce Razorpay Keys Detected:', 'indianagri-quiz-engine' ); ?></strong>
+						<?php esc_html_e( 'Active Razorpay keys from your WooCommerce Razorpay plugin were found and will be used automatically if you leave the fields below blank.', 'indianagri-quiz-engine' ); ?>
+					</div>
+				<?php endif; ?>
+
+				<div class="iaq-form-grid-2">
+					<div class="iaq-form-group">
+						<label for="iaq-razorpay-key-id"><strong><?php esc_html_e( 'Razorpay Key ID', 'indianagri-quiz-engine' ); ?></strong></label>
+						<input type="text" name="razorpay_key_id" id="iaq-razorpay-key-id" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $razorpay_key_id ); ?>" placeholder="rzp_live_..." autocomplete="off">
+						<span class="iaq-card-help"><?php esc_html_e( 'From Razorpay Dashboard → Account & Settings → API Keys (optional if WooCommerce Razorpay is configured).', 'indianagri-quiz-engine' ); ?></span>
+					</div>
+
+					<div class="iaq-form-group">
+						<label for="iaq-razorpay-key-secret"><strong><?php esc_html_e( 'Razorpay Key Secret', 'indianagri-quiz-engine' ); ?></strong></label>
+						<div style="display:flex;gap:6px;">
+							<input type="password" name="razorpay_key_secret" id="iaq-razorpay-key-secret" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $razorpay_key_secret ); ?>" placeholder="Leave blank to reuse WooCommerce Razorpay secret" autocomplete="new-password">
+							<button type="button" class="button button-secondary" onclick="const inp=document.getElementById('iaq-razorpay-key-secret');inp.type=inp.type==='password'?'text':'password';this.textContent=inp.type==='password'?'Show':'Hide';"><?php esc_html_e( 'Show', 'indianagri-quiz-engine' ); ?></button>
+						</div>
+						<span class="iaq-card-help"><?php esc_html_e( 'Kept strictly on the server for order creation and HMAC-SHA256 payment signature verification.', 'indianagri-quiz-engine' ); ?></span>
+					</div>
 				</div>
 			</div>
 		</div>

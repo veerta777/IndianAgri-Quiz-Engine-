@@ -54,6 +54,19 @@ def patch_manifest() -> None:
         )
         content = content.replace("</activity>", deep_link_filter, 1)
 
+    # Allow Android 11+ UPI app discovery for native Razorpay UPI Intent flows.
+    if 'android:scheme="upi"' not in content and "</manifest>" in content:
+        upi_queries = (
+            "    <queries>\n"
+            "        <intent>\n"
+            '            <action android:name="android.intent.action.VIEW" />\n'
+            '            <data android:scheme="upi" />\n'
+            "        </intent>\n"
+            "    </queries>\n"
+            "</manifest>"
+        )
+        content = content.replace("</manifest>", upi_queries, 1)
+
     with open(MANIFEST_PATH, "w", encoding="utf-8") as f:
         f.write(content)
 
@@ -271,9 +284,44 @@ def configure_release_signing() -> None:
         print("Configured Groovy release signing in android/app/build.gradle.")
 
 
+def configure_razorpay_proguard() -> None:
+    """Create ProGuard rules for Razorpay release APK builds."""
+    app_dir = os.path.join(ROOT, "android", "app")
+    os.makedirs(app_dir, exist_ok=True)
+    proguard_path = os.path.join(app_dir, "proguard-rules.pro")
+    rules = (
+        "-keepattributes *Annotation*\n"
+        "-dontwarn com.razorpay.**\n"
+        "-dontwarn proguard.annotation.**\n"
+        "-keep class com.razorpay.** { *; }\n"
+        "-optimizations !method/inlining/\n"
+        "-keepclasseswithmembers class * {\n"
+        "    public void onPayment*(...);\n"
+        "}\n"
+    )
+    with open(proguard_path, "w", encoding="utf-8") as f:
+        f.write(rules)
+
+    kts_path = os.path.join(app_dir, "build.gradle.kts")
+    if os.path.exists(kts_path):
+        with open(kts_path, "r", encoding="utf-8") as f:
+            txt = f.read()
+        if "proguard-rules.pro" not in txt:
+            target = 'signingConfig = if (keystorePropertiesFile.exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")'
+            replacement = (
+                target
+                + '\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")'
+            )
+            if target in txt:
+                txt = txt.replace(target, replacement, 1)
+                with open(kts_path, "w", encoding="utf-8") as f:
+                    f.write(txt)
+
+
 if __name__ == "__main__":
     patch_manifest()
     patch_gradle_settings()
     generate_launcher_icons_and_splash()
     configure_release_signing()
-    print("Android branding, launcher icons, splash, and signing configured cleanly.")
+    configure_razorpay_proguard()
+    print("Android branding, launcher icons, splash, signing, and Razorpay ProGuard configured cleanly.")

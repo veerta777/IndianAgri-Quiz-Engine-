@@ -65,6 +65,8 @@ class Test_Rest_Api {
 			'/iaq/v1/learning/leaderboard',
 			'/iaq/v1/subscriptions/plans',
 			'/iaq/v1/subscriptions/checkout-url',
+			'/iaq/v1/subscriptions/razorpay/create-order',
+			'/iaq/v1/subscriptions/razorpay/verify',
 			'/iaq/v1/app/version',
 		);
 
@@ -563,12 +565,15 @@ class Test_Rest_Api {
 		$wpdb->insert(
 			$table_plans,
 			array(
-				'name'          => 'All-Access Annual Pass',
-				'slug'          => 'all-access-annual-rest',
-				'price'         => 1999.00,
-				'currency'      => 'INR',
-				'wc_product_id' => 999,
-				'status'        => 'active',
+				'name'           => 'All-Access Annual Pass',
+				'slug'           => 'all-access-annual-rest',
+				'price'          => 1999.00,
+				'currency'       => 'INR',
+				'duration_value' => 12,
+				'duration_unit'  => 'months',
+				'access_type'    => 'full_access',
+				'wc_product_id'  => 999,
+				'status'         => 'active',
 			)
 		);
 		$plan_id = (int) $wpdb->insert_id;
@@ -580,7 +585,70 @@ class Test_Rest_Api {
 		$data_checkout = $res_checkout->get_data();
 		assert( strpos( $data_checkout['checkout_url'], 'add-to-cart=999' ) !== false, 'Checkout URL missing WooCommerce cart param' );
 
-		echo "  [PASS] Subscription plans and WooCommerce checkout redirection verified\n";
+		// Razorpay In-App Checkout flow.
+		global $mock_wp_http_responses;
+		wp_set_current_user( 1 );
+		update_option( 'iaq_settings', array() );
+		delete_option( 'iaq_razorpay_key_id' );
+		delete_option( 'iaq_razorpay_key_secret' );
+		delete_option( 'woocommerce_razorpay_settings' );
+
+		$rzp_unconf_req = new WP_REST_Request( 'POST', '/iaq/v1/subscriptions/razorpay/create-order' );
+		$rzp_unconf_req->set_param( 'plan_id', $plan_id );
+		$rzp_unconf_res = IAQ_Rest_Api::handle_razorpay_create_order( $rzp_unconf_req );
+		assert( is_wp_error( $rzp_unconf_res ) && 'razorpay_not_configured' === $rzp_unconf_res->get_error_code(), 'Expected 503 when Razorpay keys missing' );
+
+		// Automatic fallback to WooCommerce Razorpay plugin settings.
+		update_option(
+			'woocommerce_razorpay_settings',
+			array(
+				'key_id'     => 'rzp_test_wc_key',
+				'key_secret' => 'wc_rzp_secret_123456',
+			)
+		);
+		$mock_wp_http_responses['https://api.razorpay.com/v1/orders'] = array(
+			'response' => array( 'code' => 200 ),
+			'body'     => wp_json_encode(
+				array(
+					'id'       => 'order_mock_rzp_001',
+					'amount'   => 199900,
+					'currency' => 'INR',
+				)
+			),
+		);
+
+		$rzp_ord_res = IAQ_Rest_Api::handle_razorpay_create_order( $rzp_unconf_req );
+		assert( ! is_wp_error( $rzp_ord_res ), 'Razorpay create-order returned WP_Error' );
+		$rzp_ord_data = $rzp_ord_res->get_data();
+		assert( 'order_mock_rzp_001' === $rzp_ord_data['order_id'] && 'rzp_test_wc_key' === $rzp_ord_data['key_id'], 'Razorpay order response mismatch' );
+		assert( 199900 === (int) $rzp_ord_data['amount_paise'] && ! array_key_exists( 'key_secret', $rzp_ord_data ), 'Razorpay amount mismatch or secret exposed!' );
+
+		// Bad HMAC signature must fail with 403.
+		$bad_ver_req = new WP_REST_Request( 'POST', '/iaq/v1/subscriptions/razorpay/verify' );
+		$bad_ver_req->set_param( 'plan_id', $plan_id );
+		$bad_ver_req->set_param( 'razorpay_order_id', 'order_mock_rzp_001' );
+		$bad_ver_req->set_param( 'razorpay_payment_id', 'pay_mock_001' );
+		$bad_ver_req->set_param( 'razorpay_signature', 'invalid_sig' );
+		$bad_ver_res = IAQ_Rest_Api::handle_razorpay_verify_payment( $bad_ver_req );
+		assert( is_wp_error( $bad_ver_res ) && 'invalid_razorpay_signature' === $bad_ver_res->get_error_code(), 'Invalid Razorpay signature was not rejected' );
+
+		// Valid HMAC signature must activate subscription immediately.
+		$valid_sig   = hash_hmac( 'sha256', 'order_mock_rzp_001|pay_mock_001', 'wc_rzp_secret_123456' );
+		$good_ver_req = new WP_REST_Request( 'POST', '/iaq/v1/subscriptions/razorpay/verify' );
+		$good_ver_req->set_param( 'plan_id', $plan_id );
+		$good_ver_req->set_param( 'razorpay_order_id', 'order_mock_rzp_001' );
+		$good_ver_req->set_param( 'razorpay_payment_id', 'pay_mock_001' );
+		$good_ver_req->set_param( 'razorpay_signature', $valid_sig );
+		$good_ver_res = IAQ_Rest_Api::handle_razorpay_verify_payment( $good_ver_req );
+		assert( ! is_wp_error( $good_ver_res ), 'Valid Razorpay verify returned WP_Error' );
+		$good_ver_data = $good_ver_res->get_data();
+		assert( ! empty( $good_ver_data['success'] ) && ! empty( $good_ver_data['subscriptions'] ), 'Verified Razorpay payment did not return active subscriptions' );
+
+		// Replay must fail (order transient consumed).
+		$replay_ver_res = IAQ_Rest_Api::handle_razorpay_verify_payment( $good_ver_req );
+		assert( is_wp_error( $replay_ver_res ) && 'razorpay_order_expired' === $replay_ver_res->get_error_code(), 'Razorpay verify was replayable after completion!' );
+
+		echo "  [PASS] Subscription plans, Razorpay order/HMAC verify, WooCommerce fallback, and checkout redirection verified\n";
 	}
 
 	private static function test_app_version_endpoint() {

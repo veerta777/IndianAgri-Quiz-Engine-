@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:razorpay_flutter/razorpay_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_endpoints.dart';
@@ -6,6 +8,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/utils/safe_parse.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/state_views.dart';
+import '../../auth/auth_provider.dart';
 
 class SubscriptionPlansScreen extends StatefulWidget {
   const SubscriptionPlansScreen({super.key});
@@ -22,10 +25,25 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
   int? _selectedPlanId;
   bool _isCheckingOut = false;
 
+  late final Razorpay _razorpay;
+  int? _pendingOrderPlanId;
+  String _pendingOrderId = '';
+  String _pendingPlanName = '';
+
   @override
   void initState() {
     super.initState();
+    _razorpay = Razorpay();
+    _razorpay.on(Razorpay.EVENT_PAYMENT_SUCCESS, _handleRazorpaySuccess);
+    _razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, _handleRazorpayError);
+    _razorpay.on(Razorpay.EVENT_EXTERNAL_WALLET, _handleExternalWallet);
     _fetchPlans();
+  }
+
+  @override
+  void dispose() {
+    _razorpay.clear();
+    super.dispose();
   }
 
   Future<void> _fetchPlans({bool forceRefresh = false}) async {
@@ -74,6 +92,72 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
     });
 
     try {
+      // Primary: Create server-verified Razorpay Order for seamless in-app payment.
+      final orderRes = await ApiClient.post(
+        ApiEndpoints.razorpayCreateOrder,
+        body: {'plan_id': planId},
+      );
+
+      if (orderRes is Map<String, dynamic> &&
+          orderRes['order_id'] != null &&
+          orderRes['key_id'] != null) {
+        _pendingOrderPlanId = planId;
+        _pendingOrderId = orderRes['order_id'].toString();
+        _pendingPlanName = (orderRes['plan_name'] ?? 'Premium Membership').toString();
+
+        final prefill = orderRes['prefill'] is Map
+            ? Map<String, dynamic>.from(orderRes['prefill'] as Map)
+            : <String, dynamic>{};
+
+        final options = {
+          'key': orderRes['key_id'].toString(),
+          'amount': SafeParse.toInt(orderRes['amount_paise']),
+          'currency': (orderRes['currency'] ?? 'INR').toString(),
+          'name': 'Indianagriexam.com',
+          'description': _pendingPlanName,
+          'order_id': _pendingOrderId,
+          'prefill': {
+            'name': (prefill['name'] ?? '').toString(),
+            'email': (prefill['email'] ?? '').toString(),
+          },
+          'theme': {'color': '#08783F'},
+        };
+
+        _razorpay.open(options);
+        return;
+      }
+
+      throw 'Invalid payment order response received from server.';
+    } on ApiException catch (e) {
+      // Fallback cleanly to WooCommerce browser checkout if Razorpay keys aren't configured yet.
+      if (e.statusCode == 503) {
+        await _launchWooCommerceFallback(planId);
+        return;
+      }
+      if (mounted) {
+        setState(() => _isCheckingOut = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.message),
+            backgroundColor: AppColors.incorrectRed,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isCheckingOut = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Payment initiation failed: $e'),
+            backgroundColor: AppColors.incorrectRed,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _launchWooCommerceFallback(int planId) async {
+    try {
       final res = await ApiClient.post(
         ApiEndpoints.checkoutUrl,
         body: {'plan_id': planId},
@@ -99,11 +183,108 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
       }
     } finally {
       if (mounted) {
-        setState(() {
-          _isCheckingOut = false;
-        });
+        setState(() => _isCheckingOut = false);
       }
     }
+  }
+
+  Future<void> _handleRazorpaySuccess(PaymentSuccessResponse response) async {
+    if (!mounted) return;
+    try {
+      final verifyRes = await ApiClient.post(
+        ApiEndpoints.razorpayVerify,
+        body: {
+          'plan_id': _pendingOrderPlanId ?? _selectedPlanId ?? 0,
+          'razorpay_order_id': response.orderId ?? _pendingOrderId,
+          'razorpay_payment_id': response.paymentId ?? '',
+          'razorpay_signature': response.signature ?? '',
+        },
+      );
+
+      ApiClient.clearCache();
+      await Provider.of<AuthProvider>(context, listen: false).checkInitialAuth();
+
+      if (!mounted) return;
+      setState(() => _isCheckingOut = false);
+
+      final planTitle = verifyRes is Map && verifyRes['plan_name'] != null
+          ? verifyRes['plan_name'].toString()
+          : (_pendingPlanName.isNotEmpty ? _pendingPlanName : 'Premium Access');
+
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+          title: const Row(
+            children: [
+              Icon(Icons.verified_rounded, color: AppColors.primary, size: 28),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Membership Activated!',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+          content: Text(
+            'Your payment is confirmed and "$planTitle" is now active on your account.',
+            style: const TextStyle(fontSize: 14, height: 1.45),
+          ),
+          actions: [
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+              ),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Start Learning'),
+            ),
+          ],
+        ),
+      );
+
+      if (mounted) {
+        Navigator.pop(context, true);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isCheckingOut = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Payment verification error: $e'),
+          backgroundColor: AppColors.incorrectRed,
+          duration: const Duration(seconds: 5),
+        ),
+      );
+    }
+  }
+
+  void _handleRazorpayError(PaymentFailureResponse response) {
+    if (!mounted) return;
+    setState(() => _isCheckingOut = false);
+    final msg = (response.message != null && response.message!.trim().isNotEmpty)
+        ? response.message!.trim()
+        : 'Payment was cancelled or could not be completed.';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: AppColors.incorrectRed,
+      ),
+    );
+  }
+
+  void _handleExternalWallet(ExternalWalletResponse response) {
+    if (!mounted) return;
+    final wallet = response.walletName ?? 'External wallet';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Redirecting to $wallet...'),
+        backgroundColor: AppColors.primary,
+      ),
+    );
   }
 
   String _formatDuration(int val, String unit) {

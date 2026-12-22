@@ -543,6 +543,9 @@ class IAQ_Admin {
 				'google_client_id'               => isset( $_POST['google_client_id'] ) ? sanitize_text_field( wp_unslash( $_POST['google_client_id'] ) ) : '',
 				'google_client_secret'           => isset( $_POST['google_client_secret'] ) ? sanitize_text_field( wp_unslash( $_POST['google_client_secret'] ) ) : '',
 				'google_auto_register'           => isset( $_POST['google_auto_register'] ) ? 1 : 0,
+				// Mobile Razorpay Payment Gateway Settings
+				'razorpay_key_id'                => isset( $_POST['razorpay_key_id'] ) ? sanitize_text_field( wp_unslash( $_POST['razorpay_key_id'] ) ) : '',
+				'razorpay_key_secret'            => isset( $_POST['razorpay_key_secret'] ) ? sanitize_text_field( wp_unslash( $_POST['razorpay_key_secret'] ) ) : '',
 			);
 
 			update_option( 'iaq_settings', $settings );
@@ -566,6 +569,8 @@ class IAQ_Admin {
 			update_option( 'iaq_google_client_id', $settings['google_client_id'] );
 			update_option( 'iaq_google_client_secret', $settings['google_client_secret'] );
 			update_option( 'iaq_google_auto_register', $settings['google_auto_register'] );
+			update_option( 'iaq_razorpay_key_id', $settings['razorpay_key_id'] );
+			update_option( 'iaq_razorpay_key_secret', $settings['razorpay_key_secret'] );
 
 			$this->add_notice( 'success', __( 'Plugin settings saved successfully.', 'indianagri-quiz-engine' ) );
 		}
