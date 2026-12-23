@@ -4,7 +4,9 @@ import '../../../core/api/api_endpoints.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_styles.dart';
 import '../../../core/utils/safe_parse.dart';
+import '../../../core/utils/series_folder_helper.dart';
 import '../../../core/widgets/language_toggle.dart';
+import '../../../core/widgets/series_folder_accordion.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../pyq/screens/pyq_screen.dart';
 import '../../quiz_cbt/screens/cbt_exam_screen.dart';
@@ -338,6 +340,7 @@ class _MockHierarchyScreenState extends State<MockHierarchyScreen> {
   List<dynamic> _universities = [];
   List<dynamic> _subjects = [];
   List<dynamic> _mockTests = [];
+  final Map<int, bool> _expandedFolders = {};
 
   @override
   void initState() {
@@ -493,7 +496,7 @@ class _MockHierarchyScreenState extends State<MockHierarchyScreen> {
           ],
           if (_mockTests.isNotEmpty) ...[
             const Text(
-              'Available Mock Test Papers (Mock 1..N)',
+              'Available Mock Test Papers',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
             ),
             const SizedBox(height: 4),
@@ -501,12 +504,44 @@ class _MockHierarchyScreenState extends State<MockHierarchyScreen> {
               'Official CBT Format • Timer • Negative Marking (-1.00)',
               style: TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
             ),
-            const SizedBox(height: 10),
-            ..._mockTests.map((m) => _buildMockTestItem(m)),
+            const SizedBox(height: 12),
+            ..._buildMockTestFolderWidgets(),
           ],
         ],
       ),
     );
+  }
+
+  List<Widget> _buildMockTestFolderWidgets() {
+    final folders = SeriesFolderHelper.groupIntoFolders(
+      _mockTests,
+      fallbackTitle: widget.categoryName,
+      singletonTitle: 'Other Mock Tests',
+      itemsKey: 'mock_tests',
+    );
+    return List.generate(folders.length, (idx) {
+      final folder = folders[idx];
+      final items = (folder['mock_tests'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>().toList();
+      int doneCount = 0;
+      for (final t in items) {
+        if (SafeParse.toBool(t['has_completed']) || t['attempt_status'] == 'completed') {
+          doneCount++;
+        }
+      }
+      final isOpen = _expandedFolders.containsKey(idx)
+          ? (_expandedFolders[idx] ?? true)
+          : (folders.length <= 1 || idx == 0);
+      return SeriesFolderAccordion(
+        title: (folder['title'] ?? widget.categoryName).toString(),
+        itemCount: items.length,
+        totalCount: items.length,
+        doneCount: doneCount,
+        itemLabel: 'Mock Test',
+        isExpanded: isOpen,
+        onToggle: () => setState(() => _expandedFolders[idx] = !isOpen),
+        children: items.map((m) => _buildMockTestItem(m)).toList(),
+      );
+    });
   }
 
   Widget _buildContextTile(dynamic rawItem, String kind) {
@@ -749,6 +784,7 @@ class _MockExamPapersScreenState extends State<MockExamPapersScreen> {
   bool _isLoading = true;
   String? _error;
   List<dynamic> _papers = [];
+  final Map<int, bool> _expandedFolders = {};
 
   @override
   void initState() {
@@ -855,104 +891,133 @@ class _MockExamPapersScreenState extends State<MockExamPapersScreen> {
       );
     }
 
+    final folders = SeriesFolderHelper.groupIntoFolders(
+      _papers,
+      fallbackTitle: widget.examName,
+      singletonTitle: 'Other Mock Tests',
+      itemsKey: 'mock_tests',
+    );
+
     return RefreshIndicator(
       onRefresh: () => _fetchPapers(forceRefresh: true),
-      child: ListView.builder(
+      child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        itemCount: _papers.length,
-        itemBuilder: (context, index) {
-        final raw = _papers[index];
-        if (raw is! Map) return const SizedBox.shrink();
-        final p = Map<String, dynamic>.from(raw);
-        final quizId = SafeParse.toInt(p['quiz_id'] ?? p['id']);
-        if (quizId <= 0) return const SizedBox.shrink();
-        final title = (p['title'] ?? 'Mock Test Paper ${index + 1}').toString();
-        final totalQ = SafeParse.toInt(p['total_questions'], 100);
-        final duration = SafeParse.toInt(p['duration_minutes'], 120);
-        final isLocked = SafeParse.toBool(p['is_locked']);
+        children: List.generate(folders.length, (idx) {
+          final folder = folders[idx];
+          final items = (folder['mock_tests'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>().toList();
+          int doneCount = 0;
+          for (final t in items) {
+            if (SafeParse.toBool(t['has_completed']) || t['attempt_status'] == 'completed') {
+              doneCount++;
+            }
+          }
+          final isOpen = _expandedFolders.containsKey(idx)
+              ? (_expandedFolders[idx] ?? true)
+              : (folders.length <= 1 || idx == 0);
+          return SeriesFolderAccordion(
+            title: (folder['title'] ?? widget.examName).toString(),
+            itemCount: items.length,
+            totalCount: items.length,
+            doneCount: doneCount,
+            itemLabel: 'Mock Test',
+            isExpanded: isOpen,
+            onToggle: () => setState(() => _expandedFolders[idx] = !isOpen),
+            children: items.asMap().entries.map((e) => _buildPaperItem(e.value, e.key)).toList(),
+          );
+        }),
+      ),
+    );
+  }
 
-        return Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          decoration: AppStyles.glassCardDecoration(context),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _buildPaperItem(Map<String, dynamic> p, int index) {
+    final quizId = SafeParse.toInt(p['quiz_id'] ?? p['id']);
+    if (quizId <= 0) return const SizedBox.shrink();
+    final title = (p['title'] ?? 'Mock Test Paper ${index + 1}').toString();
+    final totalQ = SafeParse.toInt(p['total_questions'], 100);
+    final duration = SafeParse.toInt(p['duration_minutes'], 120);
+    final isLocked = SafeParse.toBool(p['is_locked']);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: AppColors.canvasOf(context),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.borderOf(context)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 42,
-                      height: 42,
-                      decoration: BoxDecoration(
-                        gradient: AppColors.heroEmeraldGradient,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Center(
-                        child: Text(
-                          '${index + 1}',
-                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white),
-                        ),
-                      ),
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    gradient: AppColors.heroEmeraldGradient,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Center(
+                    child: Text(
+                      '${index + 1}',
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Colors.white),
                     ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                          const SizedBox(height: 5),
-                          Text(
-                            '$totalQ Questions • $duration Minutes • Negative Marking (-1.00)',
-                            style: const TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-                const SizedBox(height: 14),
-                const Divider(height: 1),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      if (isLocked) {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const SubscriptionPlansScreen(),
-                          ),
-                        );
-                      } else {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => QuizInstructionsScreen(quizId: quizId),
-                          ),
-                        );
-                      }
-                    },
-                    icon: Icon(isLocked ? Icons.lock_open : Icons.play_arrow, size: 16),
-                    label: Text(
-                      isLocked ? 'Unlock ($totalQ Qs)' : 'Attempt ($totalQ Qs)',
-                      style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Colors.white),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isLocked ? AppColors.accent : AppColors.primary,
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                    ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5, color: AppColors.textPrimaryOf(context))),
+                      const SizedBox(height: 4),
+                      Text(
+                        '$totalQ Questions • $duration Minutes • Negative Marking (-1.00)',
+                        style: TextStyle(fontSize: 11.5, color: AppColors.textSecondaryOf(context)),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-          ),
-        );
-      },
-    ),
-  );
-}
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  if (isLocked) {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const SubscriptionPlansScreen(),
+                      ),
+                    );
+                  } else {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => QuizInstructionsScreen(quizId: quizId),
+                      ),
+                    );
+                  }
+                },
+                icon: Icon(isLocked ? Icons.lock_open : Icons.play_arrow, size: 16),
+                label: Text(
+                  isLocked ? 'Unlock ($totalQ Qs)' : 'Attempt ($totalQ Qs)',
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Colors.white),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isLocked ? AppColors.accent : AppColors.primary,
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }

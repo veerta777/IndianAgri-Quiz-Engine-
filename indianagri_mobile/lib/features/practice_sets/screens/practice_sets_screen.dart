@@ -4,7 +4,9 @@ import '../../../core/api/api_endpoints.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_styles.dart';
 import '../../../core/utils/safe_parse.dart';
+import '../../../core/utils/series_folder_helper.dart';
 import '../../../core/widgets/language_toggle.dart';
+import '../../../core/widgets/series_folder_accordion.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../quiz_cbt/screens/cbt_exam_screen.dart';
 import '../../quiz_cbt/screens/quiz_instructions_screen.dart';
@@ -22,6 +24,8 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> with WidgetsBin
   bool _isLoadingSubjects = true;
   List<dynamic> _subjects = [];
   String? _subjectsError;
+  String _subjectSearchQuery = '';
+  final TextEditingController _subjectSearchController = TextEditingController();
 
   bool _isLoadingExams = true;
   List<dynamic> _exams = [];
@@ -37,6 +41,7 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> with WidgetsBin
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _subjectSearchController.dispose();
     _bookSearchController.dispose();
     super.dispose();
   }
@@ -213,16 +218,18 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> with WidgetsBin
   // Helper to choose themed icons for subjects
   IconData _getSubjectIcon(String name) {
     final lower = name.toLowerCase();
-    if (lower.contains('agronomy') || lower.contains('crop')) return Icons.grass;
-    if (lower.contains('soil')) return Icons.terrain;
-    if (lower.contains('genetics') || lower.contains('breeding')) return Icons.biotech;
-    if (lower.contains('horticulture')) return Icons.local_florist;
-    if (lower.contains('pathology')) return Icons.healing;
+    if (lower.contains('engineer') || lower.contains('machin') || lower.contains('power')) return Icons.settings;
+    if (lower.contains('agricultural entomology')) return Icons.biotech;
     if (lower.contains('entomology') || lower.contains('insect')) return Icons.pest_control;
-    if (lower.contains('economic') || lower.contains('market')) return Icons.account_balance;
+    if (lower.contains('meterolog') || lower.contains('meteorolog') || lower.contains('weather')) return Icons.wb_cloudy;
+    if (lower.contains('stat') || lower.contains('economic') || lower.contains('market')) return Icons.bar_chart;
+    if (lower.contains('agronomy') || lower.contains('crop')) return Icons.agriculture;
+    if (lower.contains('animal') || lower.contains('dairy') || lower.contains('livestock')) return Icons.pets;
+    if (lower.contains('soil') && !lower.contains('chemistry')) return Icons.terrain;
+    if (lower.contains('chemistry') || lower.contains('physiolog') || lower.contains('social') || lower.contains('veterinary')) return Icons.science_outlined;
+    if (lower.contains('genetics') || lower.contains('breeding')) return Icons.biotech;
+    if (lower.contains('horticulture') || lower.contains('pathology') || lower.contains('forestry')) return Icons.local_florist;
     if (lower.contains('extension')) return Icons.connect_without_contact;
-    if (lower.contains('stat')) return Icons.bar_chart;
-    if (lower.contains('animal') || lower.contains('veterinary')) return Icons.pets;
     return Icons.eco;
   }
 
@@ -246,111 +253,178 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> with WidgetsBin
       );
     }
 
+    final query = _subjectSearchQuery.trim().toLowerCase();
+    final filteredSubjects = _subjects.where((raw) {
+      if (raw is! Map) return false;
+      if (query.isEmpty) return true;
+      final name = (raw['name'] ?? '').toString().toLowerCase();
+      final desc = (raw['description'] ?? '').toString().toLowerCase();
+      return name.contains(query) || desc.contains(query);
+    }).toList();
+
     return RefreshIndicator(
       onRefresh: () => _fetchSubjects(forceRefresh: true),
-      child: ListView.builder(
+      child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        itemCount: _subjects.length,
-        itemBuilder: (context, index) {
-          try {
-            final raw = _subjects[index];
-            if (raw is! Map) return const SizedBox.shrink();
-            final s = Map<String, dynamic>.from(raw);
-            final id = SafeParse.toInt(s['id']);
-            final name = (s['name'] ?? 'Subject').toString();
-            final description = (s['description'] ?? '').toString();
-            final setsCount = SafeParse.toInt(s['practice_sets_count']);
-            final icon = _getSubjectIcon(name);
+        children: [
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            decoration: AppStyles.glassCardDecoration(context),
+            child: TextField(
+              controller: _subjectSearchController,
+              onChanged: (v) => setState(() => _subjectSearchQuery = v),
+              decoration: InputDecoration(
+                hintText: 'Search by subject name...',
+                hintStyle: const TextStyle(fontSize: 13),
+                prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.primary),
+                suffixIcon: _subjectSearchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear, size: 16),
+                        onPressed: () {
+                          _subjectSearchController.clear();
+                          setState(() => _subjectSearchQuery = '');
+                        },
+                      )
+                    : null,
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              ),
+            ),
+          ),
+          if (filteredSubjects.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 40),
+              child: EmptyStateView(
+                title: 'No Matching Subjects',
+                description: 'Try another subject name to filter this list.',
+              ),
+            )
+          else
+            ...filteredSubjects.map((raw) {
+              try {
+                final s = Map<String, dynamic>.from(raw as Map);
+                final id = SafeParse.toInt(s['id']);
+                final name = (s['name'] ?? 'Subject').toString();
+                final description = (s['description'] ?? '').toString();
+                final setsCount = SafeParse.toInt(s['practice_sets_count']);
+                final topicsCount = SafeParse.toInt(s['topics_count']);
+                final icon = _getSubjectIcon(name);
 
-            return Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              decoration: AppStyles.glassCardDecoration(context),
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: AppStyles.borderRadiusL,
-                child: InkWell(
-                  onTap: () => _openSubjectSets(id, name),
-                  borderRadius: AppStyles.borderRadiusL,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 52,
-                          height: 52,
-                          decoration: BoxDecoration(
-                            gradient: AppColors.heroEmeraldGradient,
-                            borderRadius: BorderRadius.circular(12),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.primary.withOpacity(0.25),
-                                blurRadius: 8,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: Icon(icon, color: Colors.white, size: 26),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                name,
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                              ),
-                              if (description.isNotEmpty) ...[
-                                const SizedBox(height: 3),
-                                Text(
-                                  description,
-                                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: AppStyles.glassCardDecoration(context),
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: AppStyles.borderRadiusL,
+                    child: InkWell(
+                      onTap: () => _openSubjectSets(id, name),
+                      borderRadius: AppStyles.borderRadiusL,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.primarySubtle,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(icon, color: AppColors.primary, size: 22),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primarySubtle,
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(color: const Color(0xFFBBF7D0)),
+                                  ),
+                                  child: Text(
+                                    '$setsCount ${setsCount == 1 ? 'Practice Set' : 'Practice Sets'}',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppColors.primaryDark,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
                                 ),
                               ],
-                              const SizedBox(height: 6),
-                              Row(
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primarySubtle,
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Text(
-                                      '$setsCount ${setsCount == 1 ? 'Practice Set' : 'Practice Sets'}',
-                                      style: const TextStyle(fontSize: 11, color: AppColors.primaryDark, fontWeight: FontWeight.bold),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    SafeParse.toInt(s['total_questions']) > 0
-                                        ? '• ${SafeParse.toInt(s['total_questions'])} Questions'
-                                        : '• Topic-wise Sets',
-                                    style: const TextStyle(fontSize: 11, color: AppColors.textSecondaryLight),
-                                  ),
-                                ],
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              name,
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15.5,
+                                color: AppColors.textPrimaryOf(context),
+                              ),
+                            ),
+                            if (description.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                description,
+                                style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context)),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ],
-                          ),
+                            const SizedBox(height: 12),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(Icons.description_outlined, size: 14, color: AppColors.textSecondaryOf(context)),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      '$topicsCount ${topicsCount == 1 ? 'Topic' : 'Topics'}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: AppColors.textSecondaryOf(context),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'Explore Subject',
+                                        style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                                      ),
+                                      SizedBox(width: 4),
+                                      Icon(Icons.arrow_forward, size: 13, color: Colors.white),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        const Icon(Icons.arrow_forward_ios, size: 14, color: AppColors.textSecondaryLight),
-                      ],
+                      ),
                     ),
                   ),
-                ),
-              ),
-            );
-          } catch (_) {
-            return const SizedBox.shrink();
-          }
-        },
-    ),
-  );
-}
+                );
+              } catch (_) {
+                return const SizedBox.shrink();
+              }
+            }),
+        ],
+      ),
+    );
+  }
 
   // 2. Exams Tab
   Widget _buildExamsTab() {
@@ -1995,6 +2069,11 @@ class _GenericSetsListScreenState extends State<GenericSetsListScreen> {
   bool _isLoading = true;
   String? _error;
   List<dynamic> _sets = [];
+  List<Map<String, dynamic>> _folders = [];
+  List<bool> _expanded = [];
+  String _searchQuery = '';
+  String _statusFilter = 'all';
+  final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
@@ -2002,45 +2081,92 @@ class _GenericSetsListScreenState extends State<GenericSetsListScreen> {
     _fetch();
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   Future<void> _fetch() async {
     try {
       final res = await ApiClient.get(widget.fetchUrl, forceRefresh: true);
       List<dynamic> extractedSets = [];
+      List<Map<String, dynamic>> serverFolders = [];
 
       if (res is List<dynamic>) {
         extractedSets = res;
       } else if (res is Map<String, dynamic>) {
-        if (res['sets'] is List<dynamic> && (res['sets'] as List).isNotEmpty) {
-          extractedSets = res['sets'];
-        } else if (res['chapters'] is List<dynamic> && (res['chapters'] as List).isNotEmpty) {
+        if (res['chapters'] is List<dynamic>) {
           for (final ch in (res['chapters'] as List<dynamic>)) {
             if (ch is Map && (ch['practice_sets'] is List || ch['quizzes'] is List)) {
-              final chTitle = (ch['title'] ?? ch['main_title_name'] ?? '').toString();
+              final chTitle = (ch['title'] ?? ch['main_title_name'] ?? 'Practice Sets').toString();
               final chItems = (ch['practice_sets'] is List ? ch['practice_sets'] : ch['quizzes']) as List;
-              for (final q in chItems) {
-                if (q is Map) {
-                  final copy = Map<String, dynamic>.from(q);
-                  if (chTitle.isNotEmpty && (copy['main_title_name'] ?? '').toString().isEmpty) {
-                    copy['main_title_name'] = chTitle;
-                  }
-                  extractedSets.add(copy);
+              final parsedItems = chItems.whereType<Map>().map((q) {
+                final copy = Map<String, dynamic>.from(q);
+                if (chTitle.isNotEmpty && (copy['main_title_name'] ?? '').toString().isEmpty) {
+                  copy['main_title_name'] = chTitle;
                 }
+                return copy;
+              }).toList();
+              if (parsedItems.isNotEmpty) {
+                serverFolders.add({
+                  'id': SafeParse.toInt(ch['id']),
+                  'title': chTitle,
+                  'practice_sets': parsedItems,
+                });
               }
             }
           }
-        } else if (res[widget.dataKey] is List<dynamic>) {
+        }
+
+        if (res['sets'] is List<dynamic> && (res['sets'] as List).isNotEmpty) {
+          extractedSets = res['sets'];
+        } else if (res[widget.dataKey] is List<dynamic> && (res[widget.dataKey] as List).isNotEmpty) {
           extractedSets = res[widget.dataKey];
-        } else if (res['quizzes'] is List<dynamic>) {
+        } else if (res['quizzes'] is List<dynamic> && (res['quizzes'] as List).isNotEmpty) {
           extractedSets = res['quizzes'];
-        } else if (res['practice_sets'] is List<dynamic>) {
+        } else if (res['practice_sets'] is List<dynamic> && (res['practice_sets'] as List).isNotEmpty) {
           extractedSets = res['practice_sets'];
-        } else if (res['hierarchy'] is List<dynamic>) {
+        } else if (res['hierarchy'] is List<dynamic> && (res['hierarchy'] as List).isNotEmpty) {
           extractedSets = res['hierarchy'];
+        } else if (serverFolders.isNotEmpty) {
+          for (final f in serverFolders) {
+            extractedSets.addAll(f['practice_sets'] as List<Map<String, dynamic>>);
+          }
+        }
+      }
+
+      List<Map<String, dynamic>> resolvedFolders;
+      final bool onlySingleCatchAll = serverFolders.length == 1 && SafeParse.toInt(serverFolders.first['id']) == 0;
+      if (serverFolders.isNotEmpty && !onlySingleCatchAll) {
+        resolvedFolders = serverFolders;
+      } else {
+        resolvedFolders = SeriesFolderHelper.groupIntoFolders(
+          extractedSets,
+          fallbackTitle: widget.title,
+          singletonTitle: 'General Practice Sets',
+          itemsKey: 'practice_sets',
+        );
+      }
+
+      int openIdx = 0;
+      for (int i = 0; i < resolvedFolders.length; i++) {
+        final items = (resolvedFolders[i]['practice_sets'] as List<dynamic>? ?? const []);
+        final hasInProgress = items.any((item) {
+          if (item is! Map) return false;
+          final st = (item['attempt_status'] ?? '').toString();
+          return st == 'in_progress' && !SafeParse.toBool(item['has_completed']);
+        });
+        if (hasInProgress) {
+          openIdx = i;
+          break;
         }
       }
 
       setState(() {
         _sets = extractedSets;
+        _folders = resolvedFolders;
+        _expanded = List<bool>.generate(resolvedFolders.length, (i) => resolvedFolders.length <= 1 || i == openIdx);
         _isLoading = false;
       });
     } catch (e) {
@@ -2071,10 +2197,28 @@ class _GenericSetsListScreenState extends State<GenericSetsListScreen> {
     );
   }
 
+  Widget _filterChip(String key, String label) {
+    final active = _statusFilter == key;
+    return ChoiceChip(
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: active ? Colors.white : AppColors.textPrimaryOf(context),
+        ),
+      ),
+      selected: active,
+      selectedColor: AppColors.primary,
+      backgroundColor: AppColors.surfaceOf(context),
+      onSelected: (_) => setState(() => _statusFilter = key),
+    );
+  }
+
   Widget _buildBody() {
     if (_isLoading) return const LoadingView(message: 'Loading practice questions & sets...');
     if (_error != null) return ErrorStateView(message: _error!, onRetry: _fetch);
-    if (_sets.isEmpty) {
+    if (_sets.isEmpty && _folders.isEmpty) {
       return RefreshIndicator(
         onRefresh: _fetch,
         child: ListView(
@@ -2090,143 +2234,279 @@ class _GenericSetsListScreenState extends State<GenericSetsListScreen> {
       );
     }
 
+    int completedTotal = 0;
+    int totalCount = 0;
+    for (final folder in _folders) {
+      final list = (folder['practice_sets'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>();
+      for (final s in list) {
+        totalCount++;
+        if (SafeParse.toBool(s['has_completed']) || s['attempt_status'] == 'completed') {
+          completedTotal++;
+        }
+      }
+    }
+    final progressPct = totalCount > 0 ? (completedTotal / totalCount) : 0.0;
+
     return RefreshIndicator(
       onRefresh: _fetch,
-      child: ListView.builder(
+      child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        itemCount: _sets.length,
-        itemBuilder: (context, index) {
-        final raw = _sets[index];
-        if (raw is! Map) return const SizedBox.shrink();
-        final item = Map<String, dynamic>.from(raw);
-        final quizId = SafeParse.toInt(item['quiz_id'] ?? item['id']);
-        final setNumber = SafeParse.toInt(item['practice_set_number'], index + 1);
-        final rawTitle = item['title']?.toString() ?? 'Practice Set $setNumber';
-        final totalQ = SafeParse.toInt(item['total_questions'], 50);
-        final duration = SafeParse.toInt(item['duration_minutes'], 0);
-        final isLocked = SafeParse.toBool(item['is_locked']);
-        final subjectName = item['subject_name']?.toString() ?? '';
-
-        return Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          decoration: AppStyles.glassCardDecoration(context),
-          child: Material(
-            color: Colors.transparent,
-            borderRadius: AppStyles.borderRadiusL,
-            child: InkWell(
-              onTap: () => _openQuiz(context, quizId, isLocked, rawTitle, setNumber),
-              borderRadius: AppStyles.borderRadiusL,
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.all(14),
+            decoration: AppStyles.glassCardDecoration(context),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Distinct Practice Set Number Badge
-                        Container(
-                          width: 48,
-                          height: 52,
-                          decoration: BoxDecoration(
-                            gradient: isLocked
-                                ? const LinearGradient(colors: [Color(0xFFF59E0B), Color(0xFFD97706)])
-                                : AppColors.heroEmeraldGradient,
-                            borderRadius: BorderRadius.circular(10),
-                            boxShadow: [
-                              BoxShadow(
-                                color: (isLocked ? const Color(0xFFD97706) : AppColors.primary).withOpacity(0.25),
-                                blurRadius: 6,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Text(
-                                'SET',
-                                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 9.5, color: Colors.white70, letterSpacing: 0.8),
-                              ),
-                              Text(
-                                '$setNumber',
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: Colors.white),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Explicit Practice Set Number Heading
-                              Text(
-                                'Practice Set $setNumber: $rawTitle',
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, height: 1.25),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              if (subjectName.isNotEmpty) ...[
-                                const SizedBox(height: 4),
-                                Text(
-                                  subjectName,
-                                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondaryLight, fontWeight: FontWeight.w500),
-                                ),
-                              ],
-                              const SizedBox(height: 6),
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 4,
-                                children: [
-                                  if (item['main_title_name'] != null && item['main_title_name'].toString().isNotEmpty)
-                                    _buildMetaChip(Icons.folder_open_outlined, item['main_title_name'].toString(), const Color(0xFF08783F)),
-                                  if (item['book_title'] != null && item['book_title'].toString().isNotEmpty)
-                                    _buildMetaChip(Icons.menu_book, 'Book: ${item['book_title']}', const Color(0xFF0369A1)),
-                                  _buildMetaChip(Icons.help_outline, '$totalQ Questions', AppColors.primary),
-                                  _buildMetaChip(Icons.timer_outlined, duration > 0 ? '$duration Mins' : 'Practice Drill', AppColors.textSecondaryLight),
-                                  if (item['attempt_status'] == 'completed')
-                                    _buildMetaChip(Icons.check_circle, 'Completed (${item['latest_percentage'] ?? 0}%)', AppColors.correctGreen)
-                                  else if (item['attempt_status'] == 'in_progress')
-                                    _buildMetaChip(Icons.timelapse, 'In Progress', AppColors.warningAmber),
-                                  if (isLocked)
-                                    _buildMetaChip(Icons.lock, 'Subscribers Only', AppColors.accent),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    const Divider(height: 1),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: () => _openQuiz(context, quizId, isLocked, rawTitle, setNumber),
-                        icon: Icon(isLocked ? Icons.lock_open : Icons.play_arrow, size: 16),
-                        label: Text(
-                          isLocked ? 'Unlock ($totalQ Qs)' : 'Full Drill ($totalQ Qs)',
-                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Colors.white),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: isLocked ? AppColors.accent : AppColors.primary,
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                        ),
-                      ),
+                    const Text('Your Progress', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                    Text(
+                      '$completedTotal / $totalCount Completed (${(progressPct * 100).round()}%)',
+                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.primaryDark),
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: progressPct,
+                    minHeight: 7,
+                    backgroundColor: const Color(0xFFE2E8F0),
+                    valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          Container(
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: AppStyles.glassCardDecoration(context),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (v) => setState(() => _searchQuery = v.trim().toLowerCase()),
+              decoration: InputDecoration(
+                hintText: 'Search folders or practice sets...',
+                hintStyle: const TextStyle(fontSize: 13),
+                prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.primary),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear, size: 16),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      )
+                    : null,
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               ),
             ),
           ),
-        );
-      },
-    ),
-  );
-}
+
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.only(bottom: 14),
+            child: Row(
+              children: [
+                _filterChip('all', 'All Sets'),
+                const SizedBox(width: 8),
+                _filterChip('not_attempted', 'Not Started'),
+                const SizedBox(width: 8),
+                _filterChip('in_progress', 'In Progress'),
+                const SizedBox(width: 8),
+                _filterChip('completed', 'Completed'),
+              ],
+            ),
+          ),
+
+          ...List.generate(_folders.length, (idx) {
+            final folder = _folders[idx];
+            final folderTitle = (folder['title'] ?? widget.title).toString();
+            final rawList = (folder['practice_sets'] as List<dynamic>? ?? const []).whereType<Map<String, dynamic>>().toList();
+
+            final filteredSets = rawList.where((q) {
+              final status = (q['attempt_status'] ?? 'not_attempted').toString();
+              final isDone = SafeParse.toBool(q['has_completed']) || status == 'completed';
+              if (_statusFilter == 'completed' && !isDone) return false;
+              if (_statusFilter == 'in_progress' && (isDone || status != 'in_progress')) return false;
+              if (_statusFilter == 'not_attempted' && (isDone || status == 'in_progress')) return false;
+              if (_searchQuery.isNotEmpty) {
+                final qTitle = (q['title'] ?? '').toString().toLowerCase();
+                if (!qTitle.contains(_searchQuery) && !folderTitle.toLowerCase().contains(_searchQuery)) {
+                  return false;
+                }
+              }
+              return true;
+            }).toList();
+
+            if (filteredSets.isEmpty) return const SizedBox.shrink();
+
+            int chDone = 0;
+            for (final item in rawList) {
+              if (SafeParse.toBool(item['has_completed']) || item['attempt_status'] == 'completed') {
+                chDone++;
+              }
+            }
+
+            final bool isOpen = (_searchQuery.isNotEmpty || _statusFilter != 'all')
+                ? true
+                : (idx < _expanded.length ? _expanded[idx] : idx == 0);
+
+            return SeriesFolderAccordion(
+              title: folderTitle,
+              itemCount: filteredSets.length,
+              totalCount: rawList.length,
+              doneCount: chDone,
+              itemLabel: 'Practice Set',
+              isExpanded: isOpen,
+              onToggle: () {
+                setState(() {
+                  if (idx < _expanded.length) {
+                    _expanded[idx] = !_expanded[idx];
+                  }
+                });
+              },
+              children: filteredSets
+                  .asMap()
+                  .entries
+                  .map((entry) => _buildGenericSetCard(context, entry.value, entry.key))
+                  .toList(),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGenericSetCard(BuildContext context, Map<String, dynamic> item, int index) {
+    final quizId = SafeParse.toInt(item['quiz_id'] ?? item['id']);
+    final setNumber = SafeParse.toInt(item['practice_set_number'], index + 1);
+    final rawTitle = item['title']?.toString() ?? 'Practice Set $setNumber';
+    final totalQ = SafeParse.toInt(item['total_questions'], 50);
+    final duration = SafeParse.toInt(item['duration_minutes'], 0);
+    final isLocked = SafeParse.toBool(item['is_locked']);
+    final isCompleted = SafeParse.toBool(item['has_completed']) || item['attempt_status'] == 'completed';
+    final subjectName = item['subject_name']?.toString() ?? '';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.canvasOf(context),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.borderOf(context)),
+      ),
+      child: InkWell(
+        onTap: () => _openQuiz(context, quizId, isLocked, rawTitle, setNumber),
+        borderRadius: BorderRadius.circular(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 44,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    gradient: isLocked
+                        ? const LinearGradient(colors: [Color(0xFFF59E0B), Color(0xFFD97706)])
+                        : AppColors.heroEmeraldGradient,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Text(
+                        'SET',
+                        style: TextStyle(fontWeight: FontWeight.w800, fontSize: 9, color: Colors.white70, letterSpacing: 0.7),
+                      ),
+                      Text(
+                        '$setNumber',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: Colors.white),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Practice Set $setNumber: $rawTitle',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, height: 1.25, color: AppColors.textPrimaryOf(context)),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      if (subjectName.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          subjectName,
+                          style: TextStyle(fontSize: 11.5, color: AppColors.textSecondaryOf(context), fontWeight: FontWeight.w500),
+                        ),
+                      ],
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          if (item['book_title'] != null && item['book_title'].toString().isNotEmpty)
+                            _buildMetaChip(Icons.menu_book, 'Book: ${item['book_title']}', const Color(0xFF0369A1)),
+                          _buildMetaChip(Icons.help_outline, '$totalQ Questions', AppColors.primary),
+                          _buildMetaChip(Icons.timer_outlined, duration > 0 ? '$duration Mins' : 'Practice Drill', AppColors.textSecondaryOf(context)),
+                          if (isCompleted)
+                            _buildMetaChip(Icons.check_circle, 'Completed (${item['latest_percentage'] ?? 0}%)', AppColors.correctGreen)
+                          else if (item['attempt_status'] == 'in_progress')
+                            _buildMetaChip(Icons.timelapse, 'In Progress', AppColors.warningAmber),
+                          if (isLocked)
+                            _buildMetaChip(Icons.lock, 'Subscribers Only', AppColors.accent),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  if (isLocked) {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const SubscriptionPlansScreen()),
+                    );
+                  } else {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => QuizInstructionsScreen(quizId: quizId)),
+                    );
+                  }
+                },
+                icon: Icon(isLocked ? Icons.lock_open : Icons.play_arrow, size: 16),
+                label: Text(
+                  isCompleted ? 'Result / Retake' : (isLocked ? 'Unlock ($totalQ Qs)' : 'Full Drill ($totalQ Qs)'),
+                  style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold, color: Colors.white),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isLocked ? AppColors.accent : AppColors.primary,
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _buildMetaChip(IconData icon, String label, Color color) {
     return Container(

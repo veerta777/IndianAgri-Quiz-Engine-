@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:indianagri_mobile/core/api/api_endpoints.dart';
 import 'package:indianagri_mobile/core/localization/app_localizations.dart';
+import 'package:indianagri_mobile/core/utils/series_folder_helper.dart';
 import 'package:flutter/material.dart';
 
 void main() {
@@ -36,6 +37,40 @@ void main() {
 
       provider.toggleLanguage();
       expect(provider.isHindi, isFalse);
+    });
+
+    test('SeriesFolderHelper groups similar numbered sets into dedicated folders', () {
+      expect(
+        SeriesFolderHelper.extractSeriesFolderTitle('Agricultural Entomology Practice set 1'),
+        equals('Agricultural Entomology'),
+      );
+      expect(
+        SeriesFolderHelper.extractSeriesFolderTitle('SR Kantawa Entomology set 2'),
+        equals('SR Kantawa Entomology'),
+      );
+      expect(
+        SeriesFolderHelper.extractSeriesFolderTitle('Vitamin B12'),
+        equals('Vitamin B12'),
+      );
+
+      final folders = SeriesFolderHelper.groupIntoFolders([
+        {'id': 1, 'title': 'Agricultural Entomology Practice set 10'},
+        {'id': 2, 'title': 'Agricultural Entomology Practice set 1'},
+        {'id': 3, 'title': 'Agricultural Entomology Practice set 2'},
+        {'id': 4, 'title': 'SR Kantawa Entomology set 1'},
+        {'id': 5, 'title': 'SR Kantawa Entomology set 2'},
+        {'id': 6, 'title': 'SR Kantawa Entomology set 3'},
+        {'id': 7, 'title': 'Standalone Drill'},
+      ]);
+
+      expect(folders.length, equals(3));
+      expect(folders[0]['title'], equals('Agricultural Entomology'));
+      final aeSets = folders[0]['practice_sets'] as List<Map<String, dynamic>>;
+      expect(aeSets.length, equals(3));
+      expect(aeSets[1]['title'], equals('Agricultural Entomology Practice set 2'));
+      expect(folders[1]['title'], equals('SR Kantawa Entomology'));
+      expect((folders[1]['practice_sets'] as List).length, equals(3));
+      expect(folders[2]['title'], equals('General Practice Sets'));
     });
   });
 }
