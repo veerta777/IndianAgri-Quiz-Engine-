@@ -746,7 +746,7 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
     final nextVal = !SafeParse.toBool(_topic['is_completed']);
     setState(() => _togglingComplete = true);
     try {
-      await ApiClient.post(ApiEndpoints.courseTopicComplete(widget.topicId), {'completed': nextVal});
+      await ApiClient.post(ApiEndpoints.courseTopicComplete(widget.topicId), body: {'completed': nextVal});
       setState(() {
         _topic['is_completed'] = nextVal;
         _togglingComplete = false;
