@@ -58,9 +58,6 @@ class IAQ_Admin {
 		if ( ! empty( $allcaps['manage_options'] ) ) {
 			$allcaps['manage_iaq_quizzes'] = true;
 		}
-		if ( ! empty( $allcaps['manage_iaq_quizzes'] ) ) {
-			$allcaps['manage_options'] = true;
-		}
 		return $allcaps;
 	}
 
@@ -78,12 +75,6 @@ class IAQ_Admin {
 		}
 		if ( current_user_can( 'administrator' ) ) {
 			return 'administrator';
-		}
-		if ( current_user_can( 'publish_posts' ) ) {
-			return 'publish_posts';
-		}
-		if ( current_user_can( 'edit_posts' ) ) {
-			return 'edit_posts';
 		}
 		return 'manage_options';
 	}
@@ -456,6 +447,19 @@ class IAQ_Admin {
 				return;
 			}
 
+			$max_upload_bytes = 10 * 1024 * 1024; // 10 MB limit.
+			$file_size        = isset( $_FILES['csv_file']['size'] ) ? (int) $_FILES['csv_file']['size'] : 0;
+			if ( $file_size <= 0 || $file_size > $max_upload_bytes ) {
+				$this->add_notice( 'error', __( 'Invalid file size. Please upload a CSV or JSON file smaller than 10 MB.', 'indianagri-quiz-engine' ) );
+				return;
+			}
+
+			$head_bytes = @file_get_contents( $_FILES['csv_file']['tmp_name'], false, null, 0, 512 );
+			if ( is_string( $head_bytes ) && ( false !== stripos( $head_bytes, '<?php' ) || false !== strpos( $head_bytes, "\x00" ) ) ) {
+				$this->add_notice( 'error', __( 'Uploaded file failed content validation.', 'indianagri-quiz-engine' ) );
+				return;
+			}
+
 			$target_quiz_id     = ! empty( $_POST['assign_quiz_id'] ) ? absint( $_POST['assign_quiz_id'] ) : 0;
 			$duplicate_handling = ! empty( $_POST['duplicate_handling'] ) && in_array( $_POST['duplicate_handling'], array( 'skip', 'update', 'allow' ), true ) ? sanitize_key( $_POST['duplicate_handling'] ) : 'skip';
 			$import_res         = IAQ_Import_Export::import_from_file( $_FILES['csv_file']['tmp_name'], $target_quiz_id, null, $file_name, $duplicate_handling );
@@ -539,13 +543,17 @@ class IAQ_Admin {
 				'app_release_notes'              => ! empty( $_POST['app_release_notes'] ) ? sanitize_textarea_field( wp_unslash( $_POST['app_release_notes'] ) ) : '',
 				'app_update_url'                 => ! empty( $_POST['app_update_url'] ) ? esc_url_raw( wp_unslash( $_POST['app_update_url'] ) ) : 'https://github.com/veerta777/IndianAgri-Quiz-Engine-/releases/latest/download/IndianAgriExam.apk',
 				'app_update_date'                => ! empty( $_POST['app_update_date'] ) ? sanitize_text_field( wp_unslash( $_POST['app_update_date'] ) ) : current_time( 'Y-m-d' ),
-				// Mobile Google OAuth Settings
+				// Mobile Google OAuth Settings (preserve existing secret if masked input left blank)
 				'google_client_id'               => isset( $_POST['google_client_id'] ) ? sanitize_text_field( wp_unslash( $_POST['google_client_id'] ) ) : '',
-				'google_client_secret'           => isset( $_POST['google_client_secret'] ) ? sanitize_text_field( wp_unslash( $_POST['google_client_secret'] ) ) : '',
+				'google_client_secret'           => ( isset( $_POST['google_client_secret'] ) && '' !== trim( (string) $_POST['google_client_secret'] ) )
+					? sanitize_text_field( wp_unslash( $_POST['google_client_secret'] ) )
+					: (string) get_option( 'iaq_google_client_secret', '' ),
 				'google_auto_register'           => isset( $_POST['google_auto_register'] ) ? 1 : 0,
-				// Mobile Razorpay Payment Gateway Settings
+				// Mobile Razorpay Payment Gateway Settings (preserve existing secret if masked input left blank)
 				'razorpay_key_id'                => isset( $_POST['razorpay_key_id'] ) ? sanitize_text_field( wp_unslash( $_POST['razorpay_key_id'] ) ) : '',
-				'razorpay_key_secret'            => isset( $_POST['razorpay_key_secret'] ) ? sanitize_text_field( wp_unslash( $_POST['razorpay_key_secret'] ) ) : '',
+				'razorpay_key_secret'            => ( isset( $_POST['razorpay_key_secret'] ) && '' !== trim( (string) $_POST['razorpay_key_secret'] ) )
+					? sanitize_text_field( wp_unslash( $_POST['razorpay_key_secret'] ) )
+					: (string) get_option( 'iaq_razorpay_key_secret', '' ),
 			);
 
 			update_option( 'iaq_settings', $settings );

@@ -358,11 +358,8 @@ $wc_razorpay_detected      = is_array( $wc_razorpay_settings ) && ! empty( $wc_r
 
 					<div class="iaq-form-group">
 						<label for="iaq-google-client-secret"><strong><?php esc_html_e( 'Google Web Client Secret', 'indianagri-quiz-engine' ); ?></strong></label>
-						<div style="display:flex;gap:6px;">
-							<input type="password" name="google_client_secret" id="iaq-google-client-secret" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $google_client_secret ); ?>" placeholder="GOCSPX-..." autocomplete="new-password">
-							<button type="button" class="button button-secondary" onclick="const inp=document.getElementById('iaq-google-client-secret');inp.type=inp.type==='password'?'text':'password';this.textContent=inp.type==='password'?'Show':'Hide';"><?php esc_html_e( 'Show', 'indianagri-quiz-engine' ); ?></button>
-						</div>
-						<span class="iaq-card-help"><?php esc_html_e( 'Kept securely on your server; never embedded in the APK.', 'indianagri-quiz-engine' ); ?></span>
+						<input type="password" name="google_client_secret" id="iaq-google-client-secret" class="iaq-input iaq-full-width" value="" placeholder="<?php echo esc_attr( ! empty( $google_client_secret ) ? __( 'Saved securely — leave blank to keep current secret', 'indianagri-quiz-engine' ) : 'GOCSPX-...' ); ?>" autocomplete="new-password">
+						<span class="iaq-card-help"><?php esc_html_e( 'Kept securely on your server; never exposed in HTML or embedded in the APK.', 'indianagri-quiz-engine' ); ?></span>
 					</div>
 				</div>
 
@@ -400,11 +397,8 @@ $wc_razorpay_detected      = is_array( $wc_razorpay_settings ) && ! empty( $wc_r
 
 					<div class="iaq-form-group">
 						<label for="iaq-razorpay-key-secret"><strong><?php esc_html_e( 'Razorpay Key Secret', 'indianagri-quiz-engine' ); ?></strong></label>
-						<div style="display:flex;gap:6px;">
-							<input type="password" name="razorpay_key_secret" id="iaq-razorpay-key-secret" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $razorpay_key_secret ); ?>" placeholder="Leave blank to reuse WooCommerce Razorpay secret" autocomplete="new-password">
-							<button type="button" class="button button-secondary" onclick="const inp=document.getElementById('iaq-razorpay-key-secret');inp.type=inp.type==='password'?'text':'password';this.textContent=inp.type==='password'?'Show':'Hide';"><?php esc_html_e( 'Show', 'indianagri-quiz-engine' ); ?></button>
-						</div>
-						<span class="iaq-card-help"><?php esc_html_e( 'Kept strictly on the server for order creation and HMAC-SHA256 payment signature verification.', 'indianagri-quiz-engine' ); ?></span>
+						<input type="password" name="razorpay_key_secret" id="iaq-razorpay-key-secret" class="iaq-input iaq-full-width" value="" placeholder="<?php echo esc_attr( ! empty( $razorpay_key_secret ) ? __( 'Saved securely — leave blank to keep current secret', 'indianagri-quiz-engine' ) : __( 'Leave blank to reuse WooCommerce Razorpay secret', 'indianagri-quiz-engine' ) ); ?>" autocomplete="new-password">
+						<span class="iaq-card-help"><?php esc_html_e( 'Kept strictly on the server for order creation and HMAC-SHA256 payment signature verification; never exposed in HTML.', 'indianagri-quiz-engine' ); ?></span>
 					</div>
 				</div>
 			</div>

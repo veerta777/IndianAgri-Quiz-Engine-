@@ -225,7 +225,7 @@ class IAQ_Quiz_Attempt {
 	 * AJAX: Start or Resume an active attempt session.
 	 */
 	public function ajax_start_or_resume_attempt() {
-		check_ajax_referer( 'iaq_quiz_nonce', 'nonce', false );
+		check_ajax_referer( 'iaq_quiz_nonce', 'nonce' );
 
 		$quiz_id = isset( $_POST['quiz_id'] ) ? absint( $_POST['quiz_id'] ) : 0;
 		$user_id = get_current_user_id();
@@ -262,7 +262,7 @@ class IAQ_Quiz_Attempt {
 	 * AJAX: Save or clear a student's answer selection.
 	 */
 	public function ajax_save_answer() {
-		check_ajax_referer( 'iaq_quiz_nonce', 'nonce', false );
+		check_ajax_referer( 'iaq_quiz_nonce', 'nonce' );
 
 		$attempt_id      = isset( $_POST['attempt_id'] ) ? absint( $_POST['attempt_id'] ) : 0;
 		$question_id     = isset( $_POST['question_id'] ) ? absint( $_POST['question_id'] ) : 0;
@@ -271,10 +271,46 @@ class IAQ_Quiz_Attempt {
 		$time_spent      = isset( $_POST['time_spent'] ) ? absint( $_POST['time_spent'] ) : 0;
 		$user_id         = get_current_user_id();
 
-		// Handle guest in-memory attempts without error
+		// Handle guest/demo in-memory attempts strictly scoped to accessible practice quizzes only.
 		if ( $user_id <= 0 || $attempt_id >= 9999000 ) {
-			$q = IAQ_Question_Bank::get_question( $question_id );
-			$is_correct = ( $q && strtoupper( $q->correct_option ) === strtoupper( $selected_option ) ) ? 1 : 0;
+			$quiz_id = ( $attempt_id >= 9999000 ) ? ( $attempt_id - 9999000 ) : ( isset( $_POST['quiz_id'] ) ? absint( $_POST['quiz_id'] ) : 0 );
+			$quiz    = $quiz_id > 0 ? IAQ_Quiz_Builder::get_quiz( $quiz_id ) : null;
+			if ( ! $quiz || 'published' !== $quiz->status ) {
+				wp_send_json_error( array( 'message' => __( 'Quiz not found or unpublished.', 'indianagri-quiz-engine' ) ), 404 );
+			}
+			$entitlement = IAQ_Access_Control::check_user_entitlement( $user_id, $quiz );
+			if ( empty( $entitlement['allowed'] ) ) {
+				wp_send_json_error( array( 'message' => __( 'Subscription required to access this quiz.', 'indianagri-quiz-engine' ) ), 403 );
+			}
+
+			$is_practice = class_exists( 'IAQ_Quiz_Builder' ) ? IAQ_Quiz_Builder::is_practice_quiz( $quiz ) : ( 'mock' !== $quiz->quiz_type && 'previous_year' !== $quiz->quiz_type );
+			if ( ! $is_practice ) {
+				wp_send_json_success(
+					array(
+						'success'      => true,
+						'is_immediate' => false,
+						'is_locked'    => false,
+						'question_id'  => $question_id,
+						'selected'     => $selected_option,
+						'is_marked'    => $is_marked,
+					)
+				);
+			}
+
+			// Verify question actually belongs to this accessible practice quiz before returning answer key.
+			$quiz_questions = IAQ_Quiz_Builder::get_quiz_questions( $quiz_id );
+			$q              = null;
+			foreach ( $quiz_questions as $qq ) {
+				if ( (int) $qq->id === $question_id ) {
+					$q = $qq;
+					break;
+				}
+			}
+			if ( ! $q ) {
+				wp_send_json_error( array( 'message' => __( 'Question does not belong to this quiz.', 'indianagri-quiz-engine' ) ), 403 );
+			}
+
+			$is_correct = ( strtoupper( $q->correct_option ) === strtoupper( $selected_option ) ) ? 1 : 0;
 			wp_send_json_success(
 				array(
 					'success'          => true,
@@ -283,9 +319,9 @@ class IAQ_Quiz_Attempt {
 					'question_id'      => $question_id,
 					'selected'         => $selected_option,
 					'is_correct'       => $is_correct,
-					'correct_option'   => $q ? strtoupper( trim( $q->correct_option ) ) : '',
-					'explanation'      => $q ? self::clean_explanation( $q->explanation ) : '',
-					'marks_awarded'    => ( 1 === $is_correct ) ? ( $q ? (float) $q->marks : 1.0 ) : ( $q ? -1 * abs( (float) $q->negative_marks ) : 0.0 ),
+					'correct_option'   => strtoupper( trim( $q->correct_option ) ),
+					'explanation'      => self::clean_explanation( $q->explanation ),
+					'marks_awarded'    => ( 1 === $is_correct ) ? (float) $q->marks : ( -1 * abs( (float) $q->negative_marks ) ),
 					'feedback_message' => ( 1 === $is_correct )
 						? __( 'Excellent! Correct Answer!', 'indianagri-quiz-engine' )
 						: __( 'Not quite! Don\'t give up. Review the explanation below to master this concept.', 'indianagri-quiz-engine' ),
@@ -296,28 +332,6 @@ class IAQ_Quiz_Attempt {
 
 		$result = self::save_answer( $attempt_id, $user_id, $question_id, $selected_option, $is_marked, $time_spent );
 		if ( is_wp_error( $result ) ) {
-			// Fallback: If attempt session was in-memory or detached, still provide immediate feedback to avoid blocking student
-			$q = IAQ_Question_Bank::get_question( $question_id );
-			if ( $q ) {
-				$is_correct = ( strtoupper( $q->correct_option ) === strtoupper( $selected_option ) ) ? 1 : 0;
-				wp_send_json_success(
-					array(
-						'success'          => true,
-						'is_immediate'     => true,
-						'is_locked'        => true,
-						'question_id'      => $question_id,
-						'selected'         => $selected_option,
-						'is_correct'       => $is_correct,
-						'correct_option'   => strtoupper( trim( $q->correct_option ) ),
-						'explanation'      => self::clean_explanation( $q->explanation ),
-						'marks_awarded'    => ( 1 === $is_correct ) ? (float) $q->marks : ( -1 * abs( (float) $q->negative_marks ) ),
-						'feedback_message' => ( 1 === $is_correct )
-							? __( 'Excellent! Correct Answer!', 'indianagri-quiz-engine' )
-							: __( 'Not quite! Don\'t give up. Review the explanation below to master this concept.', 'indianagri-quiz-engine' ),
-						'is_marked'        => $is_marked,
-					)
-				);
-			}
 			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
 		}
 
@@ -328,7 +342,7 @@ class IAQ_Quiz_Attempt {
 	 * AJAX: Final submission of examination attempt.
 	 */
 	public function ajax_submit_quiz_attempt() {
-		check_ajax_referer( 'iaq_quiz_nonce', 'nonce', false );
+		check_ajax_referer( 'iaq_quiz_nonce', 'nonce' );
 
 		$attempt_id = isset( $_POST['attempt_id'] ) ? absint( $_POST['attempt_id'] ) : 0;
 		$time_spent = isset( $_POST['time_spent'] ) ? absint( $_POST['time_spent'] ) : 0;
@@ -350,11 +364,18 @@ class IAQ_Quiz_Attempt {
 			}
 		}
 
-		// Handle guest or in-memory practice sessions
+		// Handle guest or in-memory practice sessions (never trust client-supplied score counts).
 		if ( $user_id <= 0 || $attempt_id >= 9999000 ) {
 			$quiz_id   = ( $attempt_id >= 9999000 ) ? ( $attempt_id - 9999000 ) : ( isset( $_POST['quiz_id'] ) ? absint( $_POST['quiz_id'] ) : 0 );
 			$quiz      = $quiz_id > 0 ? IAQ_Quiz_Builder::get_quiz( $quiz_id ) : null;
-			$questions = $quiz_id > 0 ? IAQ_Quiz_Builder::get_quiz_questions( $quiz_id ) : array();
+			if ( ! $quiz || 'published' !== $quiz->status ) {
+				wp_send_json_error( array( 'message' => __( 'Quiz not found or unpublished.', 'indianagri-quiz-engine' ) ), 404 );
+			}
+			$entitlement = IAQ_Access_Control::check_user_entitlement( $user_id, $quiz );
+			if ( empty( $entitlement['allowed'] ) ) {
+				wp_send_json_error( array( 'message' => __( 'Subscription required to submit this quiz.', 'indianagri-quiz-engine' ) ), 403 );
+			}
+			$questions = IAQ_Quiz_Builder::get_quiz_questions( $quiz_id );
 
 			$candidate_answers = array();
 			if ( ! empty( $_POST['answers'] ) ) {
@@ -432,14 +453,7 @@ class IAQ_Quiz_Attempt {
 				);
 			}
 
-			// If client passed pre-calculated stats (from immediate interactive feedback), use them
-			if ( isset( $_POST['correct_count'] ) && $attempted_questions === 0 && ! empty( $_POST['correct_count'] ) ) {
-				$correct_answers       = absint( $_POST['correct_count'] );
-				$incorrect_answers     = isset( $_POST['incorrect_count'] ) ? absint( $_POST['incorrect_count'] ) : 0;
-				$attempted_questions   = $correct_answers + $incorrect_answers;
-				$unattempted_questions = max( 0, $total_questions - $attempted_questions );
-				$earned_score          = (float) $correct_answers;
-			}
+			// Server-side scoring only: never trust client-supplied correct_count / incorrect_count.
 
 			$mins           = floor( $time_spent / 60 );
 			$secs           = $time_spent % 60;
@@ -774,10 +788,17 @@ class IAQ_Quiz_Attempt {
 			wp_send_json_error( array( 'message' => __( 'Invalid Attempt ID.', 'indianagri-quiz-engine' ) ) );
 		}
 
-		// Handle in-memory or instant sessions gracefully
+		// Handle in-memory or instant sessions gracefully (enforce entitlement check first).
 		if ( $attempt_id >= 9999000 ) {
 			$quiz_id = $attempt_id - 9999000;
 			$quiz    = IAQ_Quiz_Builder::get_quiz( $quiz_id );
+			if ( ! $quiz || 'published' !== $quiz->status ) {
+				wp_send_json_error( array( 'message' => __( 'Quiz not found or unpublished.', 'indianagri-quiz-engine' ) ), 404 );
+			}
+			$entitlement = IAQ_Access_Control::check_user_entitlement( $user_id, $quiz );
+			if ( empty( $entitlement['allowed'] ) ) {
+				wp_send_json_error( array( 'message' => __( 'Subscription required to view solutions.', 'indianagri-quiz-engine' ) ), 403 );
+			}
 			$raw_q   = IAQ_Quiz_Builder::get_quiz_questions( $quiz_id );
 			$questions = array();
 			$idx = 1;

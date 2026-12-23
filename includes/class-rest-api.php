@@ -795,6 +795,30 @@ class IAQ_Rest_Api {
 	}
 
 	/**
+	 * Enforce lightweight per-IP/identifier transient rate limiting on sensitive auth endpoints.
+	 *
+	 * @param string $action         Action bucket (e.g., login, register, forgot_password).
+	 * @param string $identifier     Optional account/email identifier.
+	 * @param int    $max_attempts   Maximum requests allowed within window.
+	 * @param int    $window_seconds Window length in seconds.
+	 * @return true|WP_Error
+	 */
+	public static function check_auth_rate_limit( $action, $identifier = '', $max_attempts = 15, $window_seconds = 900 ) {
+		$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : 'unknown';
+		$key = 'iaq_rl_' . substr( hash( 'sha256', $action . '|' . $ip . '|' . strtolower( trim( (string) $identifier ) ) ), 0, 24 );
+		$count = (int) get_transient( $key );
+		if ( $count >= $max_attempts ) {
+			return new WP_Error(
+				'rate_limited',
+				__( 'Too many requests. Please wait a few minutes and try again.', 'indianagri-quiz-engine' ),
+				array( 'status' => 429 )
+			);
+		}
+		set_transient( $key, $count + 1, $window_seconds );
+		return true;
+	}
+
+	/**
 	 * Handle student login.
 	 *
 	 * @param WP_REST_Request $request
@@ -803,6 +827,11 @@ class IAQ_Rest_Api {
 	public static function handle_login( $request ) {
 		$username = sanitize_text_field( $request->get_param( 'username' ) );
 		$password = (string) $request->get_param( 'password' );
+
+		$rate = self::check_auth_rate_limit( 'login', $username, 12, 900 );
+		if ( is_wp_error( $rate ) ) {
+			return $rate;
+		}
 
 		if ( empty( $username ) || empty( $password ) ) {
 			return new WP_Error(
@@ -831,6 +860,11 @@ class IAQ_Rest_Api {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function handle_register( $request ) {
+		$rate = self::check_auth_rate_limit( 'register', '', 10, 3600 );
+		if ( is_wp_error( $rate ) ) {
+			return $rate;
+		}
+
 		if ( ! get_option( 'users_can_register' ) ) {
 			return new WP_Error(
 				'registration_disabled',
@@ -848,6 +882,14 @@ class IAQ_Rest_Api {
 			return new WP_Error(
 				'missing_fields',
 				__( 'Please provide username, email, and password.', 'indianagri-quiz-engine' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		if ( strlen( $password ) < 8 ) {
+			return new WP_Error(
+				'weak_password',
+				__( 'Password must be at least 8 characters long.', 'indianagri-quiz-engine' ),
 				array( 'status' => 400 )
 			);
 		}
@@ -907,6 +949,10 @@ class IAQ_Rest_Api {
 	 */
 	public static function handle_forgot_password( $request ) {
 		$user_input = sanitize_text_field( $request->get_param( 'user_login' ) );
+		$rate = self::check_auth_rate_limit( 'forgot_password', $user_input, 5, 900 );
+		if ( is_wp_error( $rate ) ) {
+			return $rate;
+		}
 		if ( empty( $user_input ) ) {
 			return new WP_Error(
 				'missing_login',
@@ -915,26 +961,16 @@ class IAQ_Rest_Api {
 			);
 		}
 
+		$uniform_message = __( 'If an account exists with this email/username, password reset instructions have been sent.', 'indianagri-quiz-engine' );
 		$user_data = is_email( $user_input ) ? get_user_by( 'email', $user_input ) : get_user_by( 'login', $user_input );
-		if ( ! $user_data ) {
-			// Return success to prevent username enumeration.
-			return rest_ensure_response(
-				array(
-					'success' => true,
-					'message' => __( 'If an account exists with this email/username, password reset instructions have been sent.', 'indianagri-quiz-engine' ),
-				)
-			);
-		}
-
-		// Use core retrieve_password if available.
-		if ( function_exists( 'retrieve_password' ) ) {
+		if ( $user_data && function_exists( 'retrieve_password' ) ) {
 			retrieve_password( $user_data->user_login );
 		}
 
 		return rest_ensure_response(
 			array(
 				'success' => true,
-				'message' => __( 'Password reset instructions have been sent to your registered email.', 'indianagri-quiz-engine' ),
+				'message' => $uniform_message,
 			)
 		);
 	}
@@ -1520,7 +1556,7 @@ class IAQ_Rest_Api {
 			return new WP_Error( 'invalid_oauth_state', __( 'Invalid Google OAuth session state.', 'indianagri-quiz-engine' ), array( 'status' => 400 ) );
 		}
 
-		if ( ! empty( $code ) && ! empty( $session['exchange_code_hash'] ) && ! hash_equals( $session['exchange_code_hash'], hash( 'sha256', $code ) ) ) {
+		if ( ! empty( $session['exchange_code_hash'] ) && ( empty( $code ) || ! hash_equals( $session['exchange_code_hash'], hash( 'sha256', (string) $code ) ) ) ) {
 			return new WP_Error( 'invalid_exchange_code', __( 'Invalid Google OAuth exchange code.', 'indianagri-quiz-engine' ), array( 'status' => 403 ) );
 		}
 
@@ -2394,13 +2430,15 @@ class IAQ_Rest_Api {
 				'marks'            => ! empty( $q->custom_marks ) ? (float) $q->custom_marks : ( ! empty( $q->marks ) ? (float) $q->marks : 1.0 ),
 				'negative_marks'   => ! empty( $q->custom_negative_marks ) ? (float) $q->custom_negative_marks : ( ! empty( $q->negative_marks ) ? (float) $q->negative_marks : 0.25 ),
 				'options'          => $opts,
-				'correct_option'   => strtoupper( trim( $q->correct_option ) ),
-				'explanation'      => IAQ_Quiz_Attempt::clean_explanation( $q->explanation ),
-				'demo_answer'      => strtoupper( trim( $q->correct_option ) ),
-				'demo_explanation' => IAQ_Quiz_Attempt::clean_explanation( $q->explanation ),
 			);
 
+			// Only expose answer keys and explanations before submission on Practice Sets.
+			// Mock Tests & PYQs strictly withhold answers until after attempt submission.
 			if ( $is_practice ) {
+				$item['correct_option']   = strtoupper( trim( $q->correct_option ) );
+				$item['explanation']      = IAQ_Quiz_Attempt::clean_explanation( $q->explanation );
+				$item['demo_answer']      = strtoupper( trim( $q->correct_option ) );
+				$item['demo_explanation'] = IAQ_Quiz_Attempt::clean_explanation( $q->explanation );
 				$item['immediate_feedback'] = array(
 					'is_immediate'     => true,
 					'is_locked'        => false,
@@ -2455,10 +2493,11 @@ class IAQ_Rest_Api {
 				);
 			}
 
-			$raw_questions  = IAQ_Quiz_Builder::get_quiz_questions( $quiz_id );
-			$demo_questions = $raw_questions;
-			$safe_questions = array();
-			$index          = 1;
+			$is_practice_demo = class_exists( 'IAQ_Quiz_Builder' ) ? IAQ_Quiz_Builder::is_practice_quiz( $quiz ) : ( 'mock' !== $quiz->quiz_type && 'previous_year' !== $quiz->quiz_type );
+			$raw_questions    = IAQ_Quiz_Builder::get_quiz_questions( $quiz_id );
+			$demo_questions   = $raw_questions;
+			$safe_questions   = array();
+			$index            = 1;
 
 			foreach ( $demo_questions as $q ) {
 				$opts = array(
@@ -2468,7 +2507,7 @@ class IAQ_Rest_Api {
 					array( 'key' => 'D', 'text' => IAQ_Quiz_Attempt::clean_content( $q->option_d ), 'text_hi' => ! empty( $q->option_d_hi ) ? IAQ_Quiz_Attempt::clean_content( $q->option_d_hi ) : '' ),
 				);
 
-				$safe_questions[] = array(
+				$demo_q = array(
 					'index'            => $index++,
 					'id'               => (int) $q->id,
 					'question_text'    => IAQ_Quiz_Attempt::clean_content( $q->question_text ),
@@ -2480,14 +2519,17 @@ class IAQ_Rest_Api {
 					'options'          => $opts,
 					'selected'         => null,
 					'is_marked'        => 0,
-					'immediate_feedback' => array(
+				);
+				if ( $is_practice_demo ) {
+					$demo_q['immediate_feedback'] = array(
 						'is_immediate'     => true,
 						'is_locked'        => false,
 						'correct_option'   => strtoupper( trim( $q->correct_option ) ),
 						'explanation'      => IAQ_Quiz_Attempt::clean_explanation( $q->explanation ),
 						'feedback_message' => __( 'Review explanation to master this concept.', 'indianagri-quiz-engine' ),
-					),
-				);
+					);
+				}
+				$safe_questions[] = $demo_q;
 			}
 
 			return rest_ensure_response(
@@ -2496,8 +2538,8 @@ class IAQ_Rest_Api {
 					'quiz_id'           => (int) $quiz->id,
 					'quiz_title'        => $quiz->title . ' (Sample Practice Drill)',
 					'quiz_type'         => $quiz->quiz_type,
-					'show_answers_mode' => 'immediate',
-					'is_immediate'      => true,
+					'show_answers_mode' => $is_practice_demo ? 'immediate' : 'after_submission',
+					'is_immediate'      => $is_practice_demo,
 					'is_demo'           => true,
 					'duration_minutes'  => 0,
 					'remaining_seconds' => null,
@@ -3452,7 +3494,7 @@ class IAQ_Rest_Api {
 				$uid    = (int) $trow->user_id;
 				$tokens = is_array( $trow->meta_value )
 					? $trow->meta_value
-					: ( function_exists( 'maybe_unserialize' ) ? maybe_unserialize( $trow->meta_value ) : @unserialize( (string) $trow->meta_value ) );
+					: ( function_exists( 'maybe_unserialize' ) ? maybe_unserialize( $trow->meta_value ) : array() );
 				if ( ! is_array( $tokens ) ) {
 					continue;
 				}
