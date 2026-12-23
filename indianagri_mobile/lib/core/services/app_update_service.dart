@@ -10,7 +10,7 @@ import '../storage/secure_storage.dart';
 /// Service responsible for querying backend update notifications,
 /// comparing application versions, and displaying update modals.
 class AppUpdateService {
-  static const String currentAppVersion = '1.2.0';
+  static const String currentAppVersion = '1.2.1';
 
   static AppUpdateInfo? _cachedUpdateInfo;
   static bool _hasDismissedBannerThisSession = false;

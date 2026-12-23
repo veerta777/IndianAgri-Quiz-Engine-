@@ -262,12 +262,115 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> with WidgetsBin
       return name.contains(query) || desc.contains(query);
     }).toList();
 
+    final bool isDark = AppColors.isDark(context);
+    final bool isStudy = AppColors.isStudy(context);
+
     return RefreshIndicator(
       onRefresh: () => _fetchSubjects(forceRefresh: true),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: [
+          // Hero Banner Card (matching Website Practice by Subject header)
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              gradient: isDark
+                  ? const LinearGradient(
+                      colors: [Color(0xFF1E293B), Color(0xFF132A22)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    )
+                  : (isStudy
+                      ? const LinearGradient(
+                          colors: [Color(0xFFFFFDF7), Color(0xFFEEF7EA)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        )
+                      : const LinearGradient(
+                          colors: [Color(0xFFFFFFFF), Color(0xFFEDF9F1)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        )),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: AppColors.borderOf(context),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(isDark ? 0.25 : 0.04),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Image.asset(
+                    'assets/images/pathway_subjects.jpg',
+                    width: 68,
+                    height: 68,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      width: 68,
+                      height: 68,
+                      decoration: BoxDecoration(
+                        gradient: AppColors.heroEmeraldGradient,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(Icons.menu_book_rounded, color: Colors.white, size: 32),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.primary.withOpacity(0.22) : const Color(0xFFDCFCE7),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          'Practice by Subject',
+                          style: TextStyle(
+                            color: isDark ? const Color(0xFF4ADE80) : const Color(0xFF0B6E38),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Practice by Subject',
+                        style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimaryOf(context),
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Subject-wise practice sets to strengthen your concepts and prepare for exams.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textSecondaryOf(context),
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
           Container(
             margin: const EdgeInsets.only(bottom: 14),
             decoration: AppStyles.glassCardDecoration(context),
@@ -1360,12 +1463,24 @@ class _ExamSubjectsScreenState extends State<ExamSubjectsScreen> {
 
             if (totalSets <= 0 || chapters.isEmpty) continue;
 
+            List<Map<String, dynamic>> resolvedChapters = chapters;
+            final bool onlySingleCatchAll = chapters.length == 1 && SafeParse.toInt(chapters.first['id']) == 0;
+            if (onlySingleCatchAll) {
+              final subjName = (sub['subject_name'] ?? sub['name'] ?? 'Practice Sets').toString();
+              resolvedChapters = SeriesFolderHelper.groupIntoFolders(
+                chapters.first['practice_sets'] as List<dynamic>,
+                fallbackTitle: subjName,
+                singletonTitle: 'General Practice Sets',
+                itemsKey: 'practice_sets',
+              );
+            }
+
             parsedSubjects.add({
               'subject_id': SafeParse.toInt(sub['subject_id'] ?? sub['id']),
               'subject_name': (sub['subject_name'] ?? sub['name'] ?? 'Subject').toString(),
               'description': (sub['description'] ?? '').toString(),
               'practice_sets_count': totalSets,
-              'chapters': chapters,
+              'chapters': resolvedChapters,
             });
           }
         }
@@ -1462,12 +1577,23 @@ class _ExamSubjectsScreenState extends State<ExamSubjectsScreen> {
 
             if (totalSets <= 0 || chaps.isEmpty) continue;
 
+            List<Map<String, dynamic>> resolvedChaps = chaps;
+            final bool onlySingleCatchAll = chaps.length == 1 && SafeParse.toInt(chaps.first['id']) == 0;
+            if (onlySingleCatchAll) {
+              resolvedChaps = SeriesFolderHelper.groupIntoFolders(
+                chaps.first['practice_sets'] as List<dynamic>,
+                fallbackTitle: entry['subject_name'].toString(),
+                singletonTitle: 'General Practice Sets',
+                itemsKey: 'practice_sets',
+              );
+            }
+
             parsedSubjects.add({
               'subject_id': entry['subject_id'],
               'subject_name': entry['subject_name'],
               'description': entry['description'],
               'practice_sets_count': totalSets,
-              'chapters': chaps,
+              'chapters': resolvedChaps,
             });
           }
         }
