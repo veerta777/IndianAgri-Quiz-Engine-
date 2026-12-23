@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../core/api/api_endpoints.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/storage/secure_storage.dart';
 import '../../../core/widgets/google_sign_in_button.dart';
-import '../../../core/widgets/language_toggle.dart';
 import '../../dashboard/screens/dashboard_screen.dart';
 import '../auth_provider.dart';
 import 'forgot_password_screen.dart';
@@ -129,81 +127,6 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  void _showServerConfigDialog() {
-    final urlController = TextEditingController(text: ApiEndpoints.activeBaseUrl);
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.dns_outlined, color: AppColors.primary),
-            SizedBox(width: 8),
-            Text('Server Endpoint', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Select or enter the REST API base URL for your IndianAgriExam backend:',
-              style: TextStyle(fontSize: 13, color: AppColors.textSecondaryLight),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: urlController,
-              decoration: const InputDecoration(
-                labelText: 'Base URL',
-                hintText: 'https://indianagriexam.com/wp-json/iaq/v1',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ActionChip(
-                  label: const Text('Production', style: TextStyle(fontSize: 11)),
-                  onPressed: () {
-                    urlController.text = ApiEndpoints.baseUrl;
-                  },
-                ),
-                ActionChip(
-                  label: const Text('Local (Emulator)', style: TextStyle(fontSize: 11)),
-                  onPressed: () {
-                    urlController.text = ApiEndpoints.localSandboxUrl;
-                  },
-                ),
-              ],
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-            onPressed: () async {
-              final newUrl = urlController.text.trim();
-              if (newUrl.isNotEmpty) {
-                ApiEndpoints.setBaseUrl(newUrl);
-                await SecureStorage.saveBaseUrl(newUrl);
-                setState(() {});
-              }
-              if (mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Save & Apply', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthProvider>(context);
@@ -222,9 +145,10 @@ class _LoginScreenState extends State<LoginScreen> {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final viewportH = constraints.maxHeight;
-            final logoH = (viewportH * 0.125).clamp(66.0, 96.0);
-            final heroH = (viewportH * 0.175).clamp(102.0, 134.0);
-            final footerH = (viewportH * 0.08).clamp(40.0, 62.0);
+            final logoH = (viewportH * 0.135).clamp(74.0, 112.0);
+            final heroH = (viewportH * 0.19).clamp(112.0, 148.0);
+            final footerH = (viewportH * 0.105).clamp(72.0, 108.0);
+            const cardOverlap = 20.0;
 
             return SingleChildScrollView(
               physics: const ClampingScrollPhysics(),
@@ -234,310 +158,126 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      // Top controls overlaid cleanly + Logo + Welcome Hero Stack
-                      _buildTopBrandAndHero(
-                        context: context,
-                        screenWidth: screenWidth,
-                        logoHeight: logoH,
-                        heroHeight: heroH,
-                        canvasBg: canvasBg,
-                        isDark: isDark,
-                        textPrimary: textPrimary,
-                      ),
-
-                      // Overlapping Premium Login Card
-                      Transform.translate(
-                        offset: const Offset(0, -16),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: Container(
-                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-                            decoration: BoxDecoration(
-                              color: surfaceBg,
-                              borderRadius: BorderRadius.circular(24),
-                              border: Border.all(
-                                color: isDark
-                                    ? borderClr
-                                    : const Color(0xFFD9EAE0),
-                                width: 1.1,
+                      // Clean Centered Official Brand Header + Hero + Overlapping Card (zero layout gap below!)
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Column(
+                            children: [
+                              _buildTopBrandAndHero(
+                                screenWidth: screenWidth,
+                                logoHeight: logoH,
+                                heroHeight: heroH,
+                                canvasBg: canvasBg,
+                                isDark: isDark,
+                                textPrimary: textPrimary,
                               ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: const Color(0xFF08783F).withOpacity(isDark ? 0.14 : 0.07),
-                                  blurRadius: 24,
-                                  spreadRadius: 1,
-                                  offset: const Offset(0, 10),
-                                ),
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(isDark ? 0.25 : 0.04),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ],
+                            ],
+                          ),
+                          Padding(
+                            padding: EdgeInsets.only(
+                              top: (logoH + 14) + heroH - cardOverlap,
+                              left: 16,
+                              right: 16,
                             ),
-                            child: Form(
-                              key: _formKey,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  _buildLabeledField(
-                                    label: 'Username or Email',
-                                    hint: 'Enter your username or email',
-                                    controller: _usernameController,
-                                    prefixIcon: Icons.person_rounded,
-                                    surfaceBg: surfaceBg,
-                                    borderClr: borderClr,
-                                    textPrimary: textPrimary,
-                                    textSecondary: textSecondary,
-                                    isDark: isDark,
-                                    validator: (val) {
-                                      if (val == null || val.trim().isEmpty) {
-                                        return 'Please enter your username or registered email.';
-                                      }
-                                      return null;
-                                    },
-                                  ),
-                                  const SizedBox(height: 10),
-
-                                  _buildLabeledField(
-                                    label: 'Password',
-                                    hint: 'Enter your password',
-                                    controller: _passwordController,
-                                    prefixIcon: Icons.lock_rounded,
-                                    obscureText: _obscurePassword,
-                                    surfaceBg: surfaceBg,
-                                    borderClr: borderClr,
-                                    textPrimary: textPrimary,
-                                    textSecondary: textSecondary,
-                                    isDark: isDark,
-                                    suffixWidget: IconButton(
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                                      icon: Icon(
-                                        _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
-                                        color: textSecondary,
-                                        size: 19,
-                                      ),
-                                      onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
-                                    ),
-                                    validator: (val) {
-                                      if (val == null || val.isEmpty) {
-                                        return 'Please enter your password.';
-                                      }
-                                      return null;
-                                    },
-                                  ),
-                                  const SizedBox(height: 8),
-
-                                  // Remember Me + Forgot Password?
-                                  Row(
-                                    children: [
-                                      InkWell(
-                                        onTap: () => setState(() => _rememberMe = !_rememberMe),
-                                        borderRadius: BorderRadius.circular(6),
-                                        child: Padding(
-                                          padding: const EdgeInsets.symmetric(vertical: 2),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Container(
-                                                width: 18,
-                                                height: 18,
-                                                decoration: BoxDecoration(
-                                                  color: _rememberMe ? _forestGreen : Colors.transparent,
-                                                  borderRadius: BorderRadius.circular(5),
-                                                  border: Border.all(
-                                                    color: _rememberMe ? _forestGreen : borderClr,
-                                                    width: 1.5,
-                                                  ),
-                                                ),
-                                                child: _rememberMe
-                                                    ? const Icon(Icons.check_rounded, size: 13, color: Colors.white)
-                                                    : null,
-                                              ),
-                                              const SizedBox(width: 7),
-                                              Text(
-                                                'Remember Me',
-                                                style: TextStyle(
-                                                  fontSize: 12.5,
-                                                  fontWeight: FontWeight.w500,
-                                                  color: textPrimary,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                      const Spacer(),
-                                      TextButton(
-                                        onPressed: () {
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()),
-                                          );
-                                        },
-                                        style: TextButton.styleFrom(
-                                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-                                          minimumSize: Size.zero,
-                                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                        ),
-                                        child: Text(
-                                          'Forgot Password?',
-                                          style: TextStyle(
-                                            color: isDark ? const Color(0xFF4ADE80) : _forestGreen,
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 12.5,
-                                            decoration: TextDecoration.underline,
-                                            decorationColor: isDark ? const Color(0xFF4ADE80) : _forestGreen,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 12),
-
-                                  // Premium Gradient Log In Pill Button
-                                  Container(
-                                    height: 48,
-                                    decoration: BoxDecoration(
-                                      borderRadius: BorderRadius.circular(26),
-                                      gradient: (auth.isLoading || auth.isGoogleLoading)
-                                          ? null
-                                          : const LinearGradient(
-                                              begin: Alignment.topLeft,
-                                              end: Alignment.bottomRight,
-                                              colors: [Color(0xFF0A8E4B), Color(0xFF066334)],
-                                            ),
-                                      color: (auth.isLoading || auth.isGoogleLoading)
-                                          ? _forestGreen.withOpacity(0.55)
-                                          : null,
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: _forestGreen.withOpacity(0.28),
-                                          blurRadius: 12,
-                                          offset: const Offset(0, 5),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Material(
-                                      color: Colors.transparent,
-                                      child: InkWell(
-                                        borderRadius: BorderRadius.circular(26),
-                                        onTap: (auth.isLoading || auth.isGoogleLoading) ? null : _handleLogin,
-                                        child: Center(
-                                          child: auth.isLoading
-                                              ? const SizedBox(
-                                                  width: 21,
-                                                  height: 21,
-                                                  child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
-                                                )
-                                              : const Row(
-                                                  mainAxisAlignment: MainAxisAlignment.center,
-                                                  children: [
-                                                    Icon(Icons.login_rounded, size: 19, color: Colors.white),
-                                                    SizedBox(width: 8),
-                                                    Text(
-                                                      'Log In',
-                                                      style: TextStyle(
-                                                        fontSize: 16,
-                                                        fontWeight: FontWeight.w700,
-                                                        color: Colors.white,
-                                                        letterSpacing: 0.2,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 12),
-
-                                  // OR Divider + Continue with Google
-                                  GoogleSignInSection(
-                                    isLoading: auth.isGoogleLoading,
-                                    onPressed: auth.isLoading ? null : _handleGoogleLogin,
-                                  ),
-                                  const SizedBox(height: 12),
-
-                                  // Registration Prompt
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        "Don't have an account? ",
-                                        style: TextStyle(fontSize: 13, color: textPrimary),
-                                      ),
-                                      GestureDetector(
-                                        onTap: () {
-                                          Navigator.push(
-                                            context,
-                                            MaterialPageRoute(builder: (_) => const RegisterScreen()),
-                                          );
-                                        },
-                                        child: Text(
-                                          'Create an Account',
-                                          style: TextStyle(
-                                            color: isDark ? const Color(0xFF4ADE80) : _forestGreen,
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 13,
-                                            decoration: TextDecoration.underline,
-                                            decorationColor: isDark ? const Color(0xFF4ADE80) : _forestGreen,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
+                            child: _buildLoginCard(
+                              auth: auth,
+                              surfaceBg: surfaceBg,
+                              borderClr: borderClr,
+                              textPrimary: textPrimary,
+                              textSecondary: textSecondary,
+                              isDark: isDark,
                             ),
                           ),
-                        ),
+                        ],
                       ),
 
-                      // Trust Badges Row
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: _buildTrustItem(
-                                icon: Icons.verified_user_rounded,
-                                label: 'Secure\nLogin',
-                                textColor: textPrimary,
-                                iconColor: _forestGreen,
+                      // Lower Section anchored neatly with soft meadow wash & lush hills footer
+                      Expanded(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            gradient: isDark
+                                ? null
+                                : LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    stops: const [0.0, 0.55, 1.0],
+                                    colors: [
+                                      canvasBg,
+                                      const Color(0xFFF1FBF4),
+                                      const Color(0xFFE0F7E6),
+                                    ],
+                                  ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Spacer(),
+                              // Premium Trust Badges Strip
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                                  decoration: BoxDecoration(
+                                    color: isDark
+                                        ? surfaceBg.withOpacity(0.8)
+                                        : Colors.white.withOpacity(0.85),
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(
+                                      color: isDark ? borderClr : const Color(0xFFD5EBD9),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: _buildTrustItem(
+                                          icon: Icons.verified_user_rounded,
+                                          label: 'Secure\nLogin',
+                                          textColor: textPrimary,
+                                          iconColor: _forestGreen,
+                                        ),
+                                      ),
+                                      Container(
+                                        width: 1,
+                                        height: 26,
+                                        color: isDark ? borderClr : const Color(0xFFD5EBD9),
+                                      ),
+                                      Expanded(
+                                        child: _buildTrustItem(
+                                          icon: Icons.gpp_good_rounded,
+                                          label: 'Your Data\nis Safe',
+                                          textColor: textPrimary,
+                                          iconColor: _forestGreen,
+                                        ),
+                                      ),
+                                      Container(
+                                        width: 1,
+                                        height: 26,
+                                        color: isDark ? borderClr : const Color(0xFFD5EBD9),
+                                      ),
+                                      Expanded(
+                                        child: _buildTrustItem(
+                                          icon: Icons.lock_rounded,
+                                          label: 'Trusted\nPlatform',
+                                          textColor: textPrimary,
+                                          iconColor: _forestGreen,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
                               ),
-                            ),
-                            Container(width: 1, height: 24, color: borderClr),
-                            Expanded(
-                              child: _buildTrustItem(
-                                icon: Icons.gpp_good_rounded,
-                                label: 'Your Data\nis Safe',
-                                textColor: textPrimary,
-                                iconColor: _forestGreen,
+                              const Spacer(),
+                              // Rolling Green Hills Farm Footer Illustration
+                              SizedBox(
+                                height: footerH,
+                                width: double.infinity,
+                                child: CustomPaint(painter: _FarmLandscapePainter()),
                               ),
-                            ),
-                            Container(width: 1, height: 24, color: borderClr),
-                            Expanded(
-                              child: _buildTrustItem(
-                                icon: Icons.lock_rounded,
-                                label: 'Trusted\nPlatform',
-                                textColor: textPrimary,
-                                iconColor: _forestGreen,
-                              ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-
-                      const Spacer(),
-                      const SizedBox(height: 6),
-
-                      // Rolling Green Hills Farm Footer Illustration
-                      SizedBox(
-                        height: footerH,
-                        width: double.infinity,
-                        child: CustomPaint(painter: _FarmLandscapePainter()),
                       ),
                     ],
                   ),
@@ -550,8 +290,257 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
+  Widget _buildLoginCard({
+    required AuthProvider auth,
+    required Color surfaceBg,
+    required Color borderClr,
+    required Color textPrimary,
+    required Color textSecondary,
+    required bool isDark,
+  }) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+      decoration: BoxDecoration(
+        color: surfaceBg,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(
+          color: isDark ? borderClr : const Color(0xFFD9EAE0),
+          width: 1.15,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF08783F).withOpacity(isDark ? 0.16 : 0.08),
+            blurRadius: 24,
+            spreadRadius: 1,
+            offset: const Offset(0, 10),
+          ),
+          BoxShadow(
+            color: Colors.black.withOpacity(isDark ? 0.25 : 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildLabeledField(
+              label: 'Username or Email',
+              hint: 'Enter your username or email',
+              controller: _usernameController,
+              prefixIcon: Icons.person_rounded,
+              surfaceBg: surfaceBg,
+              borderClr: borderClr,
+              textPrimary: textPrimary,
+              textSecondary: textSecondary,
+              isDark: isDark,
+              validator: (val) {
+                if (val == null || val.trim().isEmpty) {
+                  return 'Please enter your username or registered email.';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 11),
+
+            _buildLabeledField(
+              label: 'Password',
+              hint: 'Enter your password',
+              controller: _passwordController,
+              prefixIcon: Icons.lock_rounded,
+              obscureText: _obscurePassword,
+              surfaceBg: surfaceBg,
+              borderClr: borderClr,
+              textPrimary: textPrimary,
+              textSecondary: textSecondary,
+              isDark: isDark,
+              suffixWidget: IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                icon: Icon(
+                  _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                  color: textSecondary,
+                  size: 19,
+                ),
+                onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+              ),
+              validator: (val) {
+                if (val == null || val.isEmpty) {
+                  return 'Please enter your password.';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 9),
+
+            // Remember Me + Forgot Password?
+            Row(
+              children: [
+                InkWell(
+                  onTap: () => setState(() => _rememberMe = !_rememberMe),
+                  borderRadius: BorderRadius.circular(6),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 18,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: _rememberMe ? _forestGreen : Colors.transparent,
+                            borderRadius: BorderRadius.circular(5),
+                            border: Border.all(
+                              color: _rememberMe ? _forestGreen : borderClr,
+                              width: 1.5,
+                            ),
+                          ),
+                          child: _rememberMe
+                              ? const Icon(Icons.check_rounded, size: 13, color: Colors.white)
+                              : null,
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          'Remember Me',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()),
+                    );
+                  },
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text(
+                    'Forgot Password?',
+                    style: TextStyle(
+                      color: isDark ? const Color(0xFF4ADE80) : _forestGreen,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 12.5,
+                      decoration: TextDecoration.underline,
+                      decorationColor: isDark ? const Color(0xFF4ADE80) : _forestGreen,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+
+            // Premium Gradient Log In Pill Button
+            Container(
+              height: 49,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(26),
+                gradient: (auth.isLoading || auth.isGoogleLoading)
+                    ? null
+                    : const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF0A8E4B), Color(0xFF066334)],
+                      ),
+                color: (auth.isLoading || auth.isGoogleLoading)
+                    ? _forestGreen.withOpacity(0.55)
+                    : null,
+                boxShadow: [
+                  BoxShadow(
+                    color: _forestGreen.withOpacity(0.28),
+                    blurRadius: 12,
+                    offset: const Offset(0, 5),
+                  ),
+                ],
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(26),
+                  onTap: (auth.isLoading || auth.isGoogleLoading) ? null : _handleLogin,
+                  child: Center(
+                    child: auth.isLoading
+                        ? const SizedBox(
+                            width: 21,
+                            height: 21,
+                            child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2.5),
+                          )
+                        : const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.login_rounded, size: 19, color: Colors.white),
+                              SizedBox(width: 8),
+                              Text(
+                                'Log In',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 13),
+
+            // OR Divider + Continue with Google
+            GoogleSignInSection(
+              isLoading: auth.isGoogleLoading,
+              onPressed: auth.isLoading ? null : _handleGoogleLogin,
+            ),
+            const SizedBox(height: 13),
+
+            // Registration Prompt
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  "Don't have an account? ",
+                  style: TextStyle(fontSize: 13, color: textPrimary),
+                ),
+                GestureDetector(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (_) => const RegisterScreen()),
+                    );
+                  },
+                  child: Text(
+                    'Create an Account',
+                    style: TextStyle(
+                      color: isDark ? const Color(0xFF4ADE80) : _forestGreen,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      decoration: TextDecoration.underline,
+                      decorationColor: isDark ? const Color(0xFF4ADE80) : _forestGreen,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildTopBrandAndHero({
-    required BuildContext context,
     required double screenWidth,
     required double logoHeight,
     required double heroHeight,
@@ -573,48 +562,27 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       child: Column(
         children: [
-          // Brand logo header with utility controls positioned at top corners (saves 44px vertical height!)
+          // Centered Official Brand Logo (clean header with zero corner buttons)
           Padding(
-            padding: const EdgeInsets.fromLTRB(6, 4, 10, 2),
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 54),
-                  child: Container(
-                    height: logoHeight,
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: isDark
-                        ? BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(14),
-                          )
-                        : null,
-                    child: Image.asset(
-                      'assets/images/indianagri_logo.jpg',
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => const Center(
-                        child: Icon(Icons.school, size: 48, color: _forestGreen),
-                      ),
-                    ),
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 6),
+            child: Center(
+              child: Container(
+                height: logoHeight,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                decoration: isDark
+                    ? BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                      )
+                    : null,
+                child: Image.asset(
+                  'assets/images/indianagri_logo.jpg',
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, __, ___) => const Center(
+                    child: Icon(Icons.school, size: 52, color: _forestGreen),
                   ),
                 ),
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  child: IconButton(
-                    icon: Icon(Icons.dns_outlined, size: 19, color: AppColors.textSecondaryOf(context)),
-                    tooltip: 'Server Connection',
-                    onPressed: _showServerConfigDialog,
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ),
-                const Positioned(
-                  right: 0,
-                  top: 2,
-                  child: LanguageToggle(),
-                ),
-              ],
+              ),
             ),
           ),
 
@@ -666,7 +634,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 8, 16, 18),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 16, 22),
                   child: Align(
                     alignment: Alignment.centerLeft,
                     child: SizedBox(
@@ -680,28 +648,28 @@ class _LoginScreenState extends State<LoginScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: screenWidth < 360 ? 20 : 22,
+                              fontSize: screenWidth < 360 ? 20.5 : 23,
                               fontWeight: FontWeight.w800,
                               color: isDark ? const Color(0xFF4ADE80) : _forestGreenDark,
                               letterSpacing: -0.4,
                               height: 1.15,
                             ),
                           ),
-                          const SizedBox(height: 4),
+                          const SizedBox(height: 5),
                           Text(
                             'Sign in to continue\nyour learning journey',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13,
                               fontWeight: FontWeight.w500,
                               color: textPrimary,
-                              height: 1.28,
+                              height: 1.3,
                             ),
                           ),
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 7),
                           SizedBox(
-                            width: 110,
+                            width: 112,
                             height: 7,
                             child: CustomPaint(painter: _LoginSwoopPainter()),
                           ),
@@ -814,7 +782,7 @@ class _LoginScreenState extends State<LoginScreen> {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Icon(icon, size: 20, color: iconColor),
+        Icon(icon, size: 19, color: iconColor),
         const SizedBox(width: 6),
         Flexible(
           child: Text(
@@ -858,11 +826,11 @@ class _FarmLandscapePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     // Distant light meadow hill
-    final hill1 = Paint()..color = const Color(0xFFD1F2CE);
+    final hill1 = Paint()..color = const Color(0xFFC5EEBE);
     final p1 = Path()
-      ..moveTo(0, size.height * 0.55)
-      ..quadraticBezierTo(size.width * 0.25, size.height * 0.12, size.width * 0.55, size.height * 0.45)
-      ..quadraticBezierTo(size.width * 0.82, size.height * 0.72, size.width, size.height * 0.28)
+      ..moveTo(0, size.height * 0.45)
+      ..quadraticBezierTo(size.width * 0.25, size.height * 0.08, size.width * 0.55, size.height * 0.38)
+      ..quadraticBezierTo(size.width * 0.82, size.height * 0.65, size.width, size.height * 0.22)
       ..lineTo(size.width, size.height)
       ..lineTo(0, size.height)
       ..close();
@@ -871,9 +839,9 @@ class _FarmLandscapePainter extends CustomPainter {
     // Mid emerald hill
     final hill2 = Paint()..color = const Color(0xFF7AD25A);
     final p2 = Path()
-      ..moveTo(0, size.height * 0.38)
-      ..quadraticBezierTo(size.width * 0.28, size.height * 0.08, size.width * 0.62, size.height * 0.42)
-      ..quadraticBezierTo(size.width * 0.85, size.height * 0.62, size.width, size.height * 0.22)
+      ..moveTo(0, size.height * 0.34)
+      ..quadraticBezierTo(size.width * 0.28, size.height * 0.06, size.width * 0.62, size.height * 0.40)
+      ..quadraticBezierTo(size.width * 0.85, size.height * 0.60, size.width, size.height * 0.20)
       ..lineTo(size.width, size.height)
       ..lineTo(0, size.height)
       ..close();
@@ -882,25 +850,25 @@ class _FarmLandscapePainter extends CustomPainter {
     // Foreground rich forest green hill
     final hill3 = Paint()..color = const Color(0xFF2B8E38);
     final p3 = Path()
-      ..moveTo(0, size.height * 0.72)
-      ..quadraticBezierTo(size.width * 0.35, size.height * 0.92, size.width * 0.68, size.height * 0.52)
-      ..quadraticBezierTo(size.width * 0.88, size.height * 0.34, size.width, size.height * 0.48)
+      ..moveTo(0, size.height * 0.68)
+      ..quadraticBezierTo(size.width * 0.35, size.height * 0.88, size.width * 0.68, size.height * 0.50)
+      ..quadraticBezierTo(size.width * 0.88, size.height * 0.32, size.width, size.height * 0.46)
       ..lineTo(size.width, size.height)
       ..lineTo(0, size.height)
       ..close();
     canvas.drawPath(p3, hill3);
 
-    // Silhouettes (trees & simple tractor shape matching reference footer)
+    // Silhouettes (trees & tractor silhouette matching reference footer)
     final sil = Paint()..color = const Color(0xFF1A6828);
-    canvas.drawCircle(Offset(size.width * 0.06, size.height * 0.42), 11, sil);
-    canvas.drawRect(Rect.fromLTWH(size.width * 0.055, size.height * 0.48, 3, 14), sil);
+    canvas.drawCircle(Offset(size.width * 0.06, size.height * 0.38), 11, sil);
+    canvas.drawRect(Rect.fromLTWH(size.width * 0.055, size.height * 0.44, 3, 14), sil);
 
-    canvas.drawCircle(Offset(size.width * 0.93, size.height * 0.34), 12, sil);
-    canvas.drawRect(Rect.fromLTWH(size.width * 0.925, size.height * 0.40, 3, 16), sil);
+    canvas.drawCircle(Offset(size.width * 0.93, size.height * 0.30), 12, sil);
+    canvas.drawRect(Rect.fromLTWH(size.width * 0.925, size.height * 0.36, 3, 16), sil);
 
     // Stylized tiny tractor silhouette on left hill
     final tx = size.width * 0.18;
-    final ty = size.height * 0.66;
+    final ty = size.height * 0.64;
     canvas.drawCircle(Offset(tx, ty), 9, sil);
     canvas.drawCircle(Offset(tx + 18, ty + 3), 5.5, sil);
     canvas.drawRect(Rect.fromLTWH(tx - 4, ty - 14, 11, 10), sil);
