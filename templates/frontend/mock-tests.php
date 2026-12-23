@@ -17,6 +17,75 @@ $search_term = isset( $_GET['mt_search'] ) ? sanitize_text_field( wp_unslash( $_
 $page_url = function( $subview = '', $params = array() ) {
 	return IAQ_Mock_Tests::get_url( $subview, $params );
 };
+
+$render_mt_folder_cards = function( $items, $default_folder_title ) {
+	if ( empty( $items ) ) {
+		return;
+	}
+
+	if ( class_exists( 'IAQ_Practice_Sets' ) ) {
+		$folders = IAQ_Practice_Sets::group_quizzes_by_similar_title( $items, $default_folder_title, false, 'mock_tests' );
+		foreach ( $folders as &$fld ) {
+			if ( 0 === (int) ( $fld['id'] ?? 0 ) && count( $folders ) > 1 ) {
+				$fld['title'] = __( 'Other Mock Tests', 'indianagri-quiz-engine' );
+			}
+		}
+		unset( $fld );
+	} else {
+		$folders = array(
+			array(
+				'id'         => 0,
+				'title'      => $default_folder_title,
+				'mock_tests' => $items,
+			),
+		);
+	}
+
+	foreach ( $folders as $idx => $folder ) :
+		$folder_quizzes = ! empty( $folder['mock_tests'] ) ? $folder['mock_tests'] : array();
+		if ( empty( $folder_quizzes ) ) {
+			continue;
+		}
+		$completed_count = 0;
+		foreach ( $folder_quizzes as $q_item ) {
+			if ( ! empty( $q_item->has_completed ) || 'completed' === ( $q_item->attempt_status ?? '' ) ) {
+				$completed_count++;
+			}
+		}
+		$mt_pct       = count( $folder_quizzes ) > 0 ? round( ( $completed_count / count( $folder_quizzes ) ) * 100 ) : 0;
+		$is_collapsed = ( count( $folders ) > 1 && $idx > 0 );
+		$folder_title = ! empty( $folder['title'] ) ? $folder['title'] : $default_folder_title;
+		?>
+		<div class="iaq-folder-card<?php echo $is_collapsed ? ' is-collapsed' : ''; ?>" style="margin-top:16px;">
+			<div class="iaq-folder-header" role="button" tabindex="0" aria-expanded="<?php echo $is_collapsed ? 'false' : 'true'; ?>">
+				<div class="iaq-folder-header-left">
+					<span class="iaq-folder-chevron">
+						<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+					</span>
+					<span class="iaq-folder-icon">
+						<svg width="22" height="22" viewBox="0 0 24 24" fill="#15803d" stroke="#15803d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+					</span>
+					<h3 class="iaq-folder-title">
+						<?php echo esc_html( $folder_title ); ?>
+					</h3>
+				</div>
+				<div class="iaq-folder-header-right">
+					<span class="iaq-folder-pct-pill">
+						<?php echo esc_html( $mt_pct ); ?>% <?php esc_html_e( 'Complete', 'indianagri-quiz-engine' ); ?>
+					</span>
+				</div>
+			</div>
+			<div class="iaq-folder-body">
+				<?php
+				foreach ( $folder_quizzes as $quiz ) {
+					include IAQ_PLUGIN_DIR . 'templates/frontend/mock-test-card.php';
+				}
+				?>
+			</div>
+		</div>
+		<?php
+	endforeach;
+};
 ?>
 
 <div class="iaq-mock-module-wrap" id="iaq-mock-tests-engine">
@@ -285,42 +354,9 @@ $page_url = function( $subview = '', $params = array() ) {
 				</div>
 				<?php if ( ! empty( $quizzes ) ) : ?>
 					<?php
-					$completed_count = 0;
-					foreach ( $quizzes as $q_item ) {
-						if ( ! empty( $q_item->has_completed ) || 'completed' === ( $q_item->attempt_status ?? '' ) ) {
-							$completed_count++;
-						}
-					}
-					$mt_pct = count( $quizzes ) > 0 ? round( ( $completed_count / count( $quizzes ) ) * 100 ) : 0;
 					$mt_folder_title = ! empty( $category->name ) ? $category->name : __( 'Available Mock Tests', 'indianagri-quiz-engine' );
+					$render_mt_folder_cards( $quizzes, $mt_folder_title );
 					?>
-					<div class="iaq-folder-card" style="margin-top:16px;">
-						<div class="iaq-folder-header">
-							<div class="iaq-folder-header-left">
-								<span class="iaq-folder-chevron">
-									<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-								</span>
-								<span class="iaq-folder-icon">
-									<svg width="22" height="22" viewBox="0 0 24 24" fill="#15803d" stroke="#15803d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-								</span>
-								<h3 class="iaq-folder-title">
-									<?php echo esc_html( $mt_folder_title ); ?>
-								</h3>
-							</div>
-							<div class="iaq-folder-header-right">
-								<span class="iaq-folder-pct-pill">
-									<?php echo esc_html( $mt_pct ); ?>% <?php esc_html_e( 'Complete', 'indianagri-quiz-engine' ); ?>
-								</span>
-							</div>
-						</div>
-						<div class="iaq-folder-body">
-							<?php
-							foreach ( $quizzes as $quiz ) {
-								include IAQ_PLUGIN_DIR . 'templates/frontend/mock-test-card.php';
-							}
-							?>
-						</div>
-					</div>
 				<?php else : ?>
 					<div class="iaq-mt-empty-state">
 						<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:12px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
@@ -431,42 +467,9 @@ $page_url = function( $subview = '', $params = array() ) {
 				</div>
 				<?php if ( ! empty( $quizzes ) ) : ?>
 					<?php
-					$completed_count = 0;
-					foreach ( $quizzes as $q_item ) {
-						if ( ! empty( $q_item->has_completed ) || 'completed' === ( $q_item->attempt_status ?? '' ) ) {
-							$completed_count++;
-						}
-					}
-					$mt_pct = count( $quizzes ) > 0 ? round( ( $completed_count / count( $quizzes ) ) * 100 ) : 0;
 					$mt_folder_title = ! empty( $category->name ) ? $category->name : __( 'Available Mock Tests', 'indianagri-quiz-engine' );
+					$render_mt_folder_cards( $quizzes, $mt_folder_title );
 					?>
-					<div class="iaq-folder-card" style="margin-top:16px;">
-						<div class="iaq-folder-header">
-							<div class="iaq-folder-header-left">
-								<span class="iaq-folder-chevron">
-									<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-								</span>
-								<span class="iaq-folder-icon">
-									<svg width="22" height="22" viewBox="0 0 24 24" fill="#15803d" stroke="#15803d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-								</span>
-								<h3 class="iaq-folder-title">
-									<?php echo esc_html( $mt_folder_title ); ?>
-								</h3>
-							</div>
-							<div class="iaq-folder-header-right">
-								<span class="iaq-folder-pct-pill">
-									<?php echo esc_html( $mt_pct ); ?>% <?php esc_html_e( 'Complete', 'indianagri-quiz-engine' ); ?>
-								</span>
-							</div>
-						</div>
-						<div class="iaq-folder-body">
-							<?php
-							foreach ( $quizzes as $quiz ) {
-								include IAQ_PLUGIN_DIR . 'templates/frontend/mock-test-card.php';
-							}
-							?>
-						</div>
-					</div>
 				<?php else : ?>
 					<div class="iaq-mt-empty-state">
 						<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:12px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
@@ -489,42 +492,9 @@ $page_url = function( $subview = '', $params = array() ) {
 
 			<?php if ( ! empty( $quizzes ) ) : ?>
 				<?php
-				$completed_count = 0;
-				foreach ( $quizzes as $q_item ) {
-					if ( ! empty( $q_item->has_completed ) || 'completed' === ( $q_item->attempt_status ?? '' ) ) {
-						$completed_count++;
-					}
-				}
-				$mt_pct = count( $quizzes ) > 0 ? round( ( $completed_count / count( $quizzes ) ) * 100 ) : 0;
 				$mt_folder_title = ! empty( $subject->name ) ? $subject->name : ( ! empty( $exam->name ) ? $exam->name : ( ! empty( $category->name ) ? $category->name : __( 'Available Mock Tests', 'indianagri-quiz-engine' ) ) );
+				$render_mt_folder_cards( $quizzes, $mt_folder_title );
 				?>
-				<div class="iaq-folder-card" style="margin-top:16px;">
-					<div class="iaq-folder-header">
-						<div class="iaq-folder-header-left">
-							<span class="iaq-folder-chevron">
-								<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803d" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-							</span>
-							<span class="iaq-folder-icon">
-								<svg width="22" height="22" viewBox="0 0 24 24" fill="#15803d" stroke="#15803d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-							</span>
-							<h3 class="iaq-folder-title">
-								<?php echo esc_html( $mt_folder_title ); ?>
-							</h3>
-						</div>
-						<div class="iaq-folder-header-right">
-							<span class="iaq-folder-pct-pill">
-								<?php echo esc_html( $mt_pct ); ?>% <?php esc_html_e( 'Complete', 'indianagri-quiz-engine' ); ?>
-							</span>
-						</div>
-					</div>
-					<div class="iaq-folder-body">
-						<?php
-						foreach ( $quizzes as $quiz ) {
-							include IAQ_PLUGIN_DIR . 'templates/frontend/mock-test-card.php';
-						}
-						?>
-					</div>
-				</div>
 			<?php else : ?>
 				<div class="iaq-mt-empty-state">
 					<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:12px;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>

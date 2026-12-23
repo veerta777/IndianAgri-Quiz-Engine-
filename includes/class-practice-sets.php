@@ -1780,6 +1780,133 @@ class IAQ_Practice_Sets {
 	}
 
 	/**
+	 * Extract the shared series/folder title from a numbered quiz title.
+	 *
+	 * @param string $title Raw quiz title.
+	 * @return string Normalized folder display title (empty only if input is empty).
+	 */
+	public static function extract_series_folder_title( $title ) {
+		$clean = trim( (string) preg_replace( '/\s+/u', ' ', (string) $title ) );
+		if ( '' === $clean ) {
+			return '';
+		}
+
+		// Strip ONE trailing set/part/test/quiz/number marker from the end of the title.
+		$keywords = '(?:practice\s+sets?|mock\s+tests?|practice\s+tests?|model\s+papers?|question\s+papers?|test\s+series|practice\s+papers?|practice\s+quizzes?|sets?|parts?|chapters?|modules?|units?|papers?|tests?|mocks?|quizzes?|quiz|series|vol(?:ume)?s?|sessions?|shifts?|levels?|stages?|rounds?|phases?|no\.?|प्रैक्टिस\s+सेट|मॉक\s+टेस्ट|सेट|भाग)';
+		$num_tok  = '(?:\d{1,3}|(?:i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii))';
+		$pattern  = '/(?:(?:\s*[-–—:|\/•.,]+\s*|\s+)(?:' . $keywords . '\s*[-–—:#.]*\s*' . $num_tok . '|#?\d{1,3})|\s*[\(\[]\s*(?:' . $keywords . '\s*[-–—:#.]*)?' . $num_tok . '\s*[\)\]])\s*$/iu';
+
+		$stripped = preg_replace( $pattern, '', $clean, 1 );
+		if ( null === $stripped ) {
+			return $clean;
+		}
+
+		$stripped = trim( (string) preg_replace( '/[\s\-–—:|\/•.,]+$/u', '', trim( $stripped ) ) );
+		return '' !== $stripped ? $stripped : $clean;
+	}
+
+	/**
+	 * Group unassigned quizzes that share the same series/book/subject stem into folders.
+	 *
+	 * Series with 2+ matching items (e.g. "SR Kantawa Entomology set 1, 2, 3") each receive
+	 * their own dedicated folder; remaining singletons are consolidated under a fallback folder.
+	 *
+	 * @param array  $quizzes             Quiz objects list.
+	 * @param string $fallback_title      Fallback folder title for singletons when alone.
+	 * @param bool   $has_explicit_groups Whether explicit Main Title folders already exist.
+	 * @param string $items_key           Array key holding items ('practice_sets' or 'mock_tests').
+	 * @return array List of grouped folder arrays.
+	 */
+	public static function group_quizzes_by_similar_title( array $quizzes, $fallback_title = '', $has_explicit_groups = false, $items_key = 'practice_sets' ) {
+		if ( empty( $quizzes ) ) {
+			return array();
+		}
+
+		$buckets = array();
+		foreach ( $quizzes as $q ) {
+			$raw_title = isset( $q->title ) ? (string) $q->title : '';
+			$stem      = self::extract_series_folder_title( $raw_title );
+			$key       = '' !== $stem ? ( function_exists( 'mb_strtolower' ) ? mb_strtolower( $stem, 'UTF-8' ) : strtolower( $stem ) ) : '';
+			$norm_key  = trim( (string) preg_replace( '/\s+/u', ' ', str_replace( array( '–', '—' ), '-', $key ) ) );
+
+			if ( '' === $norm_key ) {
+				$norm_key = '__singleton__';
+			}
+
+			if ( ! isset( $buckets[ $norm_key ] ) ) {
+				$buckets[ $norm_key ] = array(
+					'title' => $stem,
+					'items' => array(),
+				);
+			}
+			$buckets[ $norm_key ]['items'][] = $q;
+		}
+
+		$folders    = array();
+		$singletons = array();
+		$synth_idx  = 1;
+
+		foreach ( $buckets as $norm_key => $bucket ) {
+			if ( '__singleton__' !== $norm_key && count( $bucket['items'] ) >= 2 ) {
+				$items = $bucket['items'];
+				// Respect explicit display_order first, then sort naturally (Set 1, Set 2, ..., Set 10).
+				usort(
+					$items,
+					function( $a, $b ) {
+						$da = isset( $a->display_order ) ? (int) $a->display_order : 0;
+						$db = isset( $b->display_order ) ? (int) $b->display_order : 0;
+						if ( $da !== $db ) {
+							return $da - $db;
+						}
+						return strnatcasecmp( (string) ( $a->title ?? '' ), (string) ( $b->title ?? '' ) );
+					}
+				);
+
+				$folders[] = array(
+					'id'            => -1000 - $synth_idx,
+					'title'         => $bucket['title'],
+					'slug'          => function_exists( 'sanitize_title' ) ? sanitize_title( $bucket['title'] ) : strtolower( preg_replace( '/[^a-z0-9]+/i', '-', $bucket['title'] ) ),
+					'description'   => '',
+					'display_order' => 500000 + $synth_idx,
+					$items_key      => array_values( $items ),
+				);
+				$synth_idx++;
+			} else {
+				foreach ( $bucket['items'] as $single_q ) {
+					$singletons[] = $single_q;
+				}
+			}
+		}
+
+		if ( count( $folders ) > 1 ) {
+			usort(
+				$folders,
+				function( $a, $b ) {
+					return strnatcasecmp( (string) ( $a['title'] ?? '' ), (string) ( $b['title'] ?? '' ) );
+				}
+			);
+		}
+
+		if ( ! empty( $singletons ) ) {
+			$has_any_folder = ( $has_explicit_groups || ! empty( $folders ) );
+			$gen_title      = $has_any_folder
+				? __( 'General Practice Sets', 'indianagri-quiz-engine' )
+				: ( '' !== trim( (string) $fallback_title ) ? $fallback_title : __( 'Practice Sets', 'indianagri-quiz-engine' ) );
+
+			$folders[] = array(
+				'id'            => 0,
+				'title'         => $gen_title,
+				'slug'          => 'general',
+				'description'   => '',
+				'display_order' => 999999,
+				$items_key      => $singletons,
+			);
+		}
+
+		return $folders;
+	}
+
+	/**
 	 * Shared helper: distribute quizzes into Main Titles folders and renumber per group.
 	 *
 	 * @param array $main_titles Array of Main Title objects.
@@ -1819,25 +1946,29 @@ class IAQ_Practice_Sets {
 				$ps->practice_set_number = $seq++;
 			}
 		}
+		unset( $grp, $ps );
 
-		// If there are unassigned sets, group them under General
+		$result = array_values( $grouped );
+
+		// Group unassigned sets into series folders when multiple sets share the same base title.
 		if ( ! empty( $unassigned ) ) {
-			$seq = 1;
-			foreach ( $unassigned as &$ups ) {
-				$ups->practice_set_number = $seq++;
-			}
-			$general_title = ! empty( $grouped ) ? __( 'General Practice Sets', 'indianagri-quiz-engine' ) : __( 'Practice Sets', 'indianagri-quiz-engine' );
-			$grouped[0] = array(
-				'id'            => 0,
-				'title'         => $general_title,
-				'slug'          => 'general',
-				'description'   => '',
-				'display_order' => 999999,
-				'practice_sets' => $unassigned,
+			$auto_folders = self::group_quizzes_by_similar_title(
+				$unassigned,
+				__( 'Practice Sets', 'indianagri-quiz-engine' ),
+				! empty( $result ),
+				'practice_sets'
 			);
+			foreach ( $auto_folders as $folder ) {
+				$seq = 1;
+				foreach ( $folder['practice_sets'] as &$ups ) {
+					$ups->practice_set_number = $seq++;
+				}
+				unset( $ups );
+				$result[] = $folder;
+			}
 		}
 
-		return array_values( $grouped );
+		return $result;
 	}
 
 	/**

@@ -26,6 +26,7 @@ class Test_Practice_Sets {
 		self::test_unified_practice_pathways();
 		self::test_exam_subject_main_titles_hierarchy();
 		self::test_book_and_subject_main_titles_hierarchy();
+		self::test_auto_series_folder_grouping();
 
 		echo "Test_Practice_Sets: ALL PASS\n";
 	}
@@ -1182,6 +1183,93 @@ class Test_Practice_Sets {
 		}
 
 		echo "  [PASS] Practice by Books & Practice by Subjects Main Titles collapsible folder format verified.\n";
+	}
+
+	/**
+	 * 14. Auto-grouping similar numbered sets (e.g. "Agricultural Entomology Practice set 1..3" & "SR Kantawa Entomology set 1..3") into separate folders.
+	 */
+	private static function test_auto_series_folder_grouping() {
+		// Stem extraction edge cases
+		if ( 'Agricultural Entomology' !== IAQ_Practice_Sets::extract_series_folder_title( 'Agricultural Entomology Practice set 1' ) ) {
+			throw new Exception( 'Failed to extract Agricultural Entomology stem.' );
+		}
+		if ( 'SR Kantawa Entomology' !== IAQ_Practice_Sets::extract_series_folder_title( 'SR Kantawa Entomology set 2' ) ) {
+			throw new Exception( 'Failed to extract SR Kantawa Entomology stem.' );
+		}
+		if ( 'Book Unit 1' !== IAQ_Practice_Sets::extract_series_folder_title( 'Book Unit 1 Set 2' ) ) {
+			throw new Exception( 'Single-pass stem extraction must preserve Book Unit 1.' );
+		}
+		if ( 'Vitamin B12' !== IAQ_Practice_Sets::extract_series_folder_title( 'Vitamin B12' ) ) {
+			throw new Exception( 'Alphanumeric code Vitamin B12 must not be stripped.' );
+		}
+
+		// Create a dedicated test subject with two numbered series + 1 singleton (all without manual main_title_id)
+		$subj_id = IAQ_Question_Bank::save_subject(
+			array(
+				'name'        => 'Series Folder Grouping Entomology Test',
+				'description' => 'Verifies automatic folder creation per series.',
+				'status'      => 'active',
+			)
+		);
+		if ( ! $subj_id || is_wp_error( $subj_id ) ) {
+			throw new Exception( 'Failed to create test subject for series grouping.' );
+		}
+
+		// Insert out of natural order (10 before 2) to confirm natural numeric sorting within each folder
+		$titles = array(
+			'Agricultural Entomology Practice set 1',
+			'Agricultural Entomology Practice set 10',
+			'Agricultural Entomology Practice set 2',
+			'SR Kantawa Entomology set 1',
+			'SR Kantawa Entomology set 2',
+			'SR Kantawa Entomology set 3',
+			'Insect Ecology Quick Drill',
+		);
+		foreach ( $titles as $t ) {
+			IAQ_Quiz_Builder::save_quiz(
+				array(
+					'title'      => $t,
+					'quiz_type'  => 'practice',
+					'subject_id' => $subj_id,
+					'status'     => 'published',
+				)
+			);
+		}
+
+		$hierarchy = IAQ_Practice_Sets::get_subject_grouped_hierarchy( $subj_id, 'published', 0 );
+		$by_title  = array();
+		foreach ( $hierarchy as $grp ) {
+			$by_title[ $grp['title'] ] = $grp['practice_sets'];
+		}
+
+		if ( ! isset( $by_title['Agricultural Entomology'] ) || 3 !== count( $by_title['Agricultural Entomology'] ) ) {
+			throw new Exception( 'Expected dedicated folder "Agricultural Entomology" with 3 sets.' );
+		}
+		if ( 'Agricultural Entomology Practice set 2' !== $by_title['Agricultural Entomology'][1]->title ) {
+			throw new Exception( 'Expected natural numeric order (set 1, set 2, set 10) inside auto folder.' );
+		}
+		if ( ! isset( $by_title['SR Kantawa Entomology'] ) || 3 !== count( $by_title['SR Kantawa Entomology'] ) ) {
+			throw new Exception( 'Expected dedicated folder "SR Kantawa Entomology" with 3 sets.' );
+		}
+		if ( 1 !== (int) $by_title['SR Kantawa Entomology'][0]->practice_set_number || 3 !== (int) $by_title['SR Kantawa Entomology'][2]->practice_set_number ) {
+			throw new Exception( 'Sequential numbering inside SR Kantawa Entomology folder must run 1..3.' );
+		}
+		if ( ! isset( $by_title['General Practice Sets'] ) || 1 !== count( $by_title['General Practice Sets'] ) ) {
+			throw new Exception( 'Singleton set should be placed into General Practice Sets.' );
+		}
+
+		$frontend  = new IAQ_Frontend();
+		$subj_html = $frontend->render_practice_sets_shortcode(
+			array(
+				'view'       => 'subject',
+				'subject_id' => $subj_id,
+			)
+		);
+		if ( false === strpos( $subj_html, 'Agricultural Entomology' ) || false === strpos( $subj_html, 'SR Kantawa Entomology' ) ) {
+			throw new Exception( 'Frontend Subject view must render auto-grouped folder headers.' );
+		}
+
+		echo "  [PASS] Auto-grouping similar numbered sets into separate collapsible folders verified.\n";
 	}
 }
 
