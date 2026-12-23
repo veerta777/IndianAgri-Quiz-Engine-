@@ -193,11 +193,37 @@ $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_pla
 						</a>
 					</li>
 
+					<?php
+					$iaq_current_ps_view      = isset( $_GET['iaq_ps_view'] ) ? sanitize_key( $_GET['iaq_ps_view'] ) : '';
+					$iaq_ps_is_subview_nav    = isset( $_GET['iaq_ps_view'] ) || isset( $_GET['book_id'] ) || isset( $_GET['subject_id'] ) || isset( $_GET['exam_id'] );
+					$iaq_is_subject_ps_active = ( 'practice-sets' === $active_tab && in_array( $iaq_current_ps_view, array( 'subjects', 'subject' ), true ) );
+					$iaq_ps_clean_base_url    = class_exists( 'IAQ_Frontend' )
+						? IAQ_Frontend::get_preserved_base_url( array( 'iaq_quiz_id', 'iaq_action', 'attempt_id', 'iaq_take', 'iaq_mode', 'iaq_ps_view', 'iaq_mt_view', 'iaq_pyq_view', 'iaq_course_view', 'book_id', 'subject_id', 'exam_id', 'category_id', 'state_id', 'univ_id', 'vacancy_id', 'series_id', 'pyq_year', 'course_id', 'topic_id', 'ps_search', 'ps_book', 'ps_topic', 'ps_access', 'ps_status', 'iaq_tab' ) )
+						: '/';
+					$iaq_ps_landing_url       = add_query_arg( array( 'iaq_tab' => 'practice-sets' ), $iaq_ps_clean_base_url );
+					$iaq_ps_subjects_url      = add_query_arg(
+						array(
+							'iaq_tab'     => 'practice-sets',
+							'iaq_ps_view' => 'subjects',
+						),
+						$iaq_ps_clean_base_url
+					);
+					?>
 					<li class="iaq-side-group-heading" aria-hidden="true"><?php esc_html_e( 'Learning', 'indianagri-quiz-engine' ); ?></li>
-					<li class="iaq-side-nav-item <?php echo 'practice-sets' === $active_tab ? 'is-active' : ''; ?>" data-view="practice-sets">
-						<a href="#iaq-pane-practice-sets" class="iaq-side-link iaq-dash-nav-trigger" data-target="practice-sets">
+					<li class="iaq-side-nav-item <?php echo ( 'practice-sets' === $active_tab && ! $iaq_is_subject_ps_active ) ? 'is-active' : ''; ?>" data-view="practice-sets">
+						<?php if ( $iaq_ps_is_subview_nav ) : ?>
+							<a href="<?php echo esc_url( $iaq_ps_landing_url ); ?>" class="iaq-side-link">
+						<?php else : ?>
+							<a href="#iaq-pane-practice-sets" class="iaq-side-link iaq-dash-nav-trigger" data-target="practice-sets">
+						<?php endif; ?>
 							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z"/><path d="M6 6h10"/><path d="M6 10h10"/></svg>
 							<span><?php esc_html_e( 'Practice Sets', 'indianagri-quiz-engine' ); ?></span>
+						</a>
+					</li>
+					<li class="iaq-side-nav-item <?php echo $iaq_is_subject_ps_active ? 'is-active' : ''; ?>" data-view="practice-by-subject">
+						<a href="<?php echo esc_url( $iaq_ps_subjects_url ); ?>" class="iaq-side-link">
+							<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 8h8"/><path d="M8 12h8"/><path d="M8 16h5"/></svg>
+							<span><?php esc_html_e( 'Practice by Subject', 'indianagri-quiz-engine' ); ?></span>
 						</a>
 					</li>
 					<li class="iaq-side-nav-item <?php echo 'mock-tests' === $active_tab ? 'is-active' : ''; ?>" data-view="mock-tests">

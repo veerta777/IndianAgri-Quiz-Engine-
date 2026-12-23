@@ -225,12 +225,12 @@ $render_ps_folder_hierarchy = function( $grouped_list, $flat_quizzes, $fallback_
 				<span class="iaq-ps-bc-sep" aria-hidden="true">&rsaquo;</span>
 				<?php if ( 'subject' === $view && ! empty( $subject ) ) : ?>
 					<a href="<?php echo esc_url( $page_url( 'subjects' ) ); ?>" class="iaq-ps-bc-item">
-						<?php esc_html_e( 'Practice by Subjects', 'indianagri-quiz-engine' ); ?>
+						<?php esc_html_e( 'Practice by Subject', 'indianagri-quiz-engine' ); ?>
 					</a>
 					<span class="iaq-ps-bc-sep" aria-hidden="true">&rsaquo;</span>
 					<span class="iaq-ps-bc-current"><?php echo esc_html( $subject->name ); ?></span>
 				<?php else : ?>
-					<span class="iaq-ps-bc-current"><?php esc_html_e( 'Practice by Subjects', 'indianagri-quiz-engine' ); ?></span>
+					<span class="iaq-ps-bc-current"><?php esc_html_e( 'Practice by Subject', 'indianagri-quiz-engine' ); ?></span>
 				<?php endif; ?>
 
 			<?php elseif ( 'exams' === $view || 'exam' === $view || 'exam_subject' === $view ) : ?>
@@ -558,18 +558,112 @@ $render_ps_folder_hierarchy = function( $grouped_list, $flat_quizzes, $fallback_
 
 	<?php
 	// =========================================================================
-	// VIEW 4: PRACTICE BY SUBJECTS — SUBJECTS CATALOG
+	// VIEW 4: PRACTICE BY SUBJECT — SUBJECTS CATALOG
 	// =========================================================================
 	elseif ( 'subjects' === $view ) :
+		$get_subject_icon_svg = function( $subject_name ) {
+			$name = strtolower( trim( (string) $subject_name ) );
+
+			// Engineering / Machinery
+			if ( false !== strpos( $name, 'engineer' ) || false !== strpos( $name, 'machin' ) || false !== strpos( $name, 'power' ) ) {
+				return '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.49.49 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.07.62-.07.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58ZM12 15.6A3.6 3.6 0 1 1 12 8.4a3.6 3.6 0 0 1 0 7.2Z"/></svg>';
+			}
+			// Agricultural Entomology (Microscope) vs pure Entomology (Insect)
+			if ( false !== strpos( $name, 'agricultural entomology' ) ) {
+				return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 18h8"/><path d="M3 22h18"/><path d="M14 22a7 7 0 1 0 0-14h-1"/><path d="M9 14h2"/><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z"/><path d="M12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3"/></svg>';
+			}
+			if ( false !== strpos( $name, 'entomology' ) || false !== strpos( $name, 'pest' ) ) {
+				return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 2 1.88 1.88"/><path d="M14.12 3.88 16 2"/><path d="M9 7.13v-1a3.003 3.003 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6"/><path d="M12 20v-9"/><path d="M6.53 9C4.6 8.8 3 7.1 3 5"/><path d="M6 13H2"/><path d="M3 21c0-2.1 1.7-3.9 3.8-4"/><path d="M20.97 5c0 2.1-1.6 3.8-3.5 4"/><path d="M22 13h-4"/><path d="M17.2 17c2.1.1 3.8 1.9 3.8 4"/></svg>';
+			}
+			// Genetics & Plant Breeding / Biotechnology
+			if ( false !== strpos( $name, 'genetic' ) || false !== strpos( $name, 'breeding' ) || false !== strpos( $name, 'biotech' ) ) {
+				return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 15c6.667-6 13.333 0 20-6"/><path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993"/><path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993"/><path d="m17 6-2.5-2.5"/><path d="m14 8-1-1"/><path d="m7 18 2.5 2.5"/><path d="m3.5 14.5.5.5"/><path d="m20 9 .5.5"/><path d="m6.5 12.5 1 1"/><path d="m16.5 10.5 1 1"/><path d="m10 16 1.5 1.5"/></svg>';
+			}
+			// Meteorology / Climatology / Weather
+			if ( false !== strpos( $name, 'meterolog' ) || false !== strpos( $name, 'meteorolog' ) || false !== strpos( $name, 'weather' ) || false !== strpos( $name, 'climate' ) ) {
+				return '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.76 4.84l-1.8-1.79-1.41 1.41 1.79 1.79 1.42-1.41zM1 10.5h3v2H1v-2zm9-9.95h2V3.5h-2V.55zm7.45 3.91l-1.41-1.41-1.79 1.79 1.41 1.41 1.79-1.79zm-3.21 13.7l1.79 1.8 1.41-1.41-1.8-1.79-1.4 1.4zM12 6a5.5 5.5 0 0 0-5.41 4.55A4 4 0 0 0 7 18.5h10a3.5 3.5 0 0 0 .35-6.98A5.5 5.5 0 0 0 12 6Z"/></svg>';
+			}
+			// Statistics / Economics
+			if ( false !== strpos( $name, 'stat' ) || false !== strpos( $name, 'econom' ) ) {
+				return '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="13" width="4" height="7" rx="1"/><rect x="10" y="7" width="4" height="13" rx="1"/><rect x="16" y="4" width="4" height="16" rx="1"/></svg>';
+			}
+			// Agronomy / Crop Science
+			if ( false !== strpos( $name, 'agronom' ) || false !== strpos( $name, 'crop' ) ) {
+				return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10 11 11 .9a1 1 0 0 1 .8 1.1l-.665 4.158a1 1 0 0 1-.988.842H20"/><path d="M16 18h-5"/><path d="M18 5a1 1 0 0 0-1 1v5.573"/><path d="M3 4h8.129a1 1 0 0 1 .99.863L13 11.246"/><path d="M4 11V4"/><path d="M7 15h.01"/><path d="M8 10.1V4"/><circle cx="18" cy="18" r="2"/><circle cx="7" cy="15" r="5"/></svg>';
+			}
+			// Animal Husbandry / Dairy
+			if ( false !== strpos( $name, 'animal' ) || false !== strpos( $name, 'dairy' ) || false !== strpos( $name, 'livestock' ) ) {
+				return '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 7c-1.4 0-2.6.5-3.6 1.3-.8-.5-1.9-.8-3.4-.8H7.2C5.9 7.5 4.9 8.2 4.3 9.2L3 7.5 1.8 8.7l1.9 2.3v6.5h2v-4h3v4h2v-3h4v3h2v-4.2c1.1-.4 1.9-1.1 2.4-2H21V9.5c0-1.4-.9-2.5-2-2.5Z"/></svg>';
+			}
+			// Physiology / Chemistry / Social Science / Veterinary (Erlenmeyer Lab Flask)
+			if ( false !== strpos( $name, 'chemistry' ) || false !== strpos( $name, 'biochem' ) || false !== strpos( $name, 'physiolog' ) || false !== strpos( $name, 'social' ) || false !== strpos( $name, 'veterinary' ) ) {
+				return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2v7.31"/><path d="M14 9.3V1.99"/><path d="M8.5 2h7"/><path d="M14 9.3a6.5 6.5 0 1 1-4 0"/><path d="M5.52 16h12.96"/></svg>';
+			}
+			// Soil Science (soil mound)
+			if ( false !== strpos( $name, 'soil' ) ) {
+				return '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 6c-3.5 0-6.2 2.4-7.9 5.5C2.7 14 2 16 2 17.5A2.5 2.5 0 0 0 4.5 20h15a2.5 2.5 0 0 0 2.5-2.5c0-1.5-.7-3.5-2.1-6C18.2 8.4 15.5 6 12 6Z"/></svg>';
+			}
+			// Horticulture / Pomology / Forestry / Pathology
+			if ( false !== strpos( $name, 'horticult' ) || false !== strpos( $name, 'patholog' ) || false !== strpos( $name, 'forestry' ) ) {
+				return '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 3a9 9 0 0 0-8.95 8.1A7 7 0 0 0 2 18c0 .55.45 1 1 1h2a7 7 0 0 0 7-7c0-.34-.03-.67-.08-1A7.01 7.01 0 0 1 19 4h1V3h-3ZM6.5 17H4.07a5.02 5.02 0 0 1 4.43-4.96 5.02 5.02 0 0 1-2 4.96Z"/></svg>';
+			}
+			// Extension Education (plant in hand / sprout cluster)
+			if ( false !== strpos( $name, 'extension' ) ) {
+				return '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 20h10"/><path d="M10 20c5.5-2.5.8-6.4 3-10"/><path d="M9.5 9.4c1.1.8 1.8 2.2 2.3 3.7-2 .4-3.5.4-4.8-.3-1.2-.6-2.3-1.9-3-4.2 2.8-.5 4.4 0 5.5.8Z"/><path d="M14.1 6a7 7 0 0 0-1.1 4c1.9-.1 3.3-.6 4.3-1.4 1-1 1.6-2.3 1.7-4.6-2.7.1-4 1-4.9 2Z"/></svg>';
+			}
+			// Default / Seed Science / General Agriculture: Sprout Leaves
+			return '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20v-7c0-3.5-2.8-6.4-6.4-6.5-.3 3.5 2.4 6.5 5.9 6.5H12zm0 0v-8c0-3.8 3-6.9 6.8-7 .2 3.8-2.7 7-6.5 7H12z"/><rect x="11" y="13" width="2" height="7" rx="1"/></svg>';
+		};
 		?>
-		<div class="iaq-ps-section-banner">
-			<div class="iaq-ps-section-banner-copy">
-				<span class="iaq-ps-pill-tag"><?php esc_html_e( 'Practice by Subjects', 'indianagri-quiz-engine' ); ?></span>
-				<h1 class="iaq-ps-page-title"><?php esc_html_e( 'Topic-Wise Subject Chapter Drills', 'indianagri-quiz-engine' ); ?></h1>
-				<p class="iaq-ps-page-sub"><?php esc_html_e( 'Master core agricultural disciplines with structured practice sets and detailed explanations.', 'indianagri-quiz-engine' ); ?></p>
+		<div class="iaq-ps-section-banner iaq-ps-subjects-hero">
+			<div class="iaq-ps-subjects-hero-left">
+				<div class="iaq-ps-subjects-hero-graphic" aria-hidden="true">
+					<svg width="86" height="90" viewBox="0 0 92 96" fill="none">
+						<defs>
+							<linearGradient id="iaqPsBookSide" x1="0" y1="0" x2="1" y2="1">
+								<stop offset="0%" stop-color="#14532d"/>
+								<stop offset="100%" stop-color="#0d6e35"/>
+							</linearGradient>
+							<linearGradient id="iaqPsBookFront" x1="0" y1="0" x2="1" y2="1">
+								<stop offset="0%" stop-color="#22c55e"/>
+								<stop offset="100%" stop-color="#15803d"/>
+							</linearGradient>
+							<linearGradient id="iaqPsBookTop" x1="0" y1="0" x2="1" y2="0">
+								<stop offset="0%" stop-color="#dcfce7"/>
+								<stop offset="100%" stop-color="#bbf7d0"/>
+							</linearGradient>
+						</defs>
+						<!-- Soft floor shadow -->
+						<ellipse cx="46" cy="88" rx="34" ry="5" fill="#15803d" fill-opacity="0.16"/>
+						<!-- Left spine face -->
+						<path d="M12 22 L28 12 L28 76 L12 84 Z" fill="url(#iaqPsBookSide)"/>
+						<!-- Top cream pages bevel -->
+						<path d="M12 22 L28 12 L80 20 L64 30 Z" fill="url(#iaqPsBookTop)" stroke="#16a34a" stroke-width="1"/>
+						<path d="M16 21 L30 13 L75 20 L61 28 Z" fill="#ffffff" fill-opacity="0.7"/>
+						<!-- Front cover -->
+						<path d="M28 24 L80 20 L80 80 L28 86 Z" rx="4" fill="url(#iaqPsBookFront)"/>
+						<path d="M28 24 L80 20 L80 26 L28 30 Z" fill="#4ade80" fill-opacity="0.45"/>
+						<!-- Inner cover emblem -->
+						<g transform="translate(42, 36)">
+							<path d="M12 22 C12 14, 4 10, 2 4 C8 4, 13 9, 13 16 Z" fill="#bbf7d0"/>
+							<path d="M12 22 C12 14, 20 10, 22 4 C16 4, 11 9, 11 16 Z" fill="#ffffff"/>
+							<path d="M7 22 Q12 19 17 22" stroke="#dcfce7" stroke-width="1.6" stroke-linecap="round"/>
+						</g>
+						<text x="54" y="72" text-anchor="middle" fill="#ffffff" font-size="5.6" font-weight="700" font-family="Poppins, sans-serif" opacity="0.95">IndianAgriExam.com</text>
+					</svg>
+				</div>
+				<div class="iaq-ps-section-banner-copy">
+					<span class="iaq-ps-pill-tag"><?php esc_html_e( 'Practice by Subject', 'indianagri-quiz-engine' ); ?></span>
+					<h1 class="iaq-ps-page-title"><?php esc_html_e( 'Practice by Subject', 'indianagri-quiz-engine' ); ?></h1>
+					<p class="iaq-ps-page-sub"><?php esc_html_e( 'Subject-wise practice sets to strengthen your concepts and prepare for exams.', 'indianagri-quiz-engine' ); ?></p>
+				</div>
 			</div>
+
 			<form method="get" action="<?php echo esc_url( $page_url( 'subjects' ) ); ?>" class="iaq-ps-catalog-search">
 				<input type="hidden" name="iaq_ps_view" value="subjects">
+				<?php if ( isset( $_GET['iaq_tab'] ) ) : ?>
+					<input type="hidden" name="iaq_tab" value="<?php echo esc_attr( sanitize_key( $_GET['iaq_tab'] ) ); ?>">
+				<?php endif; ?>
 				<?php if ( isset( $_GET['page'] ) ) : ?>
 					<input type="hidden" name="page" value="<?php echo esc_attr( sanitize_key( $_GET['page'] ) ); ?>">
 				<?php endif; ?>
@@ -582,6 +676,15 @@ $render_ps_folder_hierarchy = function( $grouped_list, $flat_quizzes, $fallback_
 					<a href="<?php echo esc_url( $page_url( 'subjects' ) ); ?>" class="iaq-ps-back-pill"><?php esc_html_e( 'Clear', 'indianagri-quiz-engine' ); ?></a>
 				<?php endif; ?>
 			</form>
+
+			<!-- Subtle botanical corner watermark -->
+			<div class="iaq-ps-subjects-watermark" aria-hidden="true">
+				<svg width="86" height="72" viewBox="0 0 90 74" fill="currentColor">
+					<path d="M52 72 C52 44, 28 28, 12 18 C28 16, 48 30, 56 54 Z"/>
+					<path d="M54 72 C54 40, 74 22, 88 12 C74 12, 58 26, 52 50 Z"/>
+					<path d="M46 72 C42 54, 24 44, 6 42 C20 36, 38 44, 48 62 Z"/>
+				</svg>
+			</div>
 		</div>
 
 		<?php if ( empty( $subjects ) ) : ?>
@@ -593,30 +696,34 @@ $render_ps_folder_hierarchy = function( $grouped_list, $flat_quizzes, $fallback_
 		<?php else : ?>
 			<div class="iaq-ps-clean-grid-3 iaq-ps-subjects-grid">
 				<?php foreach ( $subjects as $subj ) :
-					$subj_link = $page_url( 'subject', array( 'subject_id' => $subj->id ) );
+					$subj_link   = $page_url( 'subject', array( 'subject_id' => $subj->id ) );
+					$search_blob = strtolower( trim( $subj->name . ' ' . wp_strip_all_tags( (string) $subj->description ) ) );
 				?>
-					<div class="iaq-ps-catalog-card" onclick="window.location.href='<?php echo esc_url( $subj_link ); ?>';">
+					<div class="iaq-ps-catalog-card iaq-ps-subj-card" data-subject-search="<?php echo esc_attr( $search_blob ); ?>" onclick="window.location.href='<?php echo esc_url( $subj_link ); ?>';">
 						<div class="iaq-ps-cat-top">
-							<span class="iaq-ps-chapter-icon" aria-hidden="true">
-								<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z"/><path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12"/></svg>
+							<span class="iaq-ps-subj-icon-circle" aria-hidden="true">
+								<?php echo $get_subject_icon_svg( $subj->name ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 							</span>
-							<span class="iaq-ps-pill-tag">
+							<span class="iaq-ps-pill-tag iaq-ps-subj-count-pill">
 								<?php printf( esc_html( _n( '%d Practice Set', '%d Practice Sets', (int) $subj->practice_sets_count, 'indianagri-quiz-engine' ) ), (int) $subj->practice_sets_count ); ?>
 							</span>
 						</div>
 
-						<h3 class="iaq-ps-cat-title">
-							<a href="<?php echo esc_url( $subj_link ); ?>" onclick="event.stopPropagation();">
-								<?php echo esc_html( $subj->name ); ?>
-							</a>
-						</h3>
+						<div class="iaq-ps-subj-body">
+							<h3 class="iaq-ps-cat-title">
+								<a href="<?php echo esc_url( $subj_link ); ?>" onclick="event.stopPropagation();">
+									<?php echo esc_html( $subj->name ); ?>
+								</a>
+							</h3>
 
-						<?php if ( ! empty( $subj->description ) ) : ?>
-							<p class="iaq-ps-cat-desc"><?php echo esc_html( wp_trim_words( wp_strip_all_tags( $subj->description ), 16 ) ); ?></p>
-						<?php endif; ?>
+							<?php if ( ! empty( $subj->description ) ) : ?>
+								<p class="iaq-ps-cat-desc"><?php echo esc_html( wp_trim_words( wp_strip_all_tags( $subj->description ), 16 ) ); ?></p>
+							<?php endif; ?>
+						</div>
 
 						<div class="iaq-ps-cat-foot">
 							<span class="iaq-ps-book-count-chip">
+								<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
 								<?php printf( esc_html( _n( '%d Topic', '%d Topics', (int) $subj->topics_count, 'indianagri-quiz-engine' ) ), (int) $subj->topics_count ); ?>
 							</span>
 							<a href="<?php echo esc_url( $subj_link ); ?>" class="iaq-ps-primary-btn" onclick="event.stopPropagation();">
@@ -625,6 +732,11 @@ $render_ps_folder_hierarchy = function( $grouped_list, $flat_quizzes, $fallback_
 						</div>
 					</div>
 				<?php endforeach; ?>
+			</div>
+			<div class="iaq-ps-empty-state iaq-ps-subjects-live-empty" style="display:none;">
+				<svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom:8px;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+				<h3><?php esc_html_e( 'No Matching Subjects', 'indianagri-quiz-engine' ); ?></h3>
+				<p><?php esc_html_e( 'Try another subject name to filter this list.', 'indianagri-quiz-engine' ); ?></p>
 			</div>
 		<?php endif; ?>
 

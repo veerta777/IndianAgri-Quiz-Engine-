@@ -525,6 +525,9 @@ class Test_Practice_Sets {
 		if ( false === strpos( $subjects_html, 'iaq-ps-subjects-grid' ) && false === strpos( $subjects_html, 'iaq-ps-empty-state' ) ) {
 			throw new Exception( 'Subjects catalog grid missing from subjects view.' );
 		}
+		if ( false === strpos( $subjects_html, 'iaq-ps-subjects-hero' ) || false === strpos( $subjects_html, 'Practice by Subject' ) ) {
+			throw new Exception( 'Subjects catalog hero banner missing Practice by Subject header.' );
+		}
 
 		// 4. Exams Catalog View
 		$exams_html = $frontend->render_practice_sets_shortcode( array( 'view' => 'exams' ) );
