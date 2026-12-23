@@ -573,6 +573,10 @@ class IAQ_Quiz_Builder {
 			}
 		}
 
+		if ( class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'invalidate_public_catalog_cache' ) ) {
+			IAQ_Rest_Api::invalidate_public_catalog_cache();
+		}
+
 		return $target_id;
 	}
 
@@ -653,6 +657,10 @@ class IAQ_Quiz_Builder {
 
 		self::recalculate_quiz_totals( $new_quiz_id );
 
+		if ( class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'invalidate_public_catalog_cache' ) ) {
+			IAQ_Rest_Api::invalidate_public_catalog_cache();
+		}
+
 		return $new_quiz_id;
 	}
 
@@ -674,6 +682,10 @@ class IAQ_Quiz_Builder {
 		$wpdb->delete( $table_quiz_q, array( 'quiz_id' => $id ), array( '%d' ) );
 
 		self::clear_quiz_cache( $id );
+
+		if ( class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'invalidate_public_catalog_cache' ) ) {
+			IAQ_Rest_Api::invalidate_public_catalog_cache();
+		}
 
 		return (bool) $wpdb->delete( $table_quizzes, array( 'id' => $id ), array( '%d' ) );
 	}
@@ -701,6 +713,10 @@ class IAQ_Quiz_Builder {
 		$wpdb->query( $wpdb->prepare( "DELETE FROM {$table_quiz_q} WHERE quiz_id IN ({$ids_placeholder})", $ids ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$deleted = $wpdb->query( $wpdb->prepare( "DELETE FROM {$table_quizzes} WHERE id IN ({$ids_placeholder})", $ids ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
+		if ( class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'invalidate_public_catalog_cache' ) ) {
+			IAQ_Rest_Api::invalidate_public_catalog_cache();
+		}
+
 		return (int) $deleted;
 	}
 
@@ -725,7 +741,12 @@ class IAQ_Quiz_Builder {
 		$params   = array_merge( array( $status ), $ids );
 		$prepared = $wpdb->prepare( "UPDATE {$table} SET status = %s WHERE id IN ({$ids_placeholder})", $params ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
-		return (int) $wpdb->query( $prepared ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		$updated = (int) $wpdb->query( $prepared ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		if ( class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'invalidate_public_catalog_cache' ) ) {
+			IAQ_Rest_Api::invalidate_public_catalog_cache();
+		}
+
+		return $updated;
 	}
 
 	/* =========================================================================

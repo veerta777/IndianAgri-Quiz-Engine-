@@ -1759,6 +1759,24 @@ class IAQ_Rest_Api {
 	}
 
 	/**
+	 * Immediately invalidate all cached public REST catalog transients so any
+	 * newly added, updated, or deleted practice set/book/subject/exam appears
+	 * instantly in the mobile app with zero delay.
+	 */
+	public static function invalidate_public_catalog_cache() {
+		$keys = array(
+			'examinations_0',
+			'examinations_1',
+			'practice_books_published',
+			'practice_subjects_min2',
+		);
+		foreach ( $keys as $cache_key ) {
+			$t_key = 'iaq_pubcat_' . substr( hash( 'sha256', (string) $cache_key ), 0, 24 );
+			delete_transient( $t_key );
+		}
+	}
+
+	/**
 	 * Get live active examinations catalog matching website Practice Sets / Exams.
 	 * Pass ?only_with_content=1 (mobile app) to hide exams with 0 published practice sets.
 	 *
