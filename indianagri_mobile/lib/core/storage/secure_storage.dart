@@ -15,18 +15,28 @@ class SecureStorage {
     return _prefs!;
   }
 
-  // Token Management
+  // Token Management (with fast in-memory read cache to avoid repeated platform reads)
+  static String? _cachedToken;
+  static bool _tokenLoaded = false;
+
   static Future<void> saveToken(String token) async {
+    _cachedToken = token;
+    _tokenLoaded = true;
     final prefs = await _instance;
     await prefs.setString(_keyToken, token);
   }
 
   static Future<String?> getToken() async {
+    if (_tokenLoaded) return _cachedToken;
     final prefs = await _instance;
-    return prefs.getString(_keyToken);
+    _cachedToken = prefs.getString(_keyToken);
+    _tokenLoaded = true;
+    return _cachedToken;
   }
 
   static Future<void> clearToken() async {
+    _cachedToken = null;
+    _tokenLoaded = true;
     final prefs = await _instance;
     await prefs.remove(_keyToken);
   }
@@ -53,6 +63,8 @@ class SecureStorage {
   }
 
   static Future<void> clearAll() async {
+    _cachedToken = null;
+    _tokenLoaded = true;
     final prefs = await _instance;
     await prefs.remove(_keyToken);
     await prefs.remove(_keyUser);

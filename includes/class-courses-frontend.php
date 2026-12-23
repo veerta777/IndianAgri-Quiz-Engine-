@@ -35,7 +35,10 @@ class IAQ_Courses_Frontend {
 			: IAQ_VERSION;
 
 		if ( function_exists( 'wp_enqueue_style' ) ) {
-			wp_enqueue_style( 'iaq-poppins-font', 'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap', array(), null );
+			// Reuse the plugin's shared Google Fonts handle (Poppins + Devanagari) to avoid duplicate font downloads.
+			if ( ! function_exists( 'wp_style_is' ) || ! wp_style_is( 'iaq-google-fonts', 'enqueued' ) ) {
+				wp_enqueue_style( 'iaq-poppins-font', 'https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap', array(), null );
+			}
 			wp_enqueue_style( 'iaq-courses-frontend', IAQ_PLUGIN_URL . 'assets/css/courses-frontend.css', array(), $css_ver );
 		}
 		if ( function_exists( 'wp_enqueue_script' ) ) {

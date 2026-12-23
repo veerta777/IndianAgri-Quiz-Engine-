@@ -38,6 +38,9 @@ class ApiClient {
   /// Fast in-memory cache for catalogs, version, and dashboard summaries
   static final Map<String, _CacheItem> _cache = {};
 
+  /// Deduplicates simultaneous identical in-flight GET requests to eliminate redundant traffic
+  static final Map<String, Future<dynamic>> _inFlightGets = {};
+
   /// Invalidate entire cache or entries matching a given URL prefix.
   static void clearCache({String? prefix}) {
     if (prefix == null) {
@@ -105,6 +108,22 @@ class ApiClient {
       }
     }
 
+    // 2. Deduplicate simultaneous identical in-flight GET requests
+    final existing = _inFlightGets[url];
+    if (existing != null) {
+      return existing;
+    }
+
+    final future = _performGet(url, effectiveTtl);
+    _inFlightGets[url] = future;
+    try {
+      return await future;
+    } finally {
+      _inFlightGets.remove(url);
+    }
+  }
+
+  static Future<dynamic> _performGet(String url, Duration? effectiveTtl) async {
     final requestUrl = effectiveTtl == null
         ? _appendCacheBuster(url)
         : url;

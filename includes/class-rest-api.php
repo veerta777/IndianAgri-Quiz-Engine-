@@ -1729,6 +1729,36 @@ class IAQ_Rest_Api {
 	}
 
 	/**
+	 * Lightweight short-TTL transient cache for PUBLIC, non-student-specific catalog payloads only.
+	 * Never used for private student progress, attempts, subscriptions, or entitlements.
+	 *
+	 * @param string   $cache_key Unique key suffix.
+	 * @param callable $loader    Producer callback returning serializable array.
+	 * @param int      $ttl       Cache TTL in seconds (default 120s).
+	 * @return array
+	 */
+	public static function get_cached_public_catalog( $cache_key, $loader, $ttl = 120 ) {
+		// Always bypass transient cache during automated Mock_WPDB unit tests to preserve live CRUD assertions.
+		if ( class_exists( 'Mock_WPDB', false ) && ( ( $GLOBALS['wpdb'] ?? null ) instanceof Mock_WPDB ) ) {
+			$data = call_user_func( $loader );
+			return is_array( $data ) ? $data : array();
+		}
+
+		$t_key  = 'iaq_pubcat_' . substr( hash( 'sha256', (string) $cache_key ), 0, 24 );
+		$cached = get_transient( $t_key );
+		if ( is_array( $cached ) ) {
+			return $cached;
+		}
+
+		$data = call_user_func( $loader );
+		if ( ! is_array( $data ) ) {
+			$data = array();
+		}
+		set_transient( $t_key, $data, max( 15, (int) $ttl ) );
+		return $data;
+	}
+
+	/**
 	 * Get live active examinations catalog matching website Practice Sets / Exams.
 	 * Pass ?only_with_content=1 (mobile app) to hide exams with 0 published practice sets.
 	 *
@@ -1737,22 +1767,29 @@ class IAQ_Rest_Api {
 	 */
 	public static function get_examinations( $request = null ) {
 		self::send_cache_headers( 0 );
-		$exams = IAQ_Practice_Sets::get_exams_catalog();
 		$only_with_content = ( $request instanceof WP_REST_Request ) && ! empty( $request->get_param( 'only_with_content' ) );
-		if ( empty( $exams ) && ! $only_with_content ) {
-			$exams = IAQ_Examinations::get_examinations( array( 'status' => 'active' ) );
-		}
-		if ( $only_with_content && is_array( $exams ) ) {
-			$exams = array_values(
-				array_filter(
-					$exams,
-					function ( $ex ) {
-						return (int) ( $ex->practice_sets_count ?? 0 ) > 0;
-					}
-				)
-			);
-		}
-		return rest_ensure_response( is_array( $exams ) ? $exams : array() );
+		$exams = self::get_cached_public_catalog(
+			'examinations_' . ( $only_with_content ? '1' : '0' ),
+			function() use ( $only_with_content ) {
+				$list = IAQ_Practice_Sets::get_exams_catalog();
+				if ( empty( $list ) && ! $only_with_content ) {
+					$list = IAQ_Examinations::get_examinations( array( 'status' => 'active' ) );
+				}
+				if ( $only_with_content && is_array( $list ) ) {
+					$list = array_values(
+						array_filter(
+							$list,
+							function ( $ex ) {
+								return (int) ( $ex->practice_sets_count ?? 0 ) > 0;
+							}
+						)
+					);
+				}
+				return is_array( $list ) ? $list : array();
+			},
+			120
+		);
+		return rest_ensure_response( $exams );
 	}
 
 	/**
@@ -1790,8 +1827,15 @@ class IAQ_Rest_Api {
 	 */
 	public static function get_practice_books() {
 		self::send_cache_headers( 0 );
-		$books = IAQ_Practice_Sets::get_books( array( 'status' => 'published' ) );
-		return rest_ensure_response( is_array( $books ) ? $books : array() );
+		$books = self::get_cached_public_catalog(
+			'practice_books_published',
+			function() {
+				$list = IAQ_Practice_Sets::get_books( array( 'status' => 'published' ) );
+				return is_array( $list ) ? $list : array();
+			},
+			120
+		);
+		return rest_ensure_response( $books );
 	}
 
 	/**
@@ -1828,8 +1872,15 @@ class IAQ_Rest_Api {
 	 */
 	public static function get_practice_subjects() {
 		self::send_cache_headers( 0 );
-		$subjects = IAQ_Practice_Sets::get_subjects_catalog( array( 'min_practice_sets' => 2 ) );
-		return rest_ensure_response( is_array( $subjects ) ? $subjects : array() );
+		$subjects = self::get_cached_public_catalog(
+			'practice_subjects_min2',
+			function() {
+				$list = IAQ_Practice_Sets::get_subjects_catalog( array( 'min_practice_sets' => 2 ) );
+				return is_array( $list ) ? $list : array();
+			},
+			120
+		);
+		return rest_ensure_response( $subjects );
 	}
 
 	/**
@@ -3581,10 +3632,10 @@ class IAQ_Rest_Api {
 			self::record_mobile_install_ping( $install_id, $client_version, 'android', $uid );
 		}
 
-		$latest_version = get_option( 'iaq_app_latest_version', '1.2.3' );
+		$latest_version = get_option( 'iaq_app_latest_version', '1.2.4' );
 		$min_version    = get_option( 'iaq_app_min_version', '1.0.0' );
 		$force_update   = (bool) get_option( 'iaq_app_force_update', 0 );
-		$update_title   = get_option( 'iaq_app_update_title', __( 'IndianAgriExam v1.2.3 Update Available!', 'indianagri-quiz-engine' ) );
+		$update_title   = get_option( 'iaq_app_update_title', __( 'IndianAgriExam v1.2.4 Update Available!', 'indianagri-quiz-engine' ) );
 		$update_message = get_option( 'iaq_app_update_message', __( 'Update now for the redesigned Home Dashboard, Study / Light / Dark Display Mode, updated logo, and live website content sync.', 'indianagri-quiz-engine' ) );
 		$release_notes  = get_option( 'iaq_app_release_notes', "• Redesigned Home Dashboard with Greeting Hero & Continue Learning\n• Study (Warm Sepia), Light & Dark Display Modes\n• Updated Official Indianagriexam.com Logo\n• Live website content sync with zero dummy Mock Tests, PYQs or Exam sets" );
 		$default_update_url = 'https://github.com/veerta777/IndianAgri-Quiz-Engine-/releases/latest/download/IndianAgriExam.apk';

@@ -183,7 +183,8 @@ class IAQ_Frontend {
 		wp_enqueue_style( 'iaq-frontend-styles' );
 		wp_enqueue_script( 'iaq-quiz-engine' );
 
-		if ( class_exists( 'IAQ_Courses_Frontend' ) ) {
+		// Only load Courses portal assets when the page actually renders Courses.
+		if ( class_exists( 'IAQ_Courses_Frontend' ) && ( isset( $_GET['iaq_course_view'] ) || isset( $_GET['course_id'] ) || isset( $_GET['topic_id'] ) || ( isset( $GLOBALS['post'] ) && is_object( $GLOBALS['post'] ) && ! empty( $GLOBALS['post']->post_content ) && function_exists( 'has_shortcode' ) && has_shortcode( $GLOBALS['post']->post_content, 'iaq_courses' ) ) ) ) {
 			IAQ_Courses_Frontend::enqueue_assets();
 		}
 

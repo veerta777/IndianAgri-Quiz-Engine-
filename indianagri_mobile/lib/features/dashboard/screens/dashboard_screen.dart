@@ -43,6 +43,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   static const Color _cardBorder = Color(0xFFE6ECE8);
 
   int _currentNavIndex = 0;
+  final Set<int> _visitedTabs = {0};
+  DateTime? _lastDashboardFetch;
+  DateTime? _lastSubscriptionsFetch;
+  static const Duration _autoRefreshCooldown = Duration(seconds: 20);
   bool _isLoading = true;
   String? _errorMessage;
   Map<String, dynamic>? _summary;
@@ -67,7 +71,18 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted && _currentNavIndex == 0) {
+      _refreshIfStale(forceDashboard: true);
+    }
+  }
+
+  void _refreshIfStale({bool forceDashboard = false, bool forceSubscriptions = false}) {
+    final now = DateTime.now();
+    if (forceDashboard &&
+        (_lastDashboardFetch == null || now.difference(_lastDashboardFetch!) > _autoRefreshCooldown)) {
       _fetchDashboardSummary(forceRefresh: true);
+    }
+    if (forceSubscriptions &&
+        (_lastSubscriptionsFetch == null || now.difference(_lastSubscriptionsFetch!) > _autoRefreshCooldown)) {
       _fetchLiveSubscriptions();
     }
   }
@@ -89,6 +104,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   }
 
   Future<void> _fetchLiveSubscriptions() async {
+    _lastSubscriptionsFetch = DateTime.now();
     try {
       final res = await ApiClient.get(ApiEndpoints.mySubscriptions, forceRefresh: true);
       if (res is Map<String, dynamic> && res['active'] is List) {
@@ -106,6 +122,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   }
 
   Future<void> _fetchDashboardSummary({bool forceRefresh = false}) async {
+    _lastDashboardFetch = DateTime.now();
     if (_summary == null) {
       setState(() {
         _isLoading = true;
@@ -175,16 +192,18 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
 
     final pages = [
       _buildHomeView(user, auth.subscriptions),
-      const PracticeSetsScreen(),
-      const MockTestsScreen(),
-      _buildLearningView(),
-      ProfileScreen(
-        onBackPressed: () {
-          setState(() {
-            _currentNavIndex = 0;
-          });
-        },
-      ),
+      _visitedTabs.contains(1) ? const PracticeSetsScreen() : const SizedBox.shrink(),
+      _visitedTabs.contains(2) ? const MockTestsScreen() : const SizedBox.shrink(),
+      _visitedTabs.contains(3) ? _buildLearningView() : const SizedBox.shrink(),
+      _visitedTabs.contains(4)
+          ? ProfileScreen(
+              onBackPressed: () {
+                setState(() {
+                  _currentNavIndex = 0;
+                });
+              },
+            )
+          : const SizedBox.shrink(),
     ];
 
     return Scaffold(
@@ -235,13 +254,13 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                 child: InkWell(
                   onTap: () {
                     setState(() {
+                      _visitedTabs.add(idx);
                       _currentNavIndex = idx;
                     });
                     if (idx == 0) {
-                      _fetchDashboardSummary(forceRefresh: true);
-                      _fetchLiveSubscriptions();
+                      _refreshIfStale(forceDashboard: true, forceSubscriptions: true);
                     } else if (idx == 4) {
-                      _fetchLiveSubscriptions();
+                      _refreshIfStale(forceSubscriptions: true);
                     }
                   },
                   child: Column(
