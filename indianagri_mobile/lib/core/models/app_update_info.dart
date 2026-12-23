@@ -35,7 +35,7 @@ class AppUpdateInfo {
 
     return AppUpdateInfo(
       currentVersion: json['current_version']?.toString() ?? '1.0.0',
-      latestVersion: json['latest_version']?.toString() ?? '1.2.1',
+      latestVersion: json['latest_version']?.toString() ?? '1.2.2',
       minSupportedVersion: json['min_supported_version']?.toString() ?? '1.0.0',
       isUpdateAvailable: json['is_update_available'] == true || json['is_update_available'] == 1,
       isForceUpdate: json['is_force_update'] == true || json['is_force_update'] == 1,

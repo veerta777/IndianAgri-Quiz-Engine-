@@ -534,320 +534,19 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> with WidgetsBin
 
   // 2. Exams Tab
   Widget _buildExamsTab() {
-    if (_isLoadingExams) return const LoadingView(message: 'Loading competitive examinations...');
-    if (_examsError != null) return ErrorStateView(message: _examsError!, onRetry: () => _fetchExams(forceRefresh: true));
-    if (_exams.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: () => _fetchExams(forceRefresh: true),
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: const [
-            SizedBox(height: 60),
-            EmptyStateView(
-              title: 'No Examinations Found',
-              description: 'Examinations will appear here once published on the website.',
-            ),
-          ],
-        ),
-      );
-    }
-
-    final bool isDark = AppColors.isDark(context);
-    final bool isStudy = AppColors.isStudy(context);
-    final query = _examSearchQuery.trim().toLowerCase();
-    final filteredExams = _exams.where((raw) {
-      if (raw is! Map) return false;
-      if (query.isEmpty) return true;
-      final name = (raw['name'] ?? '').toString().toLowerCase();
-      final code = (raw['code'] ?? '').toString().toLowerCase();
-      final desc = (raw['description'] ?? '').toString().toLowerCase();
-      return name.contains(query) || code.contains(query) || desc.contains(query);
-    }).toList();
-
-    return RefreshIndicator(
+    return PracticeExamsCatalogBody(
+      isLoading: _isLoadingExams,
+      error: _examsError,
+      exams: _exams,
+      searchQuery: _examSearchQuery,
+      searchController: _examSearchController,
+      onSearchChanged: (v) => setState(() => _examSearchQuery = v),
+      onClearSearch: () {
+        _examSearchController.clear();
+        setState(() => _examSearchQuery = '');
+      },
       onRefresh: () => _fetchExams(forceRefresh: true),
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        children: [
-          Container(
-            margin: const EdgeInsets.only(bottom: 14),
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              gradient: isDark
-                  ? const LinearGradient(
-                      colors: [Color(0xFF1E293B), Color(0xFF132A22)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    )
-                  : (isStudy
-                      ? const LinearGradient(
-                          colors: [Color(0xFFFFFDF7), Color(0xFFEEF7EA)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        )
-                      : const LinearGradient(
-                          colors: [Color(0xFFFFFFFF), Color(0xFFEDF9F1)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        )),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppColors.borderOf(context)),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(isDark ? 0.25 : 0.04),
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Image.asset(
-                    'assets/images/pathway_exams.jpg',
-                    width: 68,
-                    height: 68,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      width: 68,
-                      height: 68,
-                      decoration: BoxDecoration(
-                        gradient: AppColors.heroEmeraldGradient,
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: const Icon(Icons.school_rounded, color: Colors.white, size: 32),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
-                        decoration: BoxDecoration(
-                          color: isDark ? AppColors.primary.withOpacity(0.22) : const Color(0xFFDCFCE7),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          'Practice by Exams',
-                          style: TextStyle(
-                            color: isDark ? const Color(0xFF4ADE80) : const Color(0xFF0B6E38),
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Competitive Examinations',
-                        style: TextStyle(
-                          fontSize: 18.5,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.textPrimaryOf(context),
-                          letterSpacing: -0.3,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Syllabus-aligned subject drills & practice sets for ICAR, ASRB NET, CUET & State PSCs.',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: AppColors.textSecondaryOf(context),
-                          height: 1.35,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          Container(
-            margin: const EdgeInsets.only(bottom: 14),
-            decoration: AppStyles.glassCardDecoration(context),
-            child: TextField(
-              controller: _examSearchController,
-              onChanged: (v) => setState(() => _examSearchQuery = v),
-              decoration: InputDecoration(
-                hintText: 'Search exam name or code (ICAR, NET)...',
-                hintStyle: const TextStyle(fontSize: 13),
-                prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.primary),
-                suffixIcon: _examSearchQuery.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear, size: 16),
-                        onPressed: () {
-                          _examSearchController.clear();
-                          setState(() => _examSearchQuery = '');
-                        },
-                      )
-                    : null,
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              ),
-            ),
-          ),
-
-          if (filteredExams.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 40),
-              child: EmptyStateView(
-                title: 'No Matching Examinations',
-                description: 'Try another exam name or code to filter this list.',
-              ),
-            )
-          else
-            ...filteredExams.map((raw) {
-              try {
-                final e = Map<String, dynamic>.from(raw as Map);
-                final id = SafeParse.toInt(e['id']);
-                final name = (e['name'] ?? 'Exam').toString();
-                final code = (e['code'] ?? '').toString();
-                final desc = (e['description'] ?? '').toString();
-                final subjCount = SafeParse.toInt(e['assigned_subjects_count']);
-                final setsCount = SafeParse.toInt(e['practice_sets_count']);
-
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: AppStyles.glassCardDecoration(context),
-                  child: Material(
-                    color: Colors.transparent,
-                    borderRadius: AppStyles.borderRadiusL,
-                    child: InkWell(
-                      onTap: () => _openExamSets(id, name, code: code, description: desc),
-                      borderRadius: AppStyles.borderRadiusL,
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: const BoxDecoration(
-                                    color: AppColors.primarySubtle,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Icon(Icons.school_rounded, color: AppColors.primary, size: 22),
-                                ),
-                                Wrap(
-                                  spacing: 6,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
-                                  children: [
-                                    if (code.isNotEmpty)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                                        decoration: BoxDecoration(
-                                          color: AppColors.canvasOf(context),
-                                          borderRadius: BorderRadius.circular(20),
-                                          border: Border.all(color: AppColors.borderOf(context)),
-                                        ),
-                                        child: Text(
-                                          code,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.bold,
-                                            color: AppColors.textSecondaryOf(context),
-                                          ),
-                                        ),
-                                      ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.primarySubtle,
-                                        borderRadius: BorderRadius.circular(20),
-                                        border: Border.all(color: const Color(0xFFBBF7D0)),
-                                      ),
-                                      child: Text(
-                                        '$setsCount ${setsCount == 1 ? 'Practice Set' : 'Practice Sets'}',
-                                        style: const TextStyle(
-                                          fontSize: 11.5,
-                                          color: AppColors.primaryDark,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              name,
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15.5,
-                                color: AppColors.textPrimaryOf(context),
-                              ),
-                            ),
-                            if (desc.isNotEmpty) ...[
-                              const SizedBox(height: 4),
-                              Text(
-                                desc,
-                                style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context)),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
-                            const SizedBox(height: 12),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Row(
-                                  children: [
-                                    Icon(Icons.menu_book_outlined, size: 14, color: AppColors.textSecondaryOf(context)),
-                                    const SizedBox(width: 5),
-                                    Text(
-                                      subjCount > 0
-                                          ? '$subjCount ${subjCount == 1 ? 'Subject' : 'Subjects'}'
-                                          : 'Exam Syllabus',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w500,
-                                        color: AppColors.textSecondaryOf(context),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.primary,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        'Explore Exam',
-                                        style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
-                                      ),
-                                      SizedBox(width: 4),
-                                      Icon(Icons.arrow_forward, size: 13, color: Colors.white),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              } catch (_) {
-                return const SizedBox.shrink();
-              }
-            }),
-        ],
-      ),
+      onOpenExam: (id, name, code, desc) => _openExamSets(id, name, code: code, description: desc),
     );
   }
 
@@ -1560,6 +1259,348 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> with WidgetsBin
           examCode: code,
           examDescription: description,
         ),
+      ),
+    );
+  }
+}
+
+/// Shared Practice by Exams catalog body reused by both PracticeSetsScreen and ExaminationsScreen.
+class PracticeExamsCatalogBody extends StatelessWidget {
+  final bool isLoading;
+  final String? error;
+  final List<dynamic> exams;
+  final String searchQuery;
+  final TextEditingController searchController;
+  final ValueChanged<String> onSearchChanged;
+  final VoidCallback onClearSearch;
+  final Future<void> Function() onRefresh;
+  final void Function(int id, String name, String code, String desc) onOpenExam;
+
+  const PracticeExamsCatalogBody({
+    super.key,
+    required this.isLoading,
+    required this.error,
+    required this.exams,
+    required this.searchQuery,
+    required this.searchController,
+    required this.onSearchChanged,
+    required this.onClearSearch,
+    required this.onRefresh,
+    required this.onOpenExam,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (isLoading) return const LoadingView(message: 'Loading competitive examinations...');
+    if (error != null) return ErrorStateView(message: error!, onRetry: () => onRefresh());
+    if (exams.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: onRefresh,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: const [
+            SizedBox(height: 60),
+            EmptyStateView(
+              title: 'No Examinations Found',
+              description: 'Examinations will appear here once published on the website.',
+            ),
+          ],
+        ),
+      );
+    }
+
+    final bool isDark = AppColors.isDark(context);
+    final bool isStudy = AppColors.isStudy(context);
+    final query = searchQuery.trim().toLowerCase();
+    final filteredExams = exams.where((raw) {
+      if (raw is! Map) return false;
+      if (query.isEmpty) return true;
+      final name = (raw['name'] ?? '').toString().toLowerCase();
+      final code = (raw['code'] ?? '').toString().toLowerCase();
+      final desc = (raw['description'] ?? '').toString().toLowerCase();
+      return name.contains(query) || code.contains(query) || desc.contains(query);
+    }).toList();
+
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        children: [
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              gradient: isDark
+                  ? const LinearGradient(
+                      colors: [Color(0xFF1E293B), Color(0xFF132A22)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    )
+                  : (isStudy
+                      ? const LinearGradient(
+                          colors: [Color(0xFFFFFDF7), Color(0xFFEEF7EA)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        )
+                      : const LinearGradient(
+                          colors: [Color(0xFFFFFFFF), Color(0xFFEDF9F1)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        )),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.borderOf(context)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(isDark ? 0.25 : 0.04),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Image.asset(
+                    'assets/images/pathway_exams.jpg',
+                    width: 68,
+                    height: 68,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      width: 68,
+                      height: 68,
+                      decoration: BoxDecoration(
+                        gradient: AppColors.heroEmeraldGradient,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(Icons.school_rounded, color: Colors.white, size: 32),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.primary.withOpacity(0.22) : const Color(0xFFDCFCE7),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          'Practice by Exams',
+                          style: TextStyle(
+                            color: isDark ? const Color(0xFF4ADE80) : const Color(0xFF0B6E38),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Competitive Examinations',
+                        style: TextStyle(
+                          fontSize: 18.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimaryOf(context),
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Syllabus-aligned subject drills & practice sets for ICAR, ASRB NET, CUET & State PSCs.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textSecondaryOf(context),
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            decoration: AppStyles.glassCardDecoration(context),
+            child: TextField(
+              controller: searchController,
+              onChanged: onSearchChanged,
+              decoration: InputDecoration(
+                hintText: 'Search exam name or code (ICAR, NET)...',
+                hintStyle: const TextStyle(fontSize: 13),
+                prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.primary),
+                suffixIcon: searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear, size: 16),
+                        onPressed: onClearSearch,
+                      )
+                    : null,
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              ),
+            ),
+          ),
+
+          if (filteredExams.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 40),
+              child: EmptyStateView(
+                title: 'No Matching Examinations',
+                description: 'Try another exam name or code to filter this list.',
+              ),
+            )
+          else
+            ...filteredExams.map((raw) {
+              try {
+                final e = Map<String, dynamic>.from(raw as Map);
+                final id = SafeParse.toInt(e['id']);
+                final name = (e['name'] ?? 'Exam').toString();
+                final code = (e['code'] ?? '').toString();
+                final desc = (e['description'] ?? '').toString();
+                final subjCount = SafeParse.toInt(e['assigned_subjects_count']);
+                final setsCount = SafeParse.toInt(e['practice_sets_count']);
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: AppStyles.glassCardDecoration(context),
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: AppStyles.borderRadiusL,
+                    child: InkWell(
+                      onTap: () => onOpenExam(id, name, code, desc),
+                      borderRadius: AppStyles.borderRadiusL,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.primarySubtle,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(Icons.school_rounded, color: AppColors.primary, size: 22),
+                                ),
+                                Wrap(
+                                  spacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    if (code.isNotEmpty)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.canvasOf(context),
+                                          borderRadius: BorderRadius.circular(20),
+                                          border: Border.all(color: AppColors.borderOf(context)),
+                                        ),
+                                        child: Text(
+                                          code,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: AppColors.textSecondaryOf(context),
+                                          ),
+                                        ),
+                                      ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primarySubtle,
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(color: const Color(0xFFBBF7D0)),
+                                      ),
+                                      child: Text(
+                                        '$setsCount ${setsCount == 1 ? 'Practice Set' : 'Practice Sets'}',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          color: AppColors.primaryDark,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              name,
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15.5,
+                                color: AppColors.textPrimaryOf(context),
+                              ),
+                            ),
+                            if (desc.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                desc,
+                                style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context)),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                            const SizedBox(height: 12),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(Icons.menu_book_outlined, size: 14, color: AppColors.textSecondaryOf(context)),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      subjCount > 0
+                                          ? '$subjCount ${subjCount == 1 ? 'Subject' : 'Subjects'}'
+                                          : 'Exam Syllabus',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: AppColors.textSecondaryOf(context),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'Explore Exam',
+                                        style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                                      ),
+                                      SizedBox(width: 4),
+                                      Icon(Icons.arrow_forward, size: 13, color: Colors.white),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              } catch (_) {
+                return const SizedBox.shrink();
+              }
+            }),
+        ],
       ),
     );
   }
