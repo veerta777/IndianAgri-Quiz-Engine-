@@ -36,6 +36,7 @@ class Test_Rest_Api {
 		self::test_subscriptions_endpoints();
 		self::test_app_version_endpoint();
 		self::test_live_catalog_parity_and_no_cache();
+		self::test_courses_endpoints();
 
 		echo "Test_Rest_Api: ALL PASS\n\n";
 	}
@@ -69,6 +70,7 @@ class Test_Rest_Api {
 			'/iaq/v1/subscriptions/razorpay/verify',
 			'/iaq/v1/app/version',
 			'/iaq/v1/app/download',
+			'/iaq/v1/courses',
 		);
 
 		foreach ( $expected_routes as $route ) {
@@ -802,6 +804,76 @@ class Test_Rest_Api {
 		assert( empty( $pyq_h_data['examinations'] ) && empty( $pyq_h_data['pyq_papers'] ), 'Empty PYQ category returned dummy fallback exams or papers!' );
 
 		echo "  [PASS] Live REST catalog parity (no draft/dummy leakage) and instant no-cache headers verified\n";
+	}
+
+	private static function test_courses_endpoints() {
+		wp_set_current_user( 1 );
+
+		// Draft course must stay hidden from /courses
+		$draft_cid = IAQ_Courses::save_course(
+			array(
+				'title'  => 'Draft Hidden Mobile Course',
+				'status' => 'draft',
+			)
+		);
+		$pub_cid = IAQ_Courses::save_course(
+			array(
+				'title'       => 'Live Mobile Sync Course',
+				'code'        => 'SYNC-101',
+				'category'    => 'Agronomy',
+				'access_type' => 'free',
+				'status'      => 'published',
+			)
+		);
+		assert( $pub_cid > 0, 'Failed to create published course' );
+
+		$sem_id  = IAQ_Courses::save_semester( array( 'course_id' => $pub_cid, 'title' => 'Semester 1' ) );
+		$subj_id = IAQ_Courses::save_subject( array( 'course_id' => $pub_cid, 'semester_id' => $sem_id, 'title' => 'Crop Science' ) );
+		$unit_id = IAQ_Courses::save_unit( array( 'course_id' => $pub_cid, 'semester_id' => $sem_id, 'subject_id' => $subj_id, 'title' => 'Unit 1: Basics' ) );
+		$tp_id   = IAQ_Courses::save_topic(
+			array(
+				'course_id'   => $pub_cid,
+				'semester_id' => $sem_id,
+				'subject_id'  => $subj_id,
+				'unit_id'     => $unit_id,
+				'title'       => 'Lesson 1: Soil Moisture',
+				'study_notes' => '<p>Field capacity and <strong>wilting point</strong> notes.</p>',
+				'exam_points' => '<p>Key ICAR JRF formula note.</p>',
+				'status'      => 'published',
+			)
+		);
+
+		$catalog = IAQ_Rest_Api::get_courses_catalog()->get_data();
+		$titles  = array_map( function( $c ) { return $c['title']; }, $catalog );
+		assert( in_array( 'Live Mobile Sync Course', $titles, true ), 'Newly published course missing from /iaq/v1/courses' );
+		assert( ! in_array( 'Draft Hidden Mobile Course', $titles, true ), 'Draft course leaked into /iaq/v1/courses' );
+
+		$detail_req = new WP_REST_Request( 'GET', '/iaq/v1/courses/' . $pub_cid );
+		$detail_req->set_param( 'id', $pub_cid );
+		$detail = IAQ_Rest_Api::get_course_details( $detail_req )->get_data();
+		assert( isset( $detail['curriculum']['semesters'] ) && ! empty( $detail['curriculum']['semesters'] ), 'Course curriculum missing from /courses/<id>' );
+
+		$topic_req = new WP_REST_Request( 'GET', '/iaq/v1/courses/topic/' . $tp_id );
+		$topic_req->set_param( 'topic_id', $tp_id );
+		$topic_res = IAQ_Rest_Api::get_course_topic_details( $topic_req )->get_data();
+		assert( false === $topic_res['access_denied'], 'Expected open access for free course topic' );
+		assert( false !== strpos( $topic_res['topic']['notes_plain'], 'wilting point' ), 'Topic notes_plain missing content' );
+
+		$done_req = new WP_REST_Request( 'POST', '/iaq/v1/courses/topic/' . $tp_id . '/complete' );
+		$done_req->set_param( 'topic_id', $tp_id );
+		$done_req->set_param( 'completed', true );
+		$done_res = IAQ_Rest_Api::handle_course_topic_complete( $done_req )->get_data();
+		assert( true === $done_res['is_completed'] && 100 === (int) $done_res['stats']['progress_pct'], 'Expected 100% completion after completing single lesson' );
+
+		// Dashboard active_course picks up latest accessed course automatically
+		$summary = IAQ_Rest_Api::get_dashboard_summary()->get_data();
+		assert( ! empty( $summary['active_course'] ) && (int) $summary['active_course']['course_id'] === $pub_cid, 'Expected active_course in /dashboard/summary' );
+
+		IAQ_Courses::delete_course( $draft_cid, true );
+		IAQ_Courses::delete_course( $pub_cid, true );
+		wp_set_current_user( 0 );
+
+		echo "  [PASS] Live Courses REST endpoints (/courses, /courses/<id>, /topic, /complete, active_course) verified\n";
 	}
 
 	private static function test_google_oauth_flow() {

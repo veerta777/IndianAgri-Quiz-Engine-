@@ -54,6 +54,12 @@ class ApiEndpoints {
   static String get pyqHierarchy => '$activeBaseUrl/pyq/hierarchy';
   static String get pyqPapers => '$activeBaseUrl/pyq/papers';
 
+  // 5c. Structured Courses
+  static String get courses => '$activeBaseUrl/courses';
+  static String courseDetails(int id) => '$activeBaseUrl/courses/$id';
+  static String courseTopic(int topicId) => '$activeBaseUrl/courses/topic/$topicId';
+  static String courseTopicComplete(int topicId) => '$activeBaseUrl/courses/topic/$topicId/complete';
+
   // 6. Quiz CBT Attempt Engine
   static String quizInstructions(int id) => '$activeBaseUrl/quiz/$id/instructions';
   static String quizQuestions(int id) => '$activeBaseUrl/quiz/$id/questions';

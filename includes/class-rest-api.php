@@ -552,6 +552,47 @@ class IAQ_Rest_Api {
 				'permission_callback' => '__return_true',
 			)
 		);
+
+		// --- 10. Courses & Structured Learning Routes ---
+		register_rest_route(
+			self::NAMESPACE,
+			'/courses',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( __CLASS__, 'get_courses_catalog' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/courses/(?P<id>\d+)',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( __CLASS__, 'get_course_details' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/courses/topic/(?P<topic_id>\d+)',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( __CLASS__, 'get_course_topic_details' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/courses/topic/(?P<topic_id>\d+)/complete',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( __CLASS__, 'handle_course_topic_complete' ),
+				'permission_callback' => array( __CLASS__, 'require_authenticated_student' ),
+			)
+		);
 	}
 
 	/* =========================================================================
@@ -1631,6 +1672,8 @@ class IAQ_Rest_Api {
 		$subject_mastery   = IAQ_Quiz_Attempt::get_user_overall_subject_mastery( $user_id );
 		$performance_trend = IAQ_Quiz_Attempt::get_user_performance_trend( $user_id, 6 );
 
+		$active_course = self::get_student_active_course_summary( $user_id );
+
 		$response_data = array(
 			'stats'             => $stats,
 			'streaks'           => array(
@@ -1638,6 +1681,7 @@ class IAQ_Rest_Api {
 				'best'    => $best_streak,
 				'goals'   => $user_goals,
 			),
+			'active_course'     => $active_course,
 			'active_attempt'    => $active_attempt,
 			'continue_quizzes'  => $continue_quizzes,
 			'recent_history'    => $recent_history,
@@ -3495,10 +3539,10 @@ class IAQ_Rest_Api {
 			self::record_mobile_install_ping( $install_id, $client_version, 'android', $uid );
 		}
 
-		$latest_version = get_option( 'iaq_app_latest_version', '1.2.2' );
+		$latest_version = get_option( 'iaq_app_latest_version', '1.2.3' );
 		$min_version    = get_option( 'iaq_app_min_version', '1.0.0' );
 		$force_update   = (bool) get_option( 'iaq_app_force_update', 0 );
-		$update_title   = get_option( 'iaq_app_update_title', __( 'IndianAgriExam v1.2.2 Update Available!', 'indianagri-quiz-engine' ) );
+		$update_title   = get_option( 'iaq_app_update_title', __( 'IndianAgriExam v1.2.3 Update Available!', 'indianagri-quiz-engine' ) );
 		$update_message = get_option( 'iaq_app_update_message', __( 'Update now for the redesigned Home Dashboard, Study / Light / Dark Display Mode, updated logo, and live website content sync.', 'indianagri-quiz-engine' ) );
 		$release_notes  = get_option( 'iaq_app_release_notes', "• Redesigned Home Dashboard with Greeting Hero & Continue Learning\n• Study (Warm Sepia), Light & Dark Display Modes\n• Updated Official Indianagriexam.com Logo\n• Live website content sync with zero dummy Mock Tests, PYQs or Exam sets" );
 		$default_update_url = 'https://github.com/veerta777/IndianAgri-Quiz-Engine-/releases/latest/download/IndianAgriExam.apk';
@@ -3539,6 +3583,346 @@ class IAQ_Rest_Api {
 				'release_notes'         => $notes_array,
 				'update_url'            => $update_url,
 				'published_at'          => $published_at,
+			)
+		);
+	}
+
+	/* =========================================================================
+	 * COURSES & STRUCTURED LEARNING ENDPOINTS
+	 * ========================================================================= */
+
+	/**
+	 * Build latest accessed published course summary for student Continue Learning card.
+	 *
+	 * @param int $user_id Student ID.
+	 * @return array|null
+	 */
+	private static function get_student_active_course_summary( $user_id ) {
+		global $wpdb;
+		$user_id = absint( $user_id );
+		if ( ! $user_id || ! class_exists( 'IAQ_Courses' ) ) {
+			return null;
+		}
+
+		$table_prog    = IAQ_Database::get_table_name( 'course_progress' );
+		$table_sem     = IAQ_Database::get_table_name( 'course_semesters' );
+		$table_subj    = IAQ_Database::get_table_name( 'course_subjects' );
+
+		$prog_rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT * FROM {$table_prog} WHERE user_id = %d ORDER BY last_accessed_at DESC, id DESC",
+				$user_id
+			)
+		);
+
+		if ( empty( $prog_rows ) || ! is_array( $prog_rows ) ) {
+			return null;
+		}
+
+		usort(
+			$prog_rows,
+			function( $a, $b ) {
+				$ta  = isset( $a->last_accessed_at ) ? (string) $a->last_accessed_at : '';
+				$tb  = isset( $b->last_accessed_at ) ? (string) $b->last_accessed_at : '';
+				$cmp = strcmp( $tb, $ta );
+				if ( 0 !== $cmp ) {
+					return $cmp;
+				}
+				return (int) ( $b->id ?? 0 ) <=> (int) ( $a->id ?? 0 );
+			}
+		);
+
+		$latest = null;
+		$course = null;
+		foreach ( $prog_rows as $pr ) {
+			$c = IAQ_Courses::get_course( (int) $pr->course_id );
+			if ( $c && 'published' === ( $c->status ?? 'draft' ) ) {
+				$latest = $pr;
+				$course = $c;
+				break;
+			}
+		}
+
+		if ( ! $latest || ! $course ) {
+			return null;
+		}
+
+		$curr          = IAQ_Courses::get_course_curriculum( (int) $course->id, $user_id, true );
+		$pct           = isset( $curr['stats']['progress_pct'] ) ? (int) $curr['stats']['progress_pct'] : 0;
+		$semester_name = ! empty( $latest->semester_id ) ? (string) $wpdb->get_var( $wpdb->prepare( "SELECT title FROM {$table_sem} WHERE id = %d", (int) $latest->semester_id ) ) : '';
+		$subject_name  = ! empty( $latest->subject_id ) ? (string) $wpdb->get_var( $wpdb->prepare( "SELECT title FROM {$table_subj} WHERE id = %d", (int) $latest->subject_id ) ) : '';
+		$topic_row     = ! empty( $latest->topic_id ) ? IAQ_Courses::get_topic( (int) $latest->topic_id ) : null;
+
+		return array(
+			'course_id'           => (int) $course->id,
+			'topic_id'            => (int) $latest->topic_id,
+			'course_title'        => $course->title,
+			'semester_name'       => $semester_name,
+			'subject_name'        => $subject_name,
+			'topic_title'         => $topic_row ? $topic_row->title : '',
+			'progress_percentage' => $pct,
+		);
+	}
+
+	/**
+	 * List all published courses directly from live database.
+	 *
+	 * @param WP_REST_Request|null $request Request object.
+	 * @return WP_REST_Response
+	 */
+	public static function get_courses_catalog( $request = null ) {
+		self::send_cache_headers( 0 );
+		if ( ! class_exists( 'IAQ_Courses' ) ) {
+			return rest_ensure_response( array() );
+		}
+
+		$user_id = get_current_user_id();
+		$search  = ( $request instanceof WP_REST_Request && $request->get_param( 'search' ) )
+			? sanitize_text_field( wp_unslash( $request->get_param( 'search' ) ) )
+			: '';
+
+		$courses = IAQ_Courses::get_courses(
+			array(
+				'status' => 'published',
+				'search' => $search,
+			)
+		);
+
+		$result = array();
+		foreach ( $courses as $course ) {
+			$access = IAQ_Courses::check_course_access( $user_id, $course );
+			$pct    = 0;
+			$done   = 0;
+			$last_t = 0;
+
+			if ( $user_id > 0 ) {
+				$curr   = IAQ_Courses::get_course_curriculum( (int) $course->id, $user_id, true );
+				$pct    = isset( $curr['stats']['progress_pct'] ) ? (int) $curr['stats']['progress_pct'] : 0;
+				$done   = isset( $curr['stats']['completed_topics'] ) ? (int) $curr['stats']['completed_topics'] : 0;
+				$last_t = isset( $curr['stats']['last_accessed_topic'] ) ? (int) $curr['stats']['last_accessed_topic'] : 0;
+			}
+
+			$item                      = (array) $course;
+			$item['id']                = (int) $course->id;
+			$item['semesters_count']   = (int) ( $course->semesters_count ?? 0 );
+			$item['subjects_count']    = (int) ( $course->subjects_count ?? 0 );
+			$item['topics_count']      = (int) ( $course->topics_count ?? 0 );
+			$item['progress_pct']      = $pct;
+			$item['completed_topics']  = $done;
+			$item['last_topic_id']     = $last_t;
+			$item['is_locked']         = empty( $access['allowed'] );
+			$item['access_code']       = isset( $access['code'] ) ? $access['code'] : '';
+			$result[]                  = $item;
+		}
+
+		return rest_ensure_response( $result );
+	}
+
+	/**
+	 * Get full curriculum hierarchy (Semesters -> Subjects -> Units -> Lessons) for a published course.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function get_course_details( $request ) {
+		self::send_cache_headers( 0 );
+		if ( ! class_exists( 'IAQ_Courses' ) ) {
+			return new WP_Error( 'unavailable', __( 'Courses module unavailable.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+		}
+
+		$course_id = absint( $request->get_param( 'id' ) );
+		$user_id   = get_current_user_id();
+		$course    = IAQ_Courses::get_course( $course_id );
+		$is_admin  = current_user_can( 'manage_options' ) || current_user_can( 'manage_iaq_quizzes' );
+
+		if ( ! $course || ( 'published' !== ( $course->status ?? 'draft' ) && ! $is_admin ) ) {
+			return new WP_Error( 'not_found', __( 'Course not found.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+		}
+
+		$access     = IAQ_Courses::check_course_access( $user_id, $course );
+		$curriculum = IAQ_Courses::get_course_curriculum( $course_id, $user_id, ! $is_admin );
+
+		// Strip full note body from curriculum tree to keep payload fast & protect locked lessons.
+		if ( ! empty( $curriculum['semesters'] ) && is_array( $curriculum['semesters'] ) ) {
+			foreach ( $curriculum['semesters'] as $sem ) {
+				if ( empty( $sem->subjects ) ) {
+					continue;
+				}
+				foreach ( $sem->subjects as $subj ) {
+					if ( empty( $subj->units ) ) {
+						continue;
+					}
+					foreach ( $subj->units as $unit ) {
+						if ( empty( $unit->topics ) ) {
+							continue;
+						}
+						foreach ( $unit->topics as $tp ) {
+							$topic_access      = IAQ_Courses::check_course_access( $user_id, $course, $tp );
+							$tp->is_locked     = empty( $topic_access['allowed'] );
+							$tp->study_notes   = '';
+							$tp->exam_points   = '';
+							$tp->pdf_url       = $tp->is_locked ? '' : ( $tp->pdf_url ?? '' );
+							$tp->video_url     = $tp->is_locked ? '' : ( ! empty( $tp->video_url ) ? $tp->video_url : ( $tp->youtube_url ?? '' ) );
+							$tp->youtube_url   = '';
+							$tp->diagrams_list = $tp->is_locked ? array() : ( $tp->diagrams_list ?? array() );
+						}
+					}
+				}
+			}
+		}
+
+		return rest_ensure_response(
+			array(
+				'course'     => $course,
+				'access'     => $access,
+				'curriculum' => $curriculum,
+			)
+		);
+	}
+
+	/**
+	 * Get full lesson details (notes, video, PDF, diagrams, linked quizzes) for an individual course topic.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function get_course_topic_details( $request ) {
+		self::send_cache_headers( 0 );
+		if ( ! class_exists( 'IAQ_Courses' ) ) {
+			return new WP_Error( 'unavailable', __( 'Courses module unavailable.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+		}
+
+		$topic_id = absint( $request->get_param( 'topic_id' ) );
+		$user_id  = get_current_user_id();
+		$topic    = IAQ_Courses::get_topic( $topic_id );
+		$is_admin = current_user_can( 'manage_options' ) || current_user_can( 'manage_iaq_quizzes' );
+
+		if ( ! $topic || ( 'published' !== ( $topic->status ?? 'published' ) && ! $is_admin ) ) {
+			return new WP_Error( 'not_found', __( 'Lesson not found.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+		}
+
+		$course = IAQ_Courses::get_course( (int) $topic->course_id );
+		if ( ! $course || ( 'published' !== ( $course->status ?? 'draft' ) && ! $is_admin ) ) {
+			return new WP_Error( 'not_found', __( 'Course not found.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+		}
+
+		$access = IAQ_Courses::check_course_access( $user_id, $course, $topic );
+		if ( empty( $access['allowed'] ) ) {
+			return rest_ensure_response(
+				array(
+					'access_denied' => true,
+					'access'        => $access,
+					'course'        => array(
+						'id'          => (int) $course->id,
+						'title'       => $course->title,
+						'access_type' => $course->access_type ?? 'membership',
+					),
+					'topic'         => array(
+						'id'              => (int) $topic->id,
+						'title'           => $topic->title,
+						'course_id'       => (int) $topic->course_id,
+						'is_free_preview' => ! empty( $topic->is_free_preview ),
+					),
+				)
+			);
+		}
+
+		if ( $user_id > 0 ) {
+			IAQ_Courses::record_topic_access( $user_id, $topic_id );
+		}
+
+		$curriculum   = IAQ_Courses::get_course_curriculum( (int) $course->id, $user_id, ! $is_admin );
+		$is_completed = false;
+		if ( ! empty( $curriculum['semesters'] ) ) {
+			foreach ( $curriculum['semesters'] as $sem ) {
+				foreach ( ( $sem->subjects ?? array() ) as $subj ) {
+					foreach ( ( $subj->units ?? array() ) as $unit ) {
+						foreach ( ( $unit->topics ?? array() ) as $tp ) {
+							if ( (int) $tp->id === $topic_id ) {
+								$is_completed = ! empty( $tp->is_completed );
+								break 4;
+							}
+						}
+					}
+				}
+			}
+		}
+
+		$quizzes     = IAQ_Courses::get_topic_quizzes( $topic_id, $user_id );
+		$diagrams    = ! empty( $topic->diagram_urls ) ? json_decode( $topic->diagram_urls, true ) : array();
+		$raw_notes   = isset( $topic->study_notes ) ? (string) $topic->study_notes : '';
+		$raw_points  = isset( $topic->exam_points ) ? (string) $topic->exam_points : '';
+		$video_src   = ! empty( $topic->video_url ) ? (string) $topic->video_url : ( ! empty( $topic->youtube_url ) ? (string) $topic->youtube_url : '' );
+		$to_plain    = function( $html ) {
+			return trim( html_entity_decode( wp_strip_all_tags( str_ireplace( array( '</p>', '</div>', '</li>', '<br>', '<br/>', '<br />', '</h1>', '</h2>', '</h3>', '</h4>' ), "\n", (string) $html ) ), ENT_QUOTES, 'UTF-8' ) );
+		};
+
+		return rest_ensure_response(
+			array(
+				'access_denied' => false,
+				'access'        => $access,
+				'course'        => $course,
+				'stats'         => isset( $curriculum['stats'] ) ? $curriculum['stats'] : array(),
+				'topic'         => array(
+					'id'                => (int) $topic->id,
+					'course_id'         => (int) $topic->course_id,
+					'semester_id'       => (int) $topic->semester_id,
+					'subject_id'        => (int) $topic->subject_id,
+					'unit_id'           => (int) $topic->unit_id,
+					'title'             => $topic->title,
+					'summary'           => $to_plain( $raw_points ),
+					'notes_html'        => $raw_notes,
+					'notes_plain'       => $to_plain( $raw_notes ),
+					'exam_points_plain' => $to_plain( $raw_points ),
+					'video_url'         => $video_src,
+					'video_embed_url'   => ! empty( $video_src ) ? IAQ_Courses::get_youtube_embed_url( $video_src ) : '',
+					'pdf_url'           => isset( $topic->pdf_url ) ? $topic->pdf_url : '',
+					'diagrams_list'     => is_array( $diagrams ) ? $diagrams : array(),
+					'estimated_minutes' => (int) ( $topic->estimated_minutes ?? 0 ),
+					'is_completed'      => $is_completed,
+					'quizzes'           => is_array( $quizzes ) ? $quizzes : array(),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Toggle lesson completion status for the authenticated student.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function handle_course_topic_complete( $request ) {
+		self::send_cache_headers( 0 );
+		if ( ! class_exists( 'IAQ_Courses' ) ) {
+			return new WP_Error( 'unavailable', __( 'Courses module unavailable.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+		}
+
+		$topic_id  = absint( $request->get_param( 'topic_id' ) );
+		$user_id   = get_current_user_id();
+		$completed = $request->get_param( 'completed' );
+		$flag      = ( null === $completed ) ? true : filter_var( $completed, FILTER_VALIDATE_BOOLEAN );
+
+		$topic = IAQ_Courses::get_topic( $topic_id );
+		if ( ! $topic ) {
+			return new WP_Error( 'not_found', __( 'Lesson not found.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+		}
+
+		$course = IAQ_Courses::get_course( (int) $topic->course_id );
+		$access = IAQ_Courses::check_course_access( $user_id, $course, $topic );
+		if ( empty( $access['allowed'] ) ) {
+			return new WP_Error( 'forbidden', $access['reason'], array( 'status' => 403 ) );
+		}
+
+		IAQ_Courses::mark_topic_completed( $user_id, $topic_id, $flag );
+		$curriculum = IAQ_Courses::get_course_curriculum( (int) $topic->course_id, $user_id, true );
+
+		return rest_ensure_response(
+			array(
+				'success'      => true,
+				'topic_id'     => $topic_id,
+				'is_completed' => $flag,
+				'stats'        => isset( $curriculum['stats'] ) ? $curriculum['stats'] : array(),
 			)
 		);
 	}

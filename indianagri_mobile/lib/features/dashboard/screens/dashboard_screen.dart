@@ -13,6 +13,7 @@ import '../../../core/widgets/language_toggle.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../auth/auth_provider.dart';
 import '../../auth/screens/login_screen.dart';
+import '../../courses/screens/courses_screen.dart';
 import '../../examinations/screens/examinations_screen.dart';
 import '../../learning/screens/bookmarks_screen.dart';
 import '../../learning/screens/custom_practice_screen.dart';
@@ -389,6 +390,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                       ),
                       const SizedBox(height: 10),
                       _buildPreparationHubGrid(),
+                      const SizedBox(height: 16),
+
+                      // 4b. Courses & Study Programs Live Shortcut
+                      _buildCoursesAccessCard(),
                       const SizedBox(height: 20),
 
                       // 5. Continue Practicing
@@ -893,6 +898,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     VoidCallback onTap;
 
     if (activeCourse != null) {
+      final cid = SafeParse.toInt(activeCourse['course_id'] ?? activeCourse['id']);
       title = SafeParse.toStr(activeCourse['course_title'] ?? activeCourse['title'], 'Course');
       final sem = SafeParse.toStr(activeCourse['semester_name'] ?? activeCourse['semester'], '');
       final sub = SafeParse.toStr(activeCourse['subject_name'] ?? activeCourse['subject'], '');
@@ -901,7 +907,19 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
       progressPct = SafeParse.toInt(activeCourse['progress_percentage'] ?? activeCourse['percentage']).clamp(0, 100);
       progressFraction = (progressPct / 100.0).clamp(0.0, 1.0);
       buttonLabel = 'Resume\nLearning';
-      onTap = () => setState(() => _currentNavIndex = 1);
+      onTap = () {
+        if (cid > 0) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => CourseDetailScreen(courseId: cid, title: title)),
+          ).then((_) => _fetchDashboardSummary(forceRefresh: true));
+        } else {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const CoursesScreen()),
+          ).then((_) => _fetchDashboardSummary(forceRefresh: true));
+        }
+      };
     } else if (activeAttempt != null) {
       title = SafeParse.toStr(activeAttempt['quiz_title'], 'Examination in Progress');
       final attempted = SafeParse.toInt(activeAttempt['attempted_questions']);
@@ -1744,6 +1762,16 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
         padding: const EdgeInsets.all(16),
         children: [
           _buildToolCard(
+            title: 'Courses & Study Programs',
+            description: 'Browse live courses with subject notes, PDFs, diagrams, lectures, and topic quizzes.',
+            icon: Icons.school_rounded,
+            color: AppColors.primary,
+            onTap: () {
+              Navigator.push(context, MaterialPageRoute(builder: (_) => const CoursesScreen()));
+            },
+          ),
+          const SizedBox(height: 12),
+          _buildToolCard(
             title: 'Previous Year Papers (PYQ)',
             description: 'Browse official past examination papers filtered by exam category and year.',
             icon: Icons.history_edu,
@@ -1803,6 +1831,59 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             },
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildCoursesAccessCard() {
+    return InkWell(
+      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CoursesScreen())),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceOf(context),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: AppColors.borderOf(context)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.03),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: _softMintBg,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.library_books_rounded, color: _forestGreen, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Courses & Syllabus Notes',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimaryOf(context)),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Structured Courses • Live Synced from Website',
+                    style: TextStyle(fontSize: 11.5, color: AppColors.textSecondaryOf(context)),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.arrow_forward_ios_rounded, size: 15, color: _forestGreen),
+          ],
+        ),
       ),
     );
   }
