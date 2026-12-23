@@ -12602,6 +12602,14 @@ body.iaq-noscroll-mobile {
 	margin-top: auto;
 }
 
+.iaq-ps-exam-badges-top {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+}
+
 .iaq-ps-section-banner-copy {
 	flex: 1 1 320px;
 	min-width: 0;

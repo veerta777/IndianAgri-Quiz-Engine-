@@ -3185,18 +3185,18 @@
 
 		$(document).on('input search', '#iaq-practice-sets-engine .iaq-ps-controls-row .iaq-ps-live-search-input', applyPracticeSetsLiveFilter);
 
-		// Instant live filtering for Practice by Subject catalog grid
+		// Instant live filtering for Practice by Subject and Practice by Exams catalog grids
 		$(document).on('input search', '#iaq-practice-sets-engine .iaq-ps-subjects-hero .iaq-ps-live-search-input', function () {
 			var $wrap = $('#iaq-practice-sets-engine');
-			var $grid = $wrap.find('.iaq-ps-subjects-grid');
+			var $grid = $wrap.find('.iaq-ps-subjects-grid, .iaq-ps-exams-grid');
 			if (!$grid.length) {
 				return;
 			}
 			var q = $.trim(($(this).val() || '').toLowerCase());
 			var visibleCount = 0;
-			$grid.find('.iaq-ps-subj-card').each(function () {
+			$grid.find('.iaq-ps-subj-card, .iaq-ps-exam-card').each(function () {
 				var $card = $(this);
-				var hay = ($card.data('subject-search') || $card.text() || '').toString().toLowerCase();
+				var hay = ($card.data('subject-search') || $card.data('catalog-search') || $card.text() || '').toString().toLowerCase();
 				var show = !q || hay.indexOf(q) !== -1;
 				$card.toggle(show);
 				if (show) {

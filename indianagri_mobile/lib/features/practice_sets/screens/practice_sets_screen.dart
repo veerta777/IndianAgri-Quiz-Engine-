@@ -30,6 +30,8 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> with WidgetsBin
   bool _isLoadingExams = true;
   List<dynamic> _exams = [];
   String? _examsError;
+  String _examSearchQuery = '';
+  final TextEditingController _examSearchController = TextEditingController();
 
   bool _isLoadingBooks = true;
   List<dynamic> _books = [];
@@ -42,6 +44,7 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> with WidgetsBin
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _subjectSearchController.dispose();
+    _examSearchController.dispose();
     _bookSearchController.dispose();
     super.dispose();
   }
@@ -549,123 +552,304 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> with WidgetsBin
       );
     }
 
+    final bool isDark = AppColors.isDark(context);
+    final bool isStudy = AppColors.isStudy(context);
+    final query = _examSearchQuery.trim().toLowerCase();
+    final filteredExams = _exams.where((raw) {
+      if (raw is! Map) return false;
+      if (query.isEmpty) return true;
+      final name = (raw['name'] ?? '').toString().toLowerCase();
+      final code = (raw['code'] ?? '').toString().toLowerCase();
+      final desc = (raw['description'] ?? '').toString().toLowerCase();
+      return name.contains(query) || code.contains(query) || desc.contains(query);
+    }).toList();
+
     return RefreshIndicator(
       onRefresh: () => _fetchExams(forceRefresh: true),
-      child: ListView.builder(
+      child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        itemCount: _exams.length,
-        itemBuilder: (context, index) {
-          try {
-            final raw = _exams[index];
-            if (raw is! Map) return const SizedBox.shrink();
-            final e = Map<String, dynamic>.from(raw);
-            final id = SafeParse.toInt(e['id']);
-            final name = (e['name'] ?? 'Exam').toString();
-            final code = (e['code'] ?? '').toString();
-            final desc = (e['description'] ?? '').toString();
-            final subjCount = SafeParse.toInt(e['assigned_subjects_count']);
-            final setsCount = SafeParse.toInt(e['practice_sets_count']);
-
-            return Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              decoration: AppStyles.glassCardDecoration(context),
-              child: Material(
-                color: Colors.transparent,
-                borderRadius: AppStyles.borderRadiusL,
-                child: InkWell(
-                  onTap: () => _openExamSets(id, name, code: code, description: desc),
-                  borderRadius: AppStyles.borderRadiusL,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 50,
-                          height: 50,
-                          decoration: BoxDecoration(
-                            color: AppColors.warningAmberBg,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppColors.warningAmber.withOpacity(0.3)),
-                          ),
-                          child: const Icon(Icons.school, color: AppColors.warningAmber, size: 26),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                                  ),
-                                  if (code.isNotEmpty)
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFE0F2FE),
-                                        borderRadius: BorderRadius.circular(4),
-                                      ),
-                                      child: Text(
-                                        code,
-                                        style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Color(0xFF0369A1)),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                              if (desc.isNotEmpty) ...[
-                                const SizedBox(height: 3),
-                                Text(
-                                  desc,
-                                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                              const SizedBox(height: 8),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 4,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  if (subjCount > 0 || setsCount > 0) ...[
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                                      decoration: BoxDecoration(
-                                        color: AppColors.primarySubtle,
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Text(
-                                        '$subjCount ${subjCount == 1 ? 'Subject' : 'Subjects'} • $setsCount ${setsCount == 1 ? 'Set' : 'Sets'}',
-                                        style: const TextStyle(fontSize: 11, color: AppColors.primaryDark, fontWeight: FontWeight.bold),
-                                      ),
-                                    ),
-                                  ] else
-                                    const Text(
-                                      'Subject-wise Exam Syllabus →',
-                                      style: TextStyle(fontSize: 11, color: AppColors.primary, fontWeight: FontWeight.w600),
-                                    ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        const Icon(Icons.arrow_forward_ios, size: 14, color: AppColors.textSecondaryLight),
-                      ],
+        children: [
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              gradient: isDark
+                  ? const LinearGradient(
+                      colors: [Color(0xFF1E293B), Color(0xFF132A22)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    )
+                  : (isStudy
+                      ? const LinearGradient(
+                          colors: [Color(0xFFFFFDF7), Color(0xFFEEF7EA)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        )
+                      : const LinearGradient(
+                          colors: [Color(0xFFFFFFFF), Color(0xFFEDF9F1)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        )),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: AppColors.borderOf(context)),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(isDark ? 0.25 : 0.04),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: Image.asset(
+                    'assets/images/pathway_exams.jpg',
+                    width: 68,
+                    height: 68,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      width: 68,
+                      height: 68,
+                      decoration: BoxDecoration(
+                        gradient: AppColors.heroEmeraldGradient,
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(Icons.school_rounded, color: Colors.white, size: 32),
                     ),
                   ),
                 ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+                        decoration: BoxDecoration(
+                          color: isDark ? AppColors.primary.withOpacity(0.22) : const Color(0xFFDCFCE7),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          'Practice by Exams',
+                          style: TextStyle(
+                            color: isDark ? const Color(0xFF4ADE80) : const Color(0xFF0B6E38),
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Competitive Examinations',
+                        style: TextStyle(
+                          fontSize: 18.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimaryOf(context),
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Syllabus-aligned subject drills & practice sets for ICAR, ASRB NET, CUET & State PSCs.',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: AppColors.textSecondaryOf(context),
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            decoration: AppStyles.glassCardDecoration(context),
+            child: TextField(
+              controller: _examSearchController,
+              onChanged: (v) => setState(() => _examSearchQuery = v),
+              decoration: InputDecoration(
+                hintText: 'Search exam name or code (ICAR, NET)...',
+                hintStyle: const TextStyle(fontSize: 13),
+                prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.primary),
+                suffixIcon: _examSearchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear, size: 16),
+                        onPressed: () {
+                          _examSearchController.clear();
+                          setState(() => _examSearchQuery = '');
+                        },
+                      )
+                    : null,
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               ),
-            );
-          } catch (_) {
-            return const SizedBox.shrink();
-          }
-        },
-    ),
-  );
-}
+            ),
+          ),
+
+          if (filteredExams.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 40),
+              child: EmptyStateView(
+                title: 'No Matching Examinations',
+                description: 'Try another exam name or code to filter this list.',
+              ),
+            )
+          else
+            ...filteredExams.map((raw) {
+              try {
+                final e = Map<String, dynamic>.from(raw as Map);
+                final id = SafeParse.toInt(e['id']);
+                final name = (e['name'] ?? 'Exam').toString();
+                final code = (e['code'] ?? '').toString();
+                final desc = (e['description'] ?? '').toString();
+                final subjCount = SafeParse.toInt(e['assigned_subjects_count']);
+                final setsCount = SafeParse.toInt(e['practice_sets_count']);
+
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  decoration: AppStyles.glassCardDecoration(context),
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: AppStyles.borderRadiusL,
+                    child: InkWell(
+                      onTap: () => _openExamSets(id, name, code: code, description: desc),
+                      borderRadius: AppStyles.borderRadiusL,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Container(
+                                  width: 44,
+                                  height: 44,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.primarySubtle,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(Icons.school_rounded, color: AppColors.primary, size: 22),
+                                ),
+                                Wrap(
+                                  spacing: 6,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    if (code.isNotEmpty)
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.canvasOf(context),
+                                          borderRadius: BorderRadius.circular(20),
+                                          border: Border.all(color: AppColors.borderOf(context)),
+                                        ),
+                                        child: Text(
+                                          code,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.bold,
+                                            color: AppColors.textSecondaryOf(context),
+                                          ),
+                                        ),
+                                      ),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.primarySubtle,
+                                        borderRadius: BorderRadius.circular(20),
+                                        border: Border.all(color: const Color(0xFFBBF7D0)),
+                                      ),
+                                      child: Text(
+                                        '$setsCount ${setsCount == 1 ? 'Practice Set' : 'Practice Sets'}',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          color: AppColors.primaryDark,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              name,
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15.5,
+                                color: AppColors.textPrimaryOf(context),
+                              ),
+                            ),
+                            if (desc.isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                desc,
+                                style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context)),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                            const SizedBox(height: 12),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Row(
+                                  children: [
+                                    Icon(Icons.menu_book_outlined, size: 14, color: AppColors.textSecondaryOf(context)),
+                                    const SizedBox(width: 5),
+                                    Text(
+                                      subjCount > 0
+                                          ? '$subjCount ${subjCount == 1 ? 'Subject' : 'Subjects'}'
+                                          : 'Exam Syllabus',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: AppColors.textSecondaryOf(context),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primary,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'Explore Exam',
+                                        style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+                                      ),
+                                      SizedBox(width: 4),
+                                      Icon(Icons.arrow_forward, size: 13, color: Colors.white),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              } catch (_) {
+                return const SizedBox.shrink();
+              }
+            }),
+        ],
+      ),
+    );
+  }
 
   // 3. Books Tab
   Widget _buildBooksTab() {
@@ -1621,15 +1805,19 @@ class _ExamSubjectsScreenState extends State<ExamSubjectsScreen> {
 
   IconData _getSubjectIcon(String name) {
     final lower = name.toLowerCase();
-    if (lower.contains('agronomy') || lower.contains('crop')) return Icons.grass;
-    if (lower.contains('soil')) return Icons.terrain;
-    if (lower.contains('genetics') || lower.contains('breeding')) return Icons.biotech;
-    if (lower.contains('horticulture')) return Icons.local_florist;
-    if (lower.contains('pathology')) return Icons.healing;
+    if (lower.contains('engineer') || lower.contains('machin') || lower.contains('power')) return Icons.settings;
+    if (lower.contains('agricultural entomology')) return Icons.biotech;
     if (lower.contains('entomology') || lower.contains('insect')) return Icons.pest_control;
-    if (lower.contains('economic') || lower.contains('market')) return Icons.account_balance;
-    if (lower.contains('extension') || lower.contains('social')) return Icons.connect_without_contact;
-    return Icons.menu_book_outlined;
+    if (lower.contains('meterolog') || lower.contains('meteorolog') || lower.contains('weather')) return Icons.wb_cloudy;
+    if (lower.contains('stat') || lower.contains('economic') || lower.contains('market')) return Icons.bar_chart;
+    if (lower.contains('agronomy') || lower.contains('crop')) return Icons.agriculture;
+    if (lower.contains('animal') || lower.contains('dairy') || lower.contains('livestock')) return Icons.pets;
+    if (lower.contains('soil') && !lower.contains('chemistry')) return Icons.terrain;
+    if (lower.contains('chemistry') || lower.contains('physiolog') || lower.contains('social') || lower.contains('veterinary')) return Icons.science_outlined;
+    if (lower.contains('genetics') || lower.contains('breeding')) return Icons.biotech;
+    if (lower.contains('horticulture') || lower.contains('pathology') || lower.contains('forestry')) return Icons.local_florist;
+    if (lower.contains('extension')) return Icons.connect_without_contact;
+    return Icons.eco;
   }
 
   @override
@@ -1744,66 +1932,99 @@ class _ExamSubjectsScreenState extends State<ExamSubjectsScreen> {
                   borderRadius: AppStyles.borderRadiusL,
                   child: Padding(
                     padding: const EdgeInsets.all(16),
-                    child: Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          decoration: BoxDecoration(
-                            color: AppColors.primarySubtle,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(_getSubjectIcon(subName), color: AppColors.primaryDark, size: 24),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Container(
+                              width: 44,
+                              height: 44,
+                              decoration: const BoxDecoration(
+                                color: AppColors.primarySubtle,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(_getSubjectIcon(subName), color: AppColors.primary, size: 22),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: setsCount > 0 ? AppColors.primarySubtle : const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(
+                                  color: setsCount > 0 ? const Color(0xFFBBF7D0) : const Color(0xFFE2E8F0),
+                                ),
+                              ),
+                              child: Text(
+                                setsCount > 0
+                                    ? '$setsCount ${setsCount == 1 ? 'Practice Set' : 'Practice Sets'}'
+                                    : 'Coming Soon',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: setsCount > 0 ? AppColors.primaryDark : const Color(0xFF64748B),
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(subName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                              if (subDesc.isNotEmpty) ...[
-                                const SizedBox(height: 3),
+                        const SizedBox(height: 12),
+                        Text(
+                          subName,
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 15.5,
+                            color: AppColors.textPrimaryOf(context),
+                          ),
+                        ),
+                        if (subDesc.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            subDesc,
+                            style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context)),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(Icons.folder_open_outlined, size: 14, color: AppColors.textSecondaryOf(context)),
+                                const SizedBox(width: 5),
                                 Text(
-                                  subDesc,
-                                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondaryLight),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
+                                  '${chapters.length} ${chapters.length == 1 ? 'Folder' : 'Folders'}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                    color: AppColors.textSecondaryOf(context),
+                                  ),
                                 ),
                               ],
-                              const SizedBox(height: 6),
-                              Wrap(
-                                spacing: 8,
-                                runSpacing: 4,
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: AppColors.primary,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                                    decoration: BoxDecoration(
-                                      color: setsCount > 0 ? AppColors.primarySubtle : const Color(0xFFF1F5F9),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Text(
-                                      setsCount > 0
-                                          ? '$setsCount ${setsCount == 1 ? 'Practice Set' : 'Practice Sets'}'
-                                          : 'Coming Soon',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: setsCount > 0 ? AppColors.primaryDark : const Color(0xFF64748B),
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
+                                  Text(
+                                    'Explore Subject',
+                                    style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
                                   ),
-                                  if (chapters.isNotEmpty)
-                                    Text(
-                                      '• ${chapters.length} ${chapters.length == 1 ? 'Chapter' : 'Chapters'}',
-                                      style: const TextStyle(fontSize: 11, color: AppColors.textSecondaryLight, fontWeight: FontWeight.w500),
-                                    ),
+                                  SizedBox(width: 4),
+                                  Icon(Icons.arrow_forward, size: 13, color: Colors.white),
                                 ],
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        const Icon(Icons.arrow_forward_ios, size: 14, color: AppColors.textSecondaryLight),
                       ],
                     ),
                   ),
