@@ -68,6 +68,7 @@ class Test_Rest_Api {
 			'/iaq/v1/subscriptions/razorpay/create-order',
 			'/iaq/v1/subscriptions/razorpay/verify',
 			'/iaq/v1/app/version',
+			'/iaq/v1/app/download',
 		);
 
 		foreach ( $expected_routes as $route ) {
@@ -666,7 +667,44 @@ class Test_Rest_Api {
 		assert( isset( $data['is_update_available'] ), 'is_update_available flag missing' );
 		assert( isset( $data['is_force_update'] ), 'is_force_update flag missing' );
 
-		echo "  [PASS] Mobile App Version & Update Information REST endpoint verified\n";
+		// Test Mobile App Install Telemetry (WhatsApp sideloaded installs + v1.2.0 adoption + tracked APK downloads).
+		delete_option( IAQ_Rest_Api::INSTALLS_OPTION_KEY );
+		delete_option( IAQ_Rest_Api::DOWNLOADS_OPTION_KEY );
+		update_option( 'iaq_app_latest_version', '1.2.0' );
+
+		// Unauthenticated phone #1 opens v1.2.0 twice -> counts as 1 unique phone.
+		wp_set_current_user( 0 );
+		$ping1 = new WP_REST_Request( 'GET', '/iaq/v1/app/version' );
+		$ping1->set_param( 'current_version', '1.2.0' );
+		$ping1->set_param( 'install_id', 'phone_alpha_11112222' );
+		IAQ_Rest_Api::get_app_version_info( $ping1 );
+		IAQ_Rest_Api::get_app_version_info( $ping1 );
+
+		// Unauthenticated phone #2 opens older v1.1.0 -> total 2 unique phones, 1 on v1.2.0.
+		$ping2 = new WP_REST_Request( 'GET', '/iaq/v1/app/version' );
+		$ping2->set_param( 'current_version', '1.1.0' );
+		$ping2->set_param( 'install_id', 'phone_beta_33334444' );
+		IAQ_Rest_Api::get_app_version_info( $ping2 );
+
+		// Authenticated student logs in on v1.2.0 via header telemetry.
+		delete_user_meta( 1, IAQ_Rest_Api::TOKEN_META_KEY );
+		$_SERVER['HTTP_X_IAQ_INSTALL_ID']  = 'phone_alpha_11112222';
+		$_SERVER['HTTP_X_IAQ_APP_VERSION'] = '1.2.0';
+		IAQ_Rest_Api::generate_auth_token( 1 );
+		unset( $_SERVER['HTTP_X_IAQ_INSTALL_ID'], $_SERVER['HTTP_X_IAQ_APP_VERSION'] );
+
+		// Tracked direct APK download endpoint increments persistent download counter & redirects 302.
+		$dl_res = IAQ_Rest_Api::handle_tracked_apk_download();
+		assert( 302 === $dl_res->get_status() && ! empty( $dl_res->get_headers()['Location'] ), 'Tracked APK download did not return 302 Location header' );
+
+		$analytics = IAQ_Rest_Api::get_mobile_app_analytics();
+		assert( 2 === (int) $analytics['unique_phone_installs'], 'Expected 2 unique phone installs, got ' . $analytics['unique_phone_installs'] );
+		assert( 1 === (int) $analytics['v120_phones'], 'Expected 1 phone on v1.2.0' );
+		assert( (int) $analytics['logged_in_students'] >= 1, 'Expected at least 1 logged-in student with mobile token' );
+		assert( (int) $analytics['logged_in_latest'] >= 1, 'Expected at least 1 logged-in student on v1.2.0' );
+		assert( 1 === (int) $analytics['tracked_apk_downloads'], 'Expected 1 tracked APK download' );
+
+		echo "  [PASS] Mobile App Version, Unique Phone Installs, v1.2.0 Adoption & Tracked Download verified\n";
 	}
 
 	private static function test_live_catalog_parity_and_no_cache() {

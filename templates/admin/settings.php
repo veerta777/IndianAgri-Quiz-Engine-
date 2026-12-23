@@ -260,6 +260,27 @@ $wc_razorpay_detected      = is_array( $wc_razorpay_settings ) && ! empty( $wc_r
 				<span class="iaq-card-help"><?php esc_html_e( 'Broadcast update alerts, release notes, and mandatory upgrade requirements to the Flutter mobile app.', 'indianagri-quiz-engine' ); ?></span>
 			</div>
 			<div class="iaq-card-body">
+				<?php
+				if ( class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'get_mobile_app_analytics' ) ) :
+					$mob_stats = IAQ_Rest_Api::get_mobile_app_analytics();
+					?>
+					<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:12px 14px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;font-size:13px;color:#14532d;">
+						<div>
+							<strong><?php esc_html_e( 'Live Mobile Telemetry:', 'indianagri-quiz-engine' ); ?></strong>
+							<?php
+							printf(
+								esc_html__( '%1$d Unique Phones Installed • %2$d Logged-In Students • %3$d on v%4$s • %5$d Tracked Link Clicks', 'indianagri-quiz-engine' ),
+								(int) $mob_stats['unique_phone_installs'],
+								(int) $mob_stats['logged_in_students'],
+								(int) $mob_stats['v120_phones'],
+								esc_html( $mob_stats['latest_version'] ),
+								(int) $mob_stats['tracked_apk_downloads']
+							);
+							?>
+						</div>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-dashboard' ) ); ?>" class="button button-secondary"><?php esc_html_e( 'View Full Details', 'indianagri-quiz-engine' ); ?></a>
+					</div>
+				<?php endif; ?>
 				<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:16px;">
 					<div class="iaq-form-group">
 						<label for="iaq-app-latest-ver"><strong><?php esc_html_e( 'Latest App Version', 'indianagri-quiz-engine' ); ?></strong></label>

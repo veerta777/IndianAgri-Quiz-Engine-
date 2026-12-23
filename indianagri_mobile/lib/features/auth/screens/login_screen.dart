@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../../core/constants/app_colors.dart';
+import '../../../core/services/app_update_service.dart';
 import '../../../core/storage/secure_storage.dart';
 import '../../../core/widgets/google_sign_in_button.dart';
 import '../../dashboard/screens/dashboard_screen.dart';
@@ -29,6 +31,8 @@ class _LoginScreenState extends State<LoginScreen> {
   void initState() {
     super.initState();
     _loadRememberedUsername();
+    // Register device install & version telemetry smoothly on app open (including fresh WhatsApp-shared APKs).
+    unawaited(AppUpdateService.checkForUpdate());
   }
 
   Future<void> _loadRememberedUsername() async {

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Secure token and session state storage manager.
@@ -109,5 +110,28 @@ class SecureStorage {
   static Future<String?> getBaseUrl() async {
     final prefs = await _instance;
     return prefs.getString(_keyBaseUrl);
+  }
+
+  // Persistent per-device Install ID (tracks unique phones even when APK is shared via WhatsApp)
+  static const String _keyInstallId = 'iaq_device_install_id';
+  static String? _cachedInstallId;
+
+  static Future<String> getOrCreateInstallId() async {
+    if (_cachedInstallId != null && _cachedInstallId!.isNotEmpty) {
+      return _cachedInstallId!;
+    }
+    final prefs = await _instance;
+    var existing = prefs.getString(_keyInstallId);
+    if (existing != null && existing.trim().length >= 8) {
+      _cachedInstallId = existing.trim();
+      return _cachedInstallId!;
+    }
+
+    final rand = Random.secure();
+    final bytes = List<int>.generate(16, (_) => rand.nextInt(256));
+    final generated = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    await prefs.setString(_keyInstallId, generated);
+    _cachedInstallId = generated;
+    return generated;
   }
 }

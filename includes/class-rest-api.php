@@ -532,13 +532,23 @@ class IAQ_Rest_Api {
 			)
 		);
 
-		// --- 9. Mobile App Version & Update Information ---
+		// --- 9. Mobile App Version, Analytics & Tracked Download ---
 		register_rest_route(
 			self::NAMESPACE,
 			'/app/version',
 			array(
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => array( __CLASS__, 'get_app_version_info' ),
+				'permission_callback' => '__return_true',
+			)
+		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/app/download',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( __CLASS__, 'handle_tracked_apk_download' ),
 				'permission_callback' => '__return_true',
 			)
 		);
@@ -645,6 +655,9 @@ class IAQ_Rest_Api {
 
 		$tokens[ $token_hash ] = $expires_at;
 		update_user_meta( $user_id, self::TOKEN_META_KEY, $tokens );
+
+		// Bind current mobile app version & install ID to this authenticated student.
+		self::capture_mobile_telemetry_for_user( $user_id );
 
 		// Enforce 1-device or 2-device concurrent login limit for subscribed students.
 		if ( class_exists( 'IAQ_Access_Control' ) && IAQ_Access_Control::get_user_max_devices( $user_id ) > 0 ) {
@@ -1574,11 +1587,14 @@ class IAQ_Rest_Api {
 			return $result;
 		}
 		$route = (string) $request->get_route();
-		if ( 0 === strpos( $route, '/' . self::NAMESPACE ) && method_exists( $result, 'header' ) ) {
-			$result->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0' );
-			$result->header( 'Pragma', 'no-cache' );
-			$result->header( 'Expires', '0' );
-			$result->header( 'X-LiteSpeed-Cache-Control', 'no-cache' );
+		if ( 0 === strpos( $route, '/' . self::NAMESPACE ) ) {
+			self::capture_mobile_telemetry_from_request( $request );
+			if ( method_exists( $result, 'header' ) ) {
+				$result->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0' );
+				$result->header( 'Pragma', 'no-cache' );
+				$result->header( 'Expires', '0' );
+				$result->header( 'X-LiteSpeed-Cache-Control', 'no-cache' );
+			}
 		}
 		return $result;
 	}
@@ -3119,6 +3135,345 @@ class IAQ_Rest_Api {
 	}
 
 	/**
+	 * Option keys for persistent mobile app telemetry (non-autoloaded).
+	 */
+	const INSTALLS_OPTION_KEY  = 'iaq_mobile_installs_registry';
+	const DOWNLOADS_OPTION_KEY = 'iaq_app_apk_downloads';
+
+	/**
+	 * Record unique mobile phone installs, app version adoption, and user device activity.
+	 * Works even when an APK is sideloaded via WhatsApp without visiting a web download link.
+	 *
+	 * @param string $install_id  Unique per-phone install ID (or user-scoped fallback).
+	 * @param string $app_version Installed mobile app version (e.g., 1.2.0).
+	 * @param string $platform    Platform identifier (android/ios).
+	 * @param int    $user_id     Authenticated WordPress user ID if signed in.
+	 */
+	public static function record_mobile_install_ping( $install_id, $app_version = '1.2.0', $platform = 'android', $user_id = 0 ) {
+		$install_id = preg_replace( '/[^a-zA-Z0-9_-]/', '', (string) $install_id );
+		if ( strlen( $install_id ) < 6 || strlen( $install_id ) > 64 ) {
+			return;
+		}
+
+		$app_version = sanitize_text_field( (string) $app_version );
+		if ( empty( $app_version ) ) {
+			$app_version = '1.0.0';
+		}
+		$platform = sanitize_key( (string) $platform );
+		if ( empty( $platform ) ) {
+			$platform = 'android';
+		}
+		$user_id = (int) $user_id;
+
+		// Throttle DB/option writes for 6 hours per (install_id, version, user_id) tuple.
+		$ping_key = 'iaq_mping_' . substr( hash( 'sha256', $install_id . '|' . $app_version . '|' . $user_id ), 0, 24 );
+		if ( false !== get_transient( $ping_key ) ) {
+			return;
+		}
+
+		$now_ts   = time();
+		$registry = get_option( self::INSTALLS_OPTION_KEY, array() );
+		if ( ! is_array( $registry ) ) {
+			$registry = array();
+		}
+
+		if ( isset( $registry[ $install_id ] ) && is_array( $registry[ $install_id ] ) ) {
+			$entry                = $registry[ $install_id ];
+			$entry['app_version'] = $app_version;
+			$entry['platform']    = $platform;
+			if ( $user_id > 0 ) {
+				$entry['user_id'] = $user_id;
+			}
+			$entry['last_seen'] = $now_ts;
+			if ( empty( $entry['first_seen'] ) ) {
+				$entry['first_seen'] = $now_ts;
+			}
+			$registry[ $install_id ] = $entry;
+		} else {
+			$registry[ $install_id ] = array(
+				'app_version' => $app_version,
+				'platform'    => $platform,
+				'user_id'     => $user_id,
+				'first_seen'  => $now_ts,
+				'last_seen'   => $now_ts,
+			);
+		}
+
+		// Store non-autoloaded so standard WordPress frontend page loads stay fast.
+		update_option( self::INSTALLS_OPTION_KEY, $registry, false );
+
+		if ( $user_id > 0 ) {
+			update_user_meta( $user_id, '_iaq_mobile_last_version', $app_version );
+			update_user_meta( $user_id, '_iaq_mobile_last_seen', $now_ts );
+		}
+
+		set_transient( $ping_key, 1, 6 * HOUR_IN_SECONDS );
+	}
+
+	/**
+	 * Inspect incoming REST headers/params and record mobile telemetry when present.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 */
+	public static function capture_mobile_telemetry_from_request( $request ) {
+		$install_id  = '';
+		$app_version = '';
+		$platform    = 'android';
+
+		if ( method_exists( $request, 'get_header' ) ) {
+			$install_id  = (string) $request->get_header( 'x-iaq-install-id' );
+			$app_version = (string) $request->get_header( 'x-iaq-app-version' );
+			$hdr_plat    = (string) $request->get_header( 'x-iaq-platform' );
+			if ( ! empty( $hdr_plat ) ) {
+				$platform = $hdr_plat;
+			}
+		}
+
+		if ( empty( $install_id ) && isset( $_SERVER['HTTP_X_IAQ_INSTALL_ID'] ) ) {
+			$install_id = sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_IAQ_INSTALL_ID'] ) );
+		}
+		if ( empty( $app_version ) && isset( $_SERVER['HTTP_X_IAQ_APP_VERSION'] ) ) {
+			$app_version = sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_IAQ_APP_VERSION'] ) );
+		}
+		if ( empty( $install_id ) ) {
+			$install_id = (string) $request->get_param( 'install_id' );
+		}
+		if ( empty( $app_version ) ) {
+			$app_version = (string) $request->get_param( 'current_version' );
+		}
+
+		if ( empty( $app_version ) && isset( $_SERVER['HTTP_USER_AGENT'] ) ) {
+			$ua = (string) wp_unslash( $_SERVER['HTTP_USER_AGENT'] );
+			if ( preg_match( '/IndianAgriExam-Mobile\/([0-9]+\.[0-9]+(?:\.[0-9]+)?)/', $ua, $m ) ) {
+				$app_version = $m[1];
+			}
+		}
+
+		if ( empty( $install_id ) ) {
+			return;
+		}
+
+		$user_id = function_exists( 'get_current_user_id' ) ? (int) get_current_user_id() : 0;
+		self::record_mobile_install_ping( $install_id, ! empty( $app_version ) ? $app_version : '1.2.0', $platform, $user_id );
+	}
+
+	/**
+	 * Capture mobile install/version telemetry specifically during token issuance (login / register).
+	 *
+	 * @param int $user_id Authenticated WordPress user ID.
+	 */
+	protected static function capture_mobile_telemetry_for_user( $user_id ) {
+		$user_id = (int) $user_id;
+		if ( $user_id <= 0 ) {
+			return;
+		}
+
+		$install_id  = isset( $_SERVER['HTTP_X_IAQ_INSTALL_ID'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_IAQ_INSTALL_ID'] ) ) : '';
+		$app_version = isset( $_SERVER['HTTP_X_IAQ_APP_VERSION'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_X_IAQ_APP_VERSION'] ) ) : '';
+		$platform    = isset( $_SERVER['HTTP_X_IAQ_PLATFORM'] ) ? sanitize_key( wp_unslash( $_SERVER['HTTP_X_IAQ_PLATFORM'] ) ) : 'android';
+
+		if ( empty( $app_version ) && isset( $_SERVER['HTTP_USER_AGENT'] ) ) {
+			$ua = (string) wp_unslash( $_SERVER['HTTP_USER_AGENT'] );
+			if ( preg_match( '/IndianAgriExam-Mobile\/([0-9]+\.[0-9]+(?:\.[0-9]+)?)/', $ua, $m ) ) {
+				$app_version = $m[1];
+			}
+		}
+
+		if ( ! empty( $install_id ) ) {
+			self::record_mobile_install_ping( $install_id, ! empty( $app_version ) ? $app_version : '1.2.0', $platform, $user_id );
+		} else {
+			if ( ! empty( $app_version ) ) {
+				update_user_meta( $user_id, '_iaq_mobile_last_version', $app_version );
+			}
+			update_user_meta( $user_id, '_iaq_mobile_last_seen', time() );
+		}
+	}
+
+	/**
+	 * Tracked direct APK download endpoint (?rest_route=/iaq/v1/app/download or /wp-json/iaq/v1/app/download).
+	 * Increments persistent download counter across GitHub Release updates and redirects 302 to the APK.
+	 *
+	 * @return WP_REST_Response
+	 */
+	public static function handle_tracked_apk_download() {
+		$count = (int) get_option( self::DOWNLOADS_OPTION_KEY, 0 );
+		update_option( self::DOWNLOADS_OPTION_KEY, $count + 1, false );
+
+		$default_update_url = 'https://github.com/veerta777/IndianAgri-Quiz-Engine-/releases/latest/download/IndianAgriExam.apk';
+		$update_url         = (string) get_option( 'iaq_app_update_url', $default_update_url );
+		if ( empty( $update_url ) || false !== strpos( $update_url, 'indianagriexam.com/mobile-app' ) ) {
+			$update_url = $default_update_url;
+		}
+
+		$response = new WP_REST_Response(
+			array(
+				'success'      => true,
+				'download_url' => esc_url_raw( $update_url ),
+				'downloads'    => $count + 1,
+			),
+			302
+		);
+		$response->header( 'Location', esc_url_raw( $update_url ) );
+		return $response;
+	}
+
+	/**
+	 * Aggregate live Mobile App Installs, v1.2.0 Adoption, and Logged-In Students for WP Admin.
+	 *
+	 * @return array
+	 */
+	public static function get_mobile_app_analytics() {
+		global $wpdb, $mock_user_meta;
+
+		$latest_version = (string) get_option( 'iaq_app_latest_version', '1.2.0' );
+		if ( empty( $latest_version ) ) {
+			$latest_version = '1.2.0';
+		}
+
+		// 1. Unique phones running the app (tracks sideloaded/WhatsApp APKs as well).
+		$registry = get_option( self::INSTALLS_OPTION_KEY, array() );
+		if ( ! is_array( $registry ) ) {
+			$registry = array();
+		}
+
+		$unique_phones       = count( $registry );
+		$active_last_7_days  = 0;
+		$v120_phones         = 0;
+		$version_counts      = array();
+		$cutoff_7d           = time() - ( 7 * DAY_IN_SECONDS );
+		$installs_by_user_id = array();
+
+		foreach ( $registry as $inst_id => $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			$ver       = ! empty( $row['app_version'] ) ? (string) $row['app_version'] : 'unknown';
+			$last_seen = ! empty( $row['last_seen'] ) ? (int) $row['last_seen'] : 0;
+			$uid       = ! empty( $row['user_id'] ) ? (int) $row['user_id'] : 0;
+
+			if ( $last_seen >= $cutoff_7d ) {
+				++$active_last_7_days;
+			}
+			if ( version_compare( $ver, $latest_version, '>=' ) ) {
+				++$v120_phones;
+			}
+			if ( ! isset( $version_counts[ $ver ] ) ) {
+				$version_counts[ $ver ] = 0;
+			}
+			++$version_counts[ $ver ];
+
+			if ( $uid > 0 && ( ! isset( $installs_by_user_id[ $uid ] ) || $last_seen > $installs_by_user_id[ $uid ]['last_seen'] ) ) {
+				$installs_by_user_id[ $uid ] = array(
+					'app_version' => $ver,
+					'last_seen'   => $last_seen,
+				);
+			}
+		}
+
+		uksort(
+			$version_counts,
+			function ( $a, $b ) {
+				return version_compare( (string) $b, (string) $a );
+			}
+		);
+
+		// 2. Active logged-in mobile students from _iaq_mobile_auth_tokens.
+		$now                     = time();
+		$logged_in_students      = 0;
+		$logged_in_latest        = 0;
+		$active_token_sessions   = 0;
+		$recent_mobile_students  = array();
+		$token_rows              = array();
+
+		if ( ! class_exists( 'Mock_WPDB', false ) && isset( $wpdb->usermeta ) && ! empty( $wpdb->usermeta ) && method_exists( $wpdb, 'get_results' ) ) {
+			$token_rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT user_id, meta_value FROM {$wpdb->usermeta} WHERE meta_key = %s",
+					self::TOKEN_META_KEY
+				)
+			);
+		} elseif ( is_array( $mock_user_meta ) ) {
+			foreach ( $mock_user_meta as $uid => $meta_map ) {
+				if ( isset( $meta_map[ self::TOKEN_META_KEY ] ) ) {
+					$obj             = new stdClass();
+					$obj->user_id    = (int) $uid;
+					$obj->meta_value = $meta_map[ self::TOKEN_META_KEY ];
+					$token_rows[]    = $obj;
+				}
+			}
+		}
+
+		if ( ! empty( $token_rows ) ) {
+			foreach ( $token_rows as $trow ) {
+				$uid    = (int) $trow->user_id;
+				$tokens = is_array( $trow->meta_value )
+					? $trow->meta_value
+					: ( function_exists( 'maybe_unserialize' ) ? maybe_unserialize( $trow->meta_value ) : @unserialize( (string) $trow->meta_value ) );
+				if ( ! is_array( $tokens ) ) {
+					continue;
+				}
+
+				$valid_count = 0;
+				foreach ( $tokens as $exp ) {
+					if ( (int) $exp > $now ) {
+						++$valid_count;
+					}
+				}
+				if ( $valid_count <= 0 ) {
+					continue;
+				}
+
+				++$logged_in_students;
+				$active_token_sessions += $valid_count;
+
+				$u_ver       = (string) get_user_meta( $uid, '_iaq_mobile_last_version', true );
+				$u_last_seen = (int) get_user_meta( $uid, '_iaq_mobile_last_seen', true );
+				if ( empty( $u_ver ) && isset( $installs_by_user_id[ $uid ] ) ) {
+					$u_ver = $installs_by_user_id[ $uid ]['app_version'];
+				}
+				if ( empty( $u_last_seen ) && isset( $installs_by_user_id[ $uid ] ) ) {
+					$u_last_seen = $installs_by_user_id[ $uid ]['last_seen'];
+				}
+
+				if ( ! empty( $u_ver ) && version_compare( $u_ver, $latest_version, '>=' ) ) {
+					++$logged_in_latest;
+				}
+
+				$user_obj = function_exists( 'get_userdata' ) ? get_userdata( $uid ) : null;
+				$recent_mobile_students[] = array(
+					'user_id'       => $uid,
+					'display_name'  => is_object( $user_obj ) && ! empty( $user_obj->display_name ) ? (string) $user_obj->display_name : 'Student #' . $uid,
+					'email'         => is_object( $user_obj ) && ! empty( $user_obj->user_email ) ? (string) $user_obj->user_email : '',
+					'app_version'   => ! empty( $u_ver ) ? $u_ver : '—',
+					'active_tokens' => $valid_count,
+					'last_seen'     => $u_last_seen,
+				);
+			}
+		}
+
+		usort(
+			$recent_mobile_students,
+			function ( $a, $b ) {
+				return (int) $b['last_seen'] <=> (int) $a['last_seen'];
+			}
+		);
+
+		return array(
+			'latest_version'        => $latest_version,
+			'unique_phone_installs' => $unique_phones,
+			'active_last_7_days'    => $active_last_7_days,
+			'v120_phones'           => $v120_phones,
+			'version_counts'        => $version_counts,
+			'logged_in_students'    => $logged_in_students,
+			'logged_in_latest'      => $logged_in_latest,
+			'active_token_sessions' => $active_token_sessions,
+			'tracked_apk_downloads' => (int) get_option( self::DOWNLOADS_OPTION_KEY, 0 ),
+			'tracked_download_url'  => function_exists( 'rest_url' ) ? rest_url( self::NAMESPACE . '/app/download' ) : 'https://indianagriexam.com/wp-json/iaq/v1/app/download',
+			'recent_students'       => array_slice( $recent_mobile_students, 0, 10 ),
+		);
+	}
+
+	/**
 	 * Get application update and version information.
 	 *
 	 * @param WP_REST_Request $request REST request.
@@ -3128,6 +3483,16 @@ class IAQ_Rest_Api {
 		$client_version = sanitize_text_field( $request->get_param( 'current_version' ) );
 		if ( empty( $client_version ) ) {
 			$client_version = '1.0.0';
+		}
+
+		// Record phone install ping immediately when mobile app checks version (including logged-out WhatsApp APKs).
+		$install_id = sanitize_text_field( (string) $request->get_param( 'install_id' ) );
+		if ( empty( $install_id ) && method_exists( $request, 'get_header' ) ) {
+			$install_id = sanitize_text_field( (string) $request->get_header( 'x-iaq-install-id' ) );
+		}
+		if ( ! empty( $install_id ) ) {
+			$uid = function_exists( 'get_current_user_id' ) ? (int) get_current_user_id() : 0;
+			self::record_mobile_install_ping( $install_id, $client_version, 'android', $uid );
 		}
 
 		$latest_version = get_option( 'iaq_app_latest_version', '1.2.0' );

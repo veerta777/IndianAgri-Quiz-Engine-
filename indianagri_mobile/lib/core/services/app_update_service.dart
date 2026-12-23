@@ -5,6 +5,7 @@ import '../api/api_endpoints.dart';
 import '../constants/app_colors.dart';
 import '../constants/app_styles.dart';
 import '../models/app_update_info.dart';
+import '../storage/secure_storage.dart';
 
 /// Service responsible for querying backend update notifications,
 /// comparing application versions, and displaying update modals.
@@ -29,8 +30,9 @@ class AppUpdateService {
     }
 
     try {
+      final installId = await SecureStorage.getOrCreateInstallId();
       final res = await ApiClient.get(
-        ApiEndpoints.appVersion(currentVersion),
+        ApiEndpoints.appVersion(currentVersion, installId),
         forceRefresh: forceRefresh,
       );
       if (res is Map) {

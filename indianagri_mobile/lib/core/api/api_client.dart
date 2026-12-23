@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:http/http.dart' as http;
+import '../services/app_update_service.dart';
 import '../storage/secure_storage.dart';
 import '../utils/citation_cleaner.dart';
 import '../utils/safe_parse.dart';
@@ -62,11 +63,16 @@ class ApiClient {
     return null;
   }
 
-  /// Build request headers with Bearer token authentication.
+  /// Build request headers with Bearer token authentication and device telemetry.
   static Future<Map<String, String>> _getHeaders({bool isJson = true}) async {
+    final installId = await SecureStorage.getOrCreateInstallId();
+    const appVer = AppUpdateService.currentAppVersion;
     final headers = <String, String>{
       'Accept': 'application/json',
-      'User-Agent': 'IndianAgriExam-Mobile/1.1.0 (Android; Flutter)',
+      'User-Agent': 'IndianAgriExam-Mobile/$appVer (Android; Flutter)',
+      'X-IAQ-Install-Id': installId,
+      'X-IAQ-App-Version': appVer,
+      'X-IAQ-Platform': Platform.isIOS ? 'ios' : 'android',
       'Cache-Control': 'no-cache, no-store, must-revalidate',
       'Pragma': 'no-cache',
     };

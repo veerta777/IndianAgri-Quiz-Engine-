@@ -35,6 +35,22 @@ $recent_attempts = $wpdb->get_results(
 	 WHERE a.status = 'completed'
 	 ORDER BY a.id DESC LIMIT 5"
 );
+
+$mobile_analytics = class_exists( 'IAQ_Rest_Api' ) && method_exists( 'IAQ_Rest_Api', 'get_mobile_app_analytics' )
+	? IAQ_Rest_Api::get_mobile_app_analytics()
+	: array(
+		'latest_version'        => '1.2.0',
+		'unique_phone_installs' => 0,
+		'active_last_7_days'    => 0,
+		'v120_phones'           => 0,
+		'version_counts'        => array(),
+		'logged_in_students'    => 0,
+		'logged_in_latest'      => 0,
+		'active_token_sessions' => 0,
+		'tracked_apk_downloads' => 0,
+		'tracked_download_url'  => 'https://indianagriexam.com/wp-json/iaq/v1/app/download',
+		'recent_students'       => array(),
+	);
 ?>
 
 <div class="wrap iaq-admin-wrap">
@@ -180,6 +196,100 @@ $recent_attempts = $wpdb->get_results(
 		<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-settings' ) ); ?>" class="iaq-card" style="padding:14px;text-decoration:none;display:flex;align-items:center;gap:10px;color:#0f172a;font-weight:600;border:1px solid #e2e8f0;">
 			<span class="dashicons dashicons-admin-settings" style="color:#117E3A;"></span> <?php esc_html_e( 'Global Settings', 'indianagri-quiz-engine' ); ?>
 		</a>
+	</div>
+
+	<!-- Mobile App Students & Device Installs Analytics -->
+	<div class="iaq-card" style="margin-top:24px;">
+		<div class="iaq-card-header" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+			<div>
+				<h2 style="margin:0;"><span class="dashicons dashicons-smartphone" style="color:#117E3A;"></span> <?php esc_html_e( 'Mobile App Students & Device Installs Counter', 'indianagri-quiz-engine' ); ?></h2>
+				<span class="iaq-card-help"><?php esc_html_e( 'Counts unique Android phones opening the app (including APKs shared via WhatsApp), logged-in students, and latest version adoption.', 'indianagri-quiz-engine' ); ?></span>
+			</div>
+			<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-settings' ) ); ?>" class="iaq-btn iaq-btn-outline" style="font-size:12px;padding:5px 12px;">
+				<?php esc_html_e( 'App Version Settings', 'indianagri-quiz-engine' ); ?> &rarr;
+			</a>
+		</div>
+		<div class="iaq-card-body">
+			<div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(195px, 1fr));gap:16px;">
+				<div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:16px;">
+					<div style="font-size:11.5px;font-weight:700;color:#15803d;text-transform:uppercase;"><?php esc_html_e( 'Unique Phones Running App', 'indianagri-quiz-engine' ); ?></div>
+					<div style="font-size:28px;font-weight:800;color:#0f172a;margin:4px 0;"><?php echo esc_html( number_format_i18n( $mobile_analytics['unique_phone_installs'] ) ); ?></div>
+					<div style="font-size:12px;color:#166534;">
+						<?php printf( esc_html__( '%d active in last 7 days', 'indianagri-quiz-engine' ), (int) $mobile_analytics['active_last_7_days'] ); ?>
+					</div>
+				</div>
+
+				<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:16px;">
+					<div style="font-size:11.5px;font-weight:700;color:#1d4ed8;text-transform:uppercase;"><?php esc_html_e( 'Logged-In App Students', 'indianagri-quiz-engine' ); ?></div>
+					<div style="font-size:28px;font-weight:800;color:#0f172a;margin:4px 0;"><?php echo esc_html( number_format_i18n( $mobile_analytics['logged_in_students'] ) ); ?></div>
+					<div style="font-size:12px;color:#1e40af;">
+						<?php printf( esc_html__( '%d active mobile token(s)', 'indianagri-quiz-engine' ), (int) $mobile_analytics['active_token_sessions'] ); ?>
+					</div>
+				</div>
+
+				<div style="background:#fefce8;border:1px solid #fde68a;border-radius:10px;padding:16px;">
+					<div style="font-size:11.5px;font-weight:700;color:#a16207;text-transform:uppercase;">
+						<?php printf( esc_html__( 'Using v%s (Latest)', 'indianagri-quiz-engine' ), esc_html( $mobile_analytics['latest_version'] ) ); ?>
+					</div>
+					<div style="font-size:28px;font-weight:800;color:#0f172a;margin:4px 0;"><?php echo esc_html( number_format_i18n( $mobile_analytics['v120_phones'] ) ); ?></div>
+					<div style="font-size:12px;color:#854d0e;">
+						<?php printf( esc_html__( '%d logged-in students on v%s', 'indianagri-quiz-engine' ), (int) $mobile_analytics['logged_in_latest'], esc_html( $mobile_analytics['latest_version'] ) ); ?>
+					</div>
+				</div>
+
+				<div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:16px;">
+					<div style="font-size:11.5px;font-weight:700;color:#475569;text-transform:uppercase;"><?php esc_html_e( 'Tracked Direct APK Clicks', 'indianagri-quiz-engine' ); ?></div>
+					<div style="font-size:28px;font-weight:800;color:#0f172a;margin:4px 0;"><?php echo esc_html( number_format_i18n( $mobile_analytics['tracked_apk_downloads'] ) ); ?></div>
+					<div style="font-size:12px;color:#64748b;"><?php esc_html_e( 'Persistent across APK updates', 'indianagri-quiz-engine' ); ?></div>
+				</div>
+			</div>
+
+			<?php if ( ! empty( $mobile_analytics['version_counts'] ) ) : ?>
+				<div style="margin-top:14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+					<strong style="font-size:12.5px;color:#334155;"><?php esc_html_e( 'Phones by App Version:', 'indianagri-quiz-engine' ); ?></strong>
+					<?php foreach ( $mobile_analytics['version_counts'] as $ver_label => $ver_cnt ) : ?>
+						<span style="background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700;">
+							v<?php echo esc_html( $ver_label ); ?>: <?php echo esc_html( number_format_i18n( $ver_cnt ) ); ?>
+						</span>
+					<?php endforeach; ?>
+				</div>
+			<?php endif; ?>
+
+			<div style="margin-top:14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+				<div style="font-size:12.5px;color:#334155;">
+					<strong><?php esc_html_e( 'Tracked APK Download Link (Share on Site / WhatsApp / Telegram):', 'indianagri-quiz-engine' ); ?></strong>
+					<code id="iaq-tracked-apk-url" style="margin-left:6px;background:#fff;border:1px solid #cbd5e1;padding:3px 8px;border-radius:5px;user-select:all;"><?php echo esc_html( $mobile_analytics['tracked_download_url'] ); ?></code>
+				</div>
+				<button type="button" class="button button-secondary" onclick="navigator.clipboard && navigator.clipboard.writeText(document.getElementById('iaq-tracked-apk-url').textContent).then(()=>{this.textContent='Copied!';setTimeout(()=>{this.textContent='Copy Link';},2000);});"><?php esc_html_e( 'Copy Link', 'indianagri-quiz-engine' ); ?></button>
+			</div>
+
+			<?php if ( ! empty( $mobile_analytics['recent_students'] ) ) : ?>
+				<div style="margin-top:16px;overflow-x:auto;">
+					<table class="iaq-table">
+						<thead>
+							<tr>
+								<th><?php esc_html_e( 'Student', 'indianagri-quiz-engine' ); ?></th>
+								<th><?php esc_html_e( 'Email', 'indianagri-quiz-engine' ); ?></th>
+								<th><?php esc_html_e( 'App Version', 'indianagri-quiz-engine' ); ?></th>
+								<th><?php esc_html_e( 'Active Tokens', 'indianagri-quiz-engine' ); ?></th>
+								<th><?php esc_html_e( 'Last Seen', 'indianagri-quiz-engine' ); ?></th>
+							</tr>
+						</thead>
+						<tbody>
+							<?php foreach ( $mobile_analytics['recent_students'] as $ms ) : ?>
+								<tr>
+									<td><strong><?php echo esc_html( $ms['display_name'] ); ?></strong></td>
+									<td><?php echo esc_html( $ms['email'] ); ?></td>
+									<td><span class="iaq-badge" style="background:#dcfce7;color:#15803d;font-weight:700;"><?php echo esc_html( '—' !== $ms['app_version'] ? 'v' . $ms['app_version'] : 'Older APK' ); ?></span></td>
+									<td><?php echo esc_html( (int) $ms['active_tokens'] ); ?></td>
+									<td><span style="font-size:12px;color:#64748b;"><?php echo ! empty( $ms['last_seen'] ) ? esc_html( date_i18n( 'd M Y H:i', (int) $ms['last_seen'] ) ) : esc_html__( 'Active session', 'indianagri-quiz-engine' ); ?></span></td>
+								</tr>
+							<?php endforeach; ?>
+						</tbody>
+					</table>
+				</div>
+			<?php endif; ?>
+		</div>
 	</div>
 
 	<!-- Recent Attempts Section -->

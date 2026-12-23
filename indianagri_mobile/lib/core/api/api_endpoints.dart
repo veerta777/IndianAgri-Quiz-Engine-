@@ -85,10 +85,19 @@ class ApiEndpoints {
   static String get razorpayVerify => '$activeBaseUrl/subscriptions/razorpay/verify';
 
   // 9. Mobile App Version & Updates
-  static String appVersion([String? currentVer]) {
+  static String appVersion([String? currentVer, String? installId]) {
+    final params = <String, String>{};
     if (currentVer != null && currentVer.isNotEmpty) {
-      return '$activeBaseUrl/app/version?current_version=$currentVer';
+      params['current_version'] = currentVer;
     }
-    return '$activeBaseUrl/app/version';
+    if (installId != null && installId.isNotEmpty) {
+      params['install_id'] = installId;
+    }
+    if (params.isEmpty) {
+      return '$activeBaseUrl/app/version';
+    }
+    return Uri.parse('$activeBaseUrl/app/version')
+        .replace(queryParameters: params)
+        .toString();
   }
 }
