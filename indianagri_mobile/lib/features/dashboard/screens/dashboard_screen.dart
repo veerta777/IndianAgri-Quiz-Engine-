@@ -54,7 +54,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     WidgetsBinding.instance.addObserver(this);
     _fetchDashboardSummary();
     _fetchLiveSubscriptions();
-    _checkForAppUpdates();
+    _checkForAppUpdates(forceRefresh: true);
   }
 
   @override
@@ -71,8 +71,8 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     }
   }
 
-  Future<void> _checkForAppUpdates() async {
-    final info = await AppUpdateService.checkForUpdate();
+  Future<void> _checkForAppUpdates({bool forceRefresh = false}) async {
+    final info = await AppUpdateService.checkForUpdate(forceRefresh: forceRefresh);
     if (mounted && info != null) {
       setState(() {
         _appUpdateInfo = info;
@@ -344,6 +344,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             await Future.wait([
               _fetchDashboardSummary(forceRefresh: true),
               _fetchLiveSubscriptions(),
+              _checkForAppUpdates(forceRefresh: true),
             ]);
           },
           color: _forestGreen,
@@ -566,8 +567,6 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                           ),
                           const SizedBox(width: 6),
                           const DisplayModeToggle(compact: true),
-                          const SizedBox(width: 5),
-                          const LanguageToggle(),
                         ],
                       ),
                       const Spacer(),
