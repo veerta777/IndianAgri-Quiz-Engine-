@@ -3231,9 +3231,6 @@ class IAQ_Rest_Api {
 			return new WP_Error( 'invalid_plan', __( 'Subscription plan does not exist.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
 		}
 
-		// Consume order session once so it cannot be replayed.
-		delete_transient( $t_key );
-
 		// Record WooCommerce Order (if WooCommerce is active) while preventing double-provisioning via hook guard.
 		$wc_order_id = null;
 		if ( function_exists( 'wc_create_order' ) ) {
@@ -3274,6 +3271,9 @@ class IAQ_Rest_Api {
 		if ( is_wp_error( $grant_result ) ) {
 			return $grant_result;
 		}
+
+		// Consume order session only AFTER subscription is successfully granted so retries never lose a paid order.
+		delete_transient( $t_key );
 
 		$active = IAQ_Access_Control::get_user_active_subscriptions( $user_id );
 

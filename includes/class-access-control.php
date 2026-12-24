@@ -802,7 +802,21 @@ class IAQ_Access_Control {
 
 		$inserted = $wpdb->insert( $table_subs, $payload );
 		if ( false === $inserted ) {
-			return new WP_Error( 'db_insert_error', __( 'Could not insert subscription record.', 'indianagri-quiz-engine' ) );
+			// Self-healing fallback for live sites upgraded via ZIP where a new snapshot column may be missing.
+			if ( class_exists( 'IAQ_Database' ) && method_exists( 'IAQ_Database', 'create_tables' ) ) {
+				IAQ_Database::create_tables();
+				$inserted = $wpdb->insert( $table_subs, $payload );
+			}
+			if ( false === $inserted ) {
+				unset( $payload['max_devices_snapshot'] );
+				$inserted = $wpdb->insert( $table_subs, $payload );
+			}
+		}
+		if ( false === $inserted ) {
+			return new WP_Error(
+				'db_insert_error',
+				sprintf( __( 'Could not insert subscription record: %s', 'indianagri-quiz-engine' ), isset( $wpdb->last_error ) ? (string) $wpdb->last_error : 'unknown DB error' )
+			);
 		}
 
 		$inserted_id = (int) $wpdb->insert_id;
