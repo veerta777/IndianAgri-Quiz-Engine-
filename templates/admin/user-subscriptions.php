@@ -152,6 +152,7 @@ if ( class_exists( 'IAQ_Examinations' ) ) {
 			<p class="iaq-header-desc">
 				<?php esc_html_e( 'Track how many students purchased each plan or mock test package, monitor remaining active plan duration, view WooCommerce orders, and manage entitlements.', 'indianagri-quiz-engine' ); ?>
 			</p>
+		</div>
 		<div class="iaq-header-actions">
 			<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=iaq-user-subscriptions' ) ); ?>" style="margin:0;">
 				<?php wp_nonce_field( 'iaq_sync_expired_subs_nonce' ); ?>
@@ -210,13 +211,6 @@ if ( class_exists( 'IAQ_Examinations' ) ) {
 			<div style="font-size:12px;color:#7c3aed;margin-top:2px;font-weight:600;">
 				<?php esc_html_e( 'All non-cancelled enrollments', 'indianagri-quiz-engine' ); ?>
 			</div>
-		<div class="iaq-header-actions">
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=iaq-user-subscriptions' ) ); ?>" style="margin:0;">
-				<?php wp_nonce_field( 'iaq_sync_expired_subs_nonce' ); ?>
-				<button type="submit" name="iaq_sync_expired_subs" class="iaq-btn iaq-btn-outline">
-					<span class="dashicons dashicons-update"></span> <?php esc_html_e( 'Sync Expired Status', 'indianagri-quiz-engine' ); ?>
-				</button>
-			</form>
 		</div>
 	</div>
 
@@ -516,13 +510,6 @@ if ( class_exists( 'IAQ_Examinations' ) ) {
 					<?php endif; ?>
 				</div>
 			</div>
-		<div class="iaq-header-actions">
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin.php?page=iaq-user-subscriptions' ) ); ?>" style="margin:0;">
-				<?php wp_nonce_field( 'iaq_sync_expired_subs_nonce' ); ?>
-				<button type="submit" name="iaq_sync_expired_subs" class="iaq-btn iaq-btn-outline">
-					<span class="dashicons dashicons-update"></span> <?php esc_html_e( 'Sync Expired Status', 'indianagri-quiz-engine' ); ?>
-				</button>
-			</form>
 		</div>
 	</div>
 </div>
