@@ -3650,10 +3650,10 @@ class IAQ_Rest_Api {
 			self::record_mobile_install_ping( $install_id, $client_version, 'android', $uid );
 		}
 
-		$latest_version = get_option( 'iaq_app_latest_version', '1.2.8' );
+		$latest_version = get_option( 'iaq_app_latest_version', '1.2.9' );
 		$min_version    = get_option( 'iaq_app_min_version', '1.0.0' );
 		$force_update   = (bool) get_option( 'iaq_app_force_update', 0 );
-		$update_title   = get_option( 'iaq_app_update_title', __( 'IndianAgriExam v1.2.8 Update Available!', 'indianagri-quiz-engine' ) );
+		$update_title   = get_option( 'iaq_app_update_title', __( 'IndianAgriExam v1.2.9 Update Available!', 'indianagri-quiz-engine' ) );
 		$update_message = get_option( 'iaq_app_update_message', __( 'Update now for the redesigned Home Dashboard, Study / Light / Dark Display Mode, updated logo, and live website content sync.', 'indianagri-quiz-engine' ) );
 		$release_notes  = get_option( 'iaq_app_release_notes', "• Redesigned Home Dashboard with Greeting Hero & Continue Learning\n• Study (Warm Sepia), Light & Dark Display Modes\n• Updated Official Indianagriexam.com Logo\n• Live website content sync with zero dummy Mock Tests, PYQs or Exam sets" );
 		$default_update_url = 'https://github.com/veerta777/IndianAgri-Quiz-Engine-/releases/latest/download/IndianAgriExam.apk';
@@ -3880,6 +3880,13 @@ class IAQ_Rest_Api {
 					}
 				}
 			}
+		}
+
+		$desc_plain = '';
+		if ( ! empty( $course->description ) ) {
+			$cleaned_desc = preg_replace( '/<!--[\s\S]*?-->/', ' ', (string) $course->description );
+			$desc_plain   = trim( html_entity_decode( wp_strip_all_tags( str_ireplace( array( '</p>', '</div>', '</li>', '<br>', '<br/>', '<br />', '</h1>', '</h2>', '</h3>', '</h4>' ), "\n", $cleaned_desc ) ), ENT_QUOTES, 'UTF-8' ) );
+			$course->description_plain = $desc_plain;
 		}
 
 		return rest_ensure_response(

@@ -1,0 +1,1087 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../../core/constants/app_colors.dart';
+
+/// Zero-dependency rich HTML renderer for IndianAgriExam course descriptions
+/// and digital textbook chapters. Supports Study, Light, and Dark modes,
+/// all 18 `iaq-blk-*` textbook blocks, comparison tables, flowchart chains,
+/// clickable links, images with zoom lightbox, lists, inline formatting,
+/// and dynamic per-subject hierarchical heading numbering.
+class CourseHtmlRenderer extends StatelessWidget {
+  final String html;
+  final int? chapterNumber;
+  final String? chapterTitle;
+  final bool autoNumberHeadings;
+  final double baseFontSize;
+  final bool compactMode;
+
+  const CourseHtmlRenderer({
+    super.key,
+    required this.html,
+    this.chapterNumber,
+    this.chapterTitle,
+    this.autoNumberHeadings = false,
+    this.baseFontSize = 14.5,
+    this.compactMode = false,
+  });
+
+  /// Returns clean plain text stripped of HTML comments, tags, and entities.
+  static String toPlainText(String raw) {
+    if (raw.isEmpty) return '';
+    var s = raw.replaceAll(RegExp(r'<!--[\s\S]*?-->'), ' ');
+    s = s.replaceAll(RegExp(r'<(script|style)[^>]*>[\s\S]*?</\1>', caseSensitive: false), ' ');
+    s = s.replaceAll(RegExp(r'<(br|/p|/div|/li|/tr|/h[1-6])\b[^>]*>', caseSensitive: false), '\n');
+    s = s.replaceAll(RegExp(r'<[^>]+>'), ' ');
+    s = decodeEntities(s);
+    s = s.replaceAll(RegExp(r'[ \t]+\n'), '\n');
+    s = s.replaceAll(RegExp(r'\n{3,}'), '\n\n');
+    s = s.replaceAll(RegExp(r'[ \t]{2,}'), ' ');
+    return s.trim();
+  }
+
+  /// Decodes common HTML named and numeric entities.
+  static String decodeEntities(String input) {
+    if (!input.contains('&')) return input;
+    var s = input
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#39;', "'")
+        .replaceAll('&apos;', "'")
+        .replaceAll('&rsquo;', '’')
+        .replaceAll('&lsquo;', '‘')
+        .replaceAll('&rdquo;', '”')
+        .replaceAll('&ldquo;', '“')
+        .replaceAll('&ndash;', '–')
+        .replaceAll('&mdash;', '—')
+        .replaceAll('&rarr;', '→')
+        .replaceAll('&larr;', '←')
+        .replaceAll('&harr;', '↔')
+        .replaceAll('&uarr;', '↑')
+        .replaceAll('&darr;', '↓')
+        .replaceAll('&bull;', '•')
+        .replaceAll('&middot;', '·')
+        .replaceAll('&times;', '×')
+        .replaceAll('&divide;', '÷')
+        .replaceAll('&plusmn;', '±')
+        .replaceAll('&le;', '≤')
+        .replaceAll('&ge;', '≥')
+        .replaceAll('&deg;', '°')
+        .replaceAll('&copy;', '©')
+        .replaceAll('&reg;', '®')
+        .replaceAll('&hellip;', '…');
+    s = s.replaceAllMapped(RegExp(r'&#(\d+);'), (m) {
+      final code = int.tryParse(m.group(1) ?? '');
+      return code != null ? String.fromCharCode(code) : m.group(0)!;
+    });
+    s = s.replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) {
+      final code = int.tryParse(m.group(1) ?? '', radix: 16);
+      return code != null ? String.fromCharCode(code) : m.group(0)!;
+    });
+    return s;
+  }
+
+  /// Strips leading `Chapter X:`, `अध्याय X:`, or numeric prefixes like `2.1 `.
+  static String stripHeadingPrefix(String text) {
+    var t = text.trim();
+    t = t.replaceFirst(RegExp(r'^(chapter|अध्याय)\s*\d+\s*[:\.\-–—]\s*', caseSensitive: false), '');
+    t = t.replaceFirst(RegExp(r'^\d+(\.\d+)*\s*[\.\):\-–—]?\s+'), '');
+    return t.trim();
+  }
+
+  /// Extracts TOC entries (level 2/3 headings) using the same numbering rules.
+  static List<CourseTocItem> extractToc(
+    String rawHtml, {
+    int? chapterNumber,
+    String? chapterTitle,
+  }) {
+    final cleaned = _sanitizeHtml(rawHtml);
+    final items = <CourseTocItem>[];
+    final matches = RegExp(r'<(h[2-4])\b[^>]*>([\s\S]*?)</\1>', caseSensitive: false).allMatches(cleaned);
+    int h2 = 0, h3 = 0, h4 = 0;
+    final cleanChapterTitle = (chapterTitle ?? '').trim().toLowerCase();
+    bool firstHeadingSkipped = false;
+
+    for (final m in matches) {
+      final tag = (m.group(1) ?? 'h2').toLowerCase();
+      final rawText = stripHeadingPrefix(toPlainText(m.group(2) ?? ''));
+      if (rawText.isEmpty) continue;
+      if (!firstHeadingSkipped &&
+          tag == 'h2' &&
+          cleanChapterTitle.isNotEmpty &&
+          rawText.toLowerCase() == cleanChapterTitle) {
+        firstHeadingSkipped = true;
+        continue;
+      }
+      firstHeadingSkipped = true;
+      String number = '';
+      int level = 2;
+      if (tag == 'h2') {
+        h2++;
+        h3 = 0;
+        h4 = 0;
+        level = 2;
+        number = chapterNumber != null ? '$chapterNumber.$h2' : '$h2';
+      } else if (tag == 'h3') {
+        if (h2 == 0) h2 = 1;
+        h3++;
+        h4 = 0;
+        level = 3;
+        number = chapterNumber != null ? '$chapterNumber.$h2.$h3' : '$h2.$h3';
+      } else {
+        if (h2 == 0) h2 = 1;
+        if (h3 == 0) h3 = 1;
+        h4++;
+        level = 4;
+        number = chapterNumber != null ? '$chapterNumber.$h2.$h3.$h4' : '$h2.$h3.$h4';
+      }
+      items.add(CourseTocItem(level: level, number: number, title: rawText));
+    }
+    return items;
+  }
+
+  static String _sanitizeHtml(String raw) {
+    var s = raw.replaceAll(RegExp(r'<!--[\s\S]*?-->'), '');
+    s = s.replaceAll(RegExp(r'<(script|style)[^>]*>[\s\S]*?</\1>', caseSensitive: false), '');
+    return s.trim();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cleaned = _sanitizeHtml(html);
+    if (cleaned.isEmpty) return const SizedBox.shrink();
+
+    final nodes = _parseTopLevelBlocks(cleaned);
+    final widgets = <Widget>[];
+
+    int h2 = 0, h3 = 0, h4 = 0;
+    bool firstHeadingChecked = false;
+    final cleanChapterTitle = (chapterTitle ?? '').trim().toLowerCase();
+
+    for (final node in nodes) {
+      if (node.kind == _NodeKind.heading) {
+        final rawText = toPlainText(node.innerHtml);
+        final stripped = autoNumberHeadings ? stripHeadingPrefix(rawText) : rawText;
+        if (stripped.isEmpty) continue;
+
+        if (!firstHeadingChecked &&
+            node.level == 2 &&
+            autoNumberHeadings &&
+            cleanChapterTitle.isNotEmpty &&
+            stripped.toLowerCase() == cleanChapterTitle) {
+          firstHeadingChecked = true;
+          continue;
+        }
+        firstHeadingChecked = true;
+
+        String label = stripped;
+        if (autoNumberHeadings) {
+          if (node.level <= 2) {
+            h2++;
+            h3 = 0;
+            h4 = 0;
+            label = chapterNumber != null ? '$chapterNumber.$h2 $stripped' : '$h2. $stripped';
+          } else if (node.level == 3) {
+            if (h2 == 0) h2 = 1;
+            h3++;
+            h4 = 0;
+            label = chapterNumber != null ? '$chapterNumber.$h2.$h3 $stripped' : '$h2.$h3 $stripped';
+          } else {
+            if (h2 == 0) h2 = 1;
+            if (h3 == 0) h3 = 1;
+            h4++;
+            label = chapterNumber != null ? '$chapterNumber.$h2.$h3.$h4 $stripped' : '$h2.$h3.$h4 $stripped';
+          }
+        }
+        widgets.add(_buildHeading(context, node.level, label));
+      } else if (node.kind == _NodeKind.iaqBlock) {
+        widgets.add(_buildIaqBlock(context, node.blockType, node.innerHtml));
+      } else if (node.kind == _NodeKind.heroDiv) {
+        widgets.add(_buildHeroBannerDiv(context, node.innerHtml));
+      } else if (node.kind == _NodeKind.table) {
+        widgets.add(_buildTable(context, node.innerHtml, isFlowchart: false));
+      } else if (node.kind == _NodeKind.list) {
+        widgets.add(_buildList(context, node.innerHtml, ordered: node.ordered));
+      } else if (node.kind == _NodeKind.figure) {
+        widgets.add(_buildFigure(context, node.innerHtml));
+      } else if (node.kind == _NodeKind.hr) {
+        widgets.add(Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Divider(color: AppColors.borderOf(context), height: 1),
+        ));
+      } else if (node.kind == _NodeKind.paragraph) {
+        final plain = toPlainText(node.innerHtml);
+        if (plain.isEmpty && !node.innerHtml.contains('<img')) continue;
+        if (node.innerHtml.contains('<img')) {
+          widgets.add(_buildFigure(context, node.innerHtml));
+        } else {
+          widgets.add(Padding(
+            padding: EdgeInsets.only(bottom: compactMode ? 8 : 11),
+            child: _buildRichText(context, node.innerHtml, fontSize: baseFontSize),
+          ));
+        }
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: widgets,
+    );
+  }
+
+  /// Parses top-level HTML elements while safely respecting nested `<div>` blocks.
+  List<_HtmlNode> _parseTopLevelBlocks(String src) {
+    final result = <_HtmlNode>[];
+    int i = 0;
+    final n = src.length;
+
+    while (i < n) {
+      // Skip whitespace
+      while (i < n && RegExp(r'\s').hasMatch(src[i])) {
+        i++;
+      }
+      if (i >= n) break;
+
+      if (src[i] != '<') {
+        final nextTag = src.indexOf('<', i);
+        final chunk = nextTag == -1 ? src.substring(i) : src.substring(i, nextTag);
+        if (chunk.trim().isNotEmpty) {
+          result.add(_HtmlNode(kind: _NodeKind.paragraph, innerHtml: chunk.trim()));
+        }
+        if (nextTag == -1) break;
+        i = nextTag;
+        continue;
+      }
+
+      // Match opening tag
+      final tagMatch = RegExp(r'^<(/?)([a-zA-Z0-9]+)\b([^>]*)>', caseSensitive: false).firstMatch(src.substring(i));
+      if (tagMatch == null) {
+        i++;
+        continue;
+      }
+      final isClose = tagMatch.group(1) == '/';
+      final tagName = (tagMatch.group(2) ?? '').toLowerCase();
+      final attrs = tagMatch.group(3) ?? '';
+      final openEnd = i + tagMatch.end;
+
+      if (isClose) {
+        i = openEnd;
+        continue;
+      }
+
+      if (tagName == 'hr') {
+        result.add(const _HtmlNode(kind: _NodeKind.hr, innerHtml: ''));
+        i = openEnd;
+        continue;
+      }
+      if (tagName == 'br') {
+        i = openEnd;
+        continue;
+      }
+      if (tagName == 'img') {
+        result.add(_HtmlNode(kind: _NodeKind.figure, innerHtml: tagMatch.group(0)!));
+        i = openEnd;
+        continue;
+      }
+
+      final closeEnd = _findMatchingCloseTag(src, openEnd, tagName);
+      final inner = closeEnd.$1;
+      final nextIndex = closeEnd.$2;
+
+      if (tagName == 'h1' || tagName == 'h2' || tagName == 'h3' || tagName == 'h4') {
+        final lvl = int.tryParse(tagName.substring(1)) ?? 2;
+        result.add(_HtmlNode(kind: _NodeKind.heading, innerHtml: inner, level: lvl));
+      } else if (tagName == 'div') {
+        final classMatch = RegExp(r'''class\s*=\s*["']([^"']*)["']''', caseSensitive: false).firstMatch(attrs);
+        final classes = classMatch?.group(1) ?? '';
+        final blkMatch = RegExp(r'iaq-blk-([a-z0-9_-]+)', caseSensitive: false).firstMatch(classes);
+        if (blkMatch != null) {
+          result.add(_HtmlNode(
+            kind: _NodeKind.iaqBlock,
+            innerHtml: inner,
+            blockType: blkMatch.group(1)!.toLowerCase(),
+          ));
+        } else if (attrs.toLowerCase().contains('linear-gradient') || attrs.toLowerCase().contains('#08783f')) {
+          result.add(_HtmlNode(kind: _NodeKind.heroDiv, innerHtml: inner));
+        } else {
+          // Recursively unwrap plain wrapper divs
+          result.addAll(_parseTopLevelBlocks(inner));
+        }
+      } else if (tagName == 'table') {
+        result.add(_HtmlNode(kind: _NodeKind.table, innerHtml: inner));
+      } else if (tagName == 'ul' || tagName == 'ol') {
+        result.add(_HtmlNode(kind: _NodeKind.list, innerHtml: inner, ordered: tagName == 'ol'));
+      } else if (tagName == 'figure') {
+        result.add(_HtmlNode(kind: _NodeKind.figure, innerHtml: inner));
+      } else if (tagName == 'p' || tagName == 'blockquote') {
+        result.add(_HtmlNode(kind: _NodeKind.paragraph, innerHtml: inner));
+      } else {
+        result.add(_HtmlNode(kind: _NodeKind.paragraph, innerHtml: inner));
+      }
+      i = nextIndex;
+    }
+
+    return result;
+  }
+
+  /// Finds matching closing tag taking nesting into account.
+  (String, int) _findMatchingCloseTag(String src, int start, String tagName) {
+    final openRe = RegExp('<$tagName\\b[^>]*>', caseSensitive: false);
+    final closeRe = RegExp('</$tagName\\s*>', caseSensitive: false);
+    int depth = 1;
+    int pos = start;
+    while (pos < src.length) {
+      final nextOpen = openRe.firstMatch(src.substring(pos));
+      final nextClose = closeRe.firstMatch(src.substring(pos));
+      if (nextClose == null) {
+        return (src.substring(start), src.length);
+      }
+      if (nextOpen != null && nextOpen.start < nextClose.start && !nextOpen.group(0)!.endsWith('/>')) {
+        depth++;
+        pos += nextOpen.end;
+      } else {
+        depth--;
+        if (depth == 0) {
+          final inner = src.substring(start, pos + nextClose.start);
+          return (inner, pos + nextClose.end);
+        }
+        pos += nextClose.end;
+      }
+    }
+    return (src.substring(start), src.length);
+  }
+
+  Widget _buildHeading(BuildContext context, int level, String text) {
+    final isDark = AppColors.isDark(context);
+    final isStudy = AppColors.isStudy(context);
+    final color = isDark
+        ? const Color(0xFF86EFAC)
+        : (isStudy
+            ? (level <= 2 ? const Color(0xFF0B5E34) : const Color(0xFF14532D))
+            : AppColors.textPrimaryOf(context));
+    final size = level <= 2 ? (compactMode ? 16.0 : 18.0) : (level == 3 ? 15.5 : 14.5);
+
+    return Padding(
+      padding: EdgeInsets.only(top: level <= 2 ? (compactMode ? 12 : 20) : 14, bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: size,
+              fontWeight: level <= 2 ? FontWeight.w800 : FontWeight.w700,
+              color: color,
+              height: 1.32,
+            ),
+          ),
+          if (level <= 2 && !compactMode) ...[
+            const SizedBox(height: 5),
+            Container(
+              height: 2,
+              width: 44,
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF22C55E) : AppColors.primary,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroBannerDiv(BuildContext context, String innerHtml) {
+    final lines = innerHtml
+        .replaceAll(RegExp(r'<(br|/div|/p|/h[1-6])\b[^>]*>', caseSensitive: false), '\n')
+        .split('\n')
+        .map((l) => toPlainText(l))
+        .where((l) => l.isNotEmpty)
+        .toList();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF08783F), Color(0xFF0B5E34)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF08783F).withOpacity(0.18),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: lines.asMap().entries.map((e) {
+          final idx = e.key;
+          final txt = e.value;
+          if (idx == 0) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                txt.toUpperCase(),
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  color: Color(0xFFBBF7D0),
+                  letterSpacing: 0.6,
+                ),
+              ),
+            );
+          }
+          if (idx == 1) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 5),
+              child: Text(
+                txt,
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                  height: 1.28,
+                ),
+              ),
+            );
+          }
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(
+              txt,
+              style: const TextStyle(fontSize: 12.5, color: Color(0xFFECFDF5), height: 1.4),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _buildIaqBlock(BuildContext context, String blockType, String innerHtml) {
+    final titleMatch = RegExp(r'''<div[^>]*class\s*=\s*["'][^"']*iaq-blk-title[^"']*["'][^>]*>([\s\S]*?)</div>''', caseSensitive: false).firstMatch(innerHtml);
+    final title = titleMatch != null ? toPlainText(titleMatch.group(1) ?? '') : '';
+    final bodyHtml = titleMatch != null ? innerHtml.replaceFirst(titleMatch.group(0)!, '').trim() : innerHtml.trim();
+
+    final isDark = AppColors.isDark(context);
+    final isStudy = AppColors.isStudy(context);
+    final style = _blockPalette(blockType, isDark: isDark, isStudy: isStudy);
+
+    // Flowchart or comparison tables keep clean open styling
+    final isTableBlock = blockType == 'comparison' || blockType == 'flowchart';
+    final innerNodes = _parseTopLevelBlocks(bodyHtml);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: EdgeInsets.fromLTRB(isTableBlock ? 12 : 14, 12, isTableBlock ? 12 : 14, 10),
+      decoration: BoxDecoration(
+        color: isTableBlock ? Colors.transparent : style.bg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border(
+          left: BorderSide(color: style.accent, width: 3.5),
+          top: BorderSide(color: style.border),
+          right: BorderSide(color: style.border),
+          bottom: BorderSide(color: style.border),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (title.isNotEmpty) ...[
+            Text(
+              title.toUpperCase(),
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: style.title,
+                letterSpacing: 0.55,
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+          ...innerNodes.map((n) {
+            if (n.kind == _NodeKind.table) {
+              return _buildTable(context, n.innerHtml, isFlowchart: blockType == 'flowchart');
+            }
+            if (n.kind == _NodeKind.list) {
+              return _buildList(context, n.innerHtml, ordered: n.ordered);
+            }
+            if (n.kind == _NodeKind.figure) {
+              return _buildFigure(context, n.innerHtml);
+            }
+            if (n.kind == _NodeKind.heading) {
+              return Padding(
+                padding: const EdgeInsets.only(top: 6, bottom: 4),
+                child: Text(
+                  toPlainText(n.innerHtml),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: style.title),
+                ),
+              );
+            }
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: _buildRichText(
+                context,
+                n.innerHtml,
+                fontSize: baseFontSize - 0.2,
+                italicDefault: blockType == 'scientific',
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  _BlockStyle _blockPalette(String type, {required bool isDark, required bool isStudy}) {
+    final subtleBorder = isDark ? Colors.white.withOpacity(0.08) : (isStudy ? const Color(0xFFE7DFC8) : const Color(0xFFE2E8F0));
+    final neutralBg = isDark ? const Color(0xFF1E293B) : (isStudy ? const Color(0xFFFBF5E6) : const Color(0xFFF8FAFC));
+
+    switch (type) {
+      case 'definition':
+      case 'summary':
+      case 'takeaways':
+        return _BlockStyle(
+          accent: const Color(0xFF08783F),
+          title: isDark ? const Color(0xFF4ADE80) : const Color(0xFF065F46),
+          bg: isDark ? const Color(0xFF132A22) : (isStudy ? const Color(0xFFF1F6EC) : const Color(0xFFF2FBF6)),
+          border: isDark ? const Color(0xFF166534).withOpacity(0.4) : const Color(0xFFD1FAE5),
+        );
+      case 'exam':
+      case 'jrf':
+        return _BlockStyle(
+          accent: const Color(0xFFD97706),
+          title: isDark ? const Color(0xFFFBBF24) : const Color(0xFF92400E),
+          bg: isDark ? const Color(0xFF2B2112) : (isStudy ? const Color(0xFFFDF6E3) : const Color(0xFFFFFCF0)),
+          border: isDark ? const Color(0xFFB45309).withOpacity(0.35) : const Color(0xFFFDE68A),
+        );
+      case 'concept':
+        return _BlockStyle(
+          accent: const Color(0xFF0284C7),
+          title: isDark ? const Color(0xFF38BDF8) : const Color(0xFF0369A1),
+          bg: neutralBg,
+          border: subtleBorder,
+        );
+      case 'note':
+        return _BlockStyle(
+          accent: const Color(0xFFDC2626),
+          title: isDark ? const Color(0xFFF87171) : const Color(0xFF991B1B),
+          bg: isDark ? const Color(0xFF2D161A) : const Color(0xFFFEFAFA),
+          border: isDark ? const Color(0xFFDC2626).withOpacity(0.3) : const Color(0xFFFECACA),
+        );
+      case 'pyq':
+        return _BlockStyle(
+          accent: const Color(0xFF7E22CE),
+          title: isDark ? const Color(0xFFC084FC) : const Color(0xFF6B21A8),
+          bg: neutralBg,
+          border: subtleBorder,
+        );
+      case 'formula':
+        return _BlockStyle(
+          accent: const Color(0xFF4F46E5),
+          title: isDark ? const Color(0xFF818CF8) : const Color(0xFF3730A3),
+          bg: neutralBg,
+          border: subtleBorder,
+        );
+      case 'trick':
+        return _BlockStyle(
+          accent: const Color(0xFFE11D48),
+          title: isDark ? const Color(0xFFFB7185) : const Color(0xFF9F1239),
+          bg: isDark ? const Color(0xFF2E1520) : const Color(0xFFFFF1F2),
+          border: subtleBorder,
+        );
+      case 'scientific':
+      case 'diagram':
+        return _BlockStyle(
+          accent: const Color(0xFF16A34A),
+          title: isDark ? const Color(0xFF4ADE80) : const Color(0xFF166534),
+          bg: neutralBg,
+          border: subtleBorder,
+        );
+      case 'revision':
+      case 'authors':
+      case 'flowchart':
+        return _BlockStyle(
+          accent: const Color(0xFF0D9488),
+          title: isDark ? const Color(0xFF2DD4BF) : const Color(0xFF0F766E),
+          bg: neutralBg,
+          border: subtleBorder,
+        );
+      case 'facts':
+        return _BlockStyle(
+          accent: const Color(0xFF2563EB),
+          title: isDark ? const Color(0xFF60A5FA) : const Color(0xFF1D4ED8),
+          bg: neutralBg,
+          border: subtleBorder,
+        );
+      default:
+        return _BlockStyle(
+          accent: const Color(0xFF475569),
+          title: isDark ? const Color(0xFFCBD5E1) : const Color(0xFF334155),
+          bg: neutralBg,
+          border: subtleBorder,
+        );
+    }
+  }
+
+  Widget _buildTable(BuildContext context, String tableHtml, {required bool isFlowchart}) {
+    final rows = RegExp(r'<tr\b[^>]*>([\s\S]*?)</tr>', caseSensitive: false).allMatches(tableHtml).toList();
+    if (rows.isEmpty) return const SizedBox.shrink();
+
+    if (isFlowchart) {
+      final steps = <String>[];
+      for (final r in rows) {
+        final cells = RegExp(r'<t[hd]\b[^>]*>([\s\S]*?)</t[hd]>', caseSensitive: false).allMatches(r.group(1) ?? '');
+        for (final c in cells) {
+          final txt = toPlainText(c.group(1) ?? '');
+          if (txt.isEmpty || txt == '→' || txt == '->' || txt == '↺') continue;
+          steps.add(txt);
+        }
+      }
+      if (steps.isEmpty) return const SizedBox.shrink();
+
+      final isDark = AppColors.isDark(context);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: Column(
+          children: steps.asMap().entries.map((entry) {
+            final idx = entry.key;
+            final txt = entry.value;
+            final palette = [
+              const Color(0xFF08783F),
+              const Color(0xFF0F766E),
+              const Color(0xFF1D4ED8),
+              const Color(0xFFB45309),
+              const Color(0xFF334155),
+            ];
+            final color = palette[idx % palette.length];
+            return Column(
+              children: [
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                  decoration: BoxDecoration(
+                    color: isDark ? color.withOpacity(0.28) : color,
+                    borderRadius: BorderRadius.circular(9),
+                    border: isDark ? Border.all(color: color.withOpacity(0.7)) : null,
+                  ),
+                  child: Text(
+                    txt,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 12.8, fontWeight: FontWeight.w700, height: 1.35),
+                  ),
+                ),
+                if (idx < steps.length - 1)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Icon(Icons.arrow_downward_rounded, size: 17, color: AppColors.textSecondaryOf(context)),
+                  ),
+              ],
+            );
+          }).toList(),
+        ),
+      );
+    }
+
+    final parsedRows = <List<_TableCellData>>[];
+    int maxCols = 0;
+    for (final r in rows) {
+      final rowInner = r.group(1) ?? '';
+      final cellMatches = RegExp(r'<(th|td)\b[^>]*>([\s\S]*?)</\1>', caseSensitive: false).allMatches(rowInner);
+      final cells = <_TableCellData>[];
+      for (final cm in cellMatches) {
+        cells.add(_TableCellData(
+          isHeader: (cm.group(1) ?? '').toLowerCase() == 'th',
+          html: cm.group(2) ?? '',
+        ));
+      }
+      if (cells.isNotEmpty) {
+        if (cells.length > maxCols) maxCols = cells.length;
+        parsedRows.add(cells);
+      }
+    }
+    if (parsedRows.isEmpty || maxCols == 0) return const SizedBox.shrink();
+
+    final isDark = AppColors.isDark(context);
+    final headerBg = isDark ? const Color(0xFF133326) : const Color(0xFFEDF8F2);
+    final borderColor = isDark ? Colors.white12 : const Color(0xFFDDE5E0);
+    final zebraBg = isDark ? Colors.white.withOpacity(0.03) : const Color(0xFFFAFAFA);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: borderColor),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Table(
+            defaultColumnWidth: IntrinsicColumnWidth(flex: maxCols <= 2 ? 1 : null),
+            border: TableBorder.symmetric(
+              inside: BorderSide(color: borderColor, width: 0.7),
+            ),
+            children: parsedRows.asMap().entries.map((entry) {
+              final rIdx = entry.key;
+              final rowCells = entry.value;
+              final isHeaderRow = rowCells.first.isHeader || (rIdx == 0 && parsedRows.length > 1);
+              return TableRow(
+                decoration: BoxDecoration(
+                  color: isHeaderRow ? headerBg : (rIdx.isEven ? zebraBg : Colors.transparent),
+                ),
+                children: List.generate(maxCols, (cIdx) {
+                  final cell = cIdx < rowCells.length ? rowCells[cIdx] : null;
+                  return Container(
+                    constraints: BoxConstraints(
+                      minWidth: maxCols <= 2 ? 130 : (maxCols == 3 ? 112 : 98),
+                      maxWidth: 260,
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                    child: cell == null
+                        ? const SizedBox.shrink()
+                        : _buildRichText(
+                            context,
+                            cell.html,
+                            fontSize: 12.8,
+                            boldDefault: isHeaderRow,
+                          ),
+                  );
+                }),
+              );
+            }).toList(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildList(BuildContext context, String listHtml, {required bool ordered}) {
+    final items = _extractTopLevelLi(listHtml);
+    if (items.isEmpty) return const SizedBox.shrink();
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: compactMode ? 6 : 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: items.asMap().entries.map((entry) {
+          final idx = entry.key;
+          final liHtml = entry.value;
+          final marker = ordered ? '${idx + 1}.' : '•';
+
+          // Separate nested ul/ol if present
+          final nestedUlIdx = liHtml.indexOf(RegExp(r'<(ul|ol)\b', caseSensitive: false));
+          final mainHtml = nestedUlIdx == -1 ? liHtml : liHtml.substring(0, nestedUlIdx);
+          final nestedHtml = nestedUlIdx == -1 ? '' : liHtml.substring(nestedUlIdx);
+
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: ordered ? 22 : 16,
+                      child: Text(
+                        marker,
+                        style: TextStyle(
+                          fontSize: baseFontSize,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.isDark(context) ? const Color(0xFF4ADE80) : AppColors.primary,
+                          height: 1.5,
+                        ),
+                      ),
+                    ),
+                    Expanded(
+                      child: _buildRichText(context, mainHtml, fontSize: baseFontSize - 0.1),
+                    ),
+                  ],
+                ),
+                if (nestedHtml.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 20, top: 4),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: _parseTopLevelBlocks(nestedHtml).map((sub) {
+                        if (sub.kind == _NodeKind.list) {
+                          return _buildList(context, sub.innerHtml, ordered: sub.ordered);
+                        }
+                        return _buildRichText(context, sub.innerHtml, fontSize: baseFontSize - 0.3);
+                      }).toList(),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  List<String> _extractTopLevelLi(String src) {
+    final out = <String>[];
+    int pos = 0;
+    while (pos < src.length) {
+      final m = RegExp(r'<li\b[^>]*>', caseSensitive: false).firstMatch(src.substring(pos));
+      if (m == null) break;
+      final openEnd = pos + m.end;
+      final res = _findMatchingCloseTag(src, openEnd, 'li');
+      out.add(res.$1.trim());
+      pos = res.$2;
+    }
+    return out;
+  }
+
+  Widget _buildFigure(BuildContext context, String htmlFrag) {
+    final imgMatch = RegExp(r'''<img\b[^>]*src\s*=\s*["']([^"']+)["'][^>]*>''', caseSensitive: false).firstMatch(htmlFrag);
+    final url = imgMatch?.group(1)?.trim() ?? '';
+    final capMatch = RegExp(r'<figcaption\b[^>]*>([\s\S]*?)</figcaption>', caseSensitive: false).firstMatch(htmlFrag);
+    final caption = capMatch != null ? toPlainText(capMatch.group(1) ?? '') : '';
+
+    if (!url.startsWith('http')) return const SizedBox.shrink();
+
+    return GestureDetector(
+      onTap: () => _openZoomLightbox(context, url, caption),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        decoration: BoxDecoration(
+          color: AppColors.surfaceOf(context),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.borderOf(context)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.vertical(
+                top: const Radius.circular(12),
+                bottom: Radius.circular(caption.isEmpty ? 12 : 0),
+              ),
+              child: Image.network(
+                url,
+                fit: BoxFit.contain,
+                errorBuilder: (_, __, ___) => const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Icon(Icons.broken_image_outlined, size: 32, color: Colors.grey),
+                ),
+              ),
+            ),
+            if (caption.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        caption,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: AppColors.textSecondaryOf(context)),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(Icons.zoom_in_rounded, size: 15, color: AppColors.primary),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _openZoomLightbox(BuildContext context, String url, String caption) {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.black,
+        insetPadding: const EdgeInsets.all(10),
+        child: Stack(
+          children: [
+            InteractiveViewer(
+              minScale: 0.8,
+              maxScale: 4.5,
+              child: Center(
+                child: Image.network(url, fit: BoxFit.contain),
+              ),
+            ),
+            Positioned(
+              top: 8,
+              right: 8,
+              child: IconButton(
+                style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                icon: const Icon(Icons.close, color: Colors.white),
+                onPressed: () => Navigator.pop(ctx),
+              ),
+            ),
+            if (caption.isNotEmpty)
+              Positioned(
+                bottom: 10,
+                left: 14,
+                right: 14,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(8)),
+                  child: Text(caption, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRichText(
+    BuildContext context,
+    String inlineHtml, {
+    required double fontSize,
+    bool boldDefault = false,
+    bool italicDefault = false,
+  }) {
+    final textColor = AppColors.textPrimaryOf(context);
+    final linkColor = AppColors.isDark(context) ? const Color(0xFF4ADE80) : AppColors.primary;
+    final spans = _parseInlineSpans(
+      inlineHtml,
+      TextStyle(
+        fontSize: fontSize,
+        height: 1.62,
+        color: textColor,
+        fontWeight: boldDefault ? FontWeight.w700 : FontWeight.w400,
+        fontStyle: italicDefault ? FontStyle.italic : FontStyle.normal,
+      ),
+      linkColor,
+    );
+    if (spans.isEmpty) return const SizedBox.shrink();
+    return SelectableText.rich(TextSpan(children: spans));
+  }
+
+  List<InlineSpan> _parseInlineSpans(String html, TextStyle baseStyle, Color linkColor) {
+    final spans = <InlineSpan>[];
+    final tokenRe = RegExp(r'<(/?)(strong|b|em|i|u|sub|sup|small|a|br|span)\b([^>]*)>', caseSensitive: false);
+    int pos = 0;
+    final styleStack = <TextStyle>[baseStyle];
+    String? activeHref;
+
+    void pushText(String raw) {
+      if (raw.isEmpty) return;
+      final decoded = decodeEntities(raw.replaceAll(RegExp(r'<[^>]+>'), ''));
+      if (decoded.isEmpty) return;
+      final current = styleStack.last;
+      if (activeHref != null && activeHref!.startsWith('http')) {
+        final href = activeHref!;
+        spans.add(TextSpan(
+          text: decoded,
+          style: current.copyWith(color: linkColor, decoration: TextDecoration.underline),
+          recognizer: TapGestureRecognizer()
+            ..onTap = () async {
+              final uri = Uri.tryParse(href);
+              if (uri != null && await canLaunchUrl(uri)) {
+                await launchUrl(uri, mode: LaunchMode.externalApplication);
+              }
+            },
+        ));
+      } else {
+        spans.add(TextSpan(text: decoded, style: current));
+      }
+    }
+
+    for (final m in tokenRe.allMatches(html)) {
+      if (m.start > pos) {
+        pushText(html.substring(pos, m.start));
+      }
+      final isClose = m.group(1) == '/';
+      final tag = (m.group(2) ?? '').toLowerCase();
+      final attrs = m.group(3) ?? '';
+
+      if (tag == 'br') {
+        spans.add(const TextSpan(text: '\n'));
+      } else if (isClose) {
+        if (tag == 'a') activeHref = null;
+        if (styleStack.length > 1) styleStack.removeLast();
+      } else {
+        var next = styleStack.last;
+        if (tag == 'strong' || tag == 'b') {
+          next = next.copyWith(fontWeight: FontWeight.w700);
+        } else if (tag == 'em' || tag == 'i') {
+          next = next.copyWith(fontStyle: FontStyle.italic);
+        } else if (tag == 'u') {
+          next = next.copyWith(decoration: TextDecoration.underline);
+        } else if (tag == 'small') {
+          next = next.copyWith(fontSize: (next.fontSize ?? 14) * 0.85);
+        } else if (tag == 'sub' || tag == 'sup') {
+          next = next.copyWith(fontSize: (next.fontSize ?? 14) * 0.78);
+        } else if (tag == 'a') {
+          final hm = RegExp(r'''href\s*=\s*["']([^"']+)["']''', caseSensitive: false).firstMatch(attrs);
+          activeHref = hm?.group(1);
+        }
+        styleStack.add(next);
+      }
+      pos = m.end;
+    }
+
+    if (pos < html.length) {
+      pushText(html.substring(pos));
+    }
+    return spans;
+  }
+}
+
+class CourseTocItem {
+  final int level;
+  final String number;
+  final String title;
+
+  const CourseTocItem({
+    required this.level,
+    required this.number,
+    required this.title,
+  });
+}
+
+enum _NodeKind { heading, paragraph, iaqBlock, heroDiv, table, list, figure, hr }
+
+class _HtmlNode {
+  final _NodeKind kind;
+  final String innerHtml;
+  final int level;
+  final String blockType;
+  final bool ordered;
+
+  const _HtmlNode({
+    required this.kind,
+    required this.innerHtml,
+    this.level = 2,
+    this.blockType = '',
+    this.ordered = false,
+  });
+}
+
+class _BlockStyle {
+  final Color accent;
+  final Color title;
+  final Color bg;
+  final Color border;
+
+  const _BlockStyle({
+    required this.accent,
+    required this.title,
+    required this.bg,
+    required this.border,
+  });
+}
+
+class _TableCellData {
+  final bool isHeader;
+  final String html;
+
+  const _TableCellData({required this.isHeader, required this.html});
+}

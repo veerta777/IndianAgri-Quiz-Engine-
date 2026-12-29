@@ -8,6 +8,7 @@ import '../../../core/utils/safe_parse.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../quiz_cbt/screens/quiz_instructions_screen.dart';
 import '../../subscriptions/screens/subscription_plans_screen.dart';
+import '../widgets/course_html_renderer.dart';
 
 /// Live Course Catalog screen synced directly with WordPress IAQ Courses.
 class CoursesScreen extends StatefulWidget {
@@ -118,7 +119,7 @@ class _CoursesScreenState extends State<CoursesScreen> with WidgetsBindingObserv
       if (q.isEmpty) return true;
       final title = (raw['title'] ?? '').toString().toLowerCase();
       final code = (raw['code'] ?? '').toString().toLowerCase();
-      final desc = (raw['description'] ?? '').toString().toLowerCase();
+      final desc = CourseHtmlRenderer.toPlainText((raw['description'] ?? '').toString()).toLowerCase();
       return title.contains(q) || code.contains(q) || desc.contains(q);
     }).toList();
 
@@ -175,7 +176,7 @@ class _CoursesScreenState extends State<CoursesScreen> with WidgetsBindingObserv
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
-                          'Structured Learning',
+                          'ICAR 6th Deans’ Committee',
                           style: TextStyle(
                             color: isDark ? const Color(0xFF4ADE80) : const Color(0xFF0B6E38),
                             fontSize: 10.5,
@@ -190,7 +191,7 @@ class _CoursesScreenState extends State<CoursesScreen> with WidgetsBindingObserv
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Rich notes, diagrams, PDFs, lectures & topic MCQs synced live with IndianAgriExam.com.',
+                        'Digital textbook chapters, bilingual notes, diagrams & linked MCQs synced live with IndianAgriExam.com.',
                         style: TextStyle(fontSize: 11.5, color: AppColors.textSecondaryOf(context), height: 1.35),
                       ),
                     ],
@@ -287,7 +288,7 @@ class _CoursesScreenState extends State<CoursesScreen> with WidgetsBindingObserv
     final metaParts = <String>[];
     if (semCount > 1) metaParts.add('$semCount Semesters');
     metaParts.add('$subjCount ${subjCount == 1 ? 'Subject' : 'Subjects'}');
-    metaParts.add('$topicsCount ${topicsCount == 1 ? 'Lesson' : 'Lessons'}');
+    metaParts.add('$topicsCount ${topicsCount == 1 ? 'Chapter' : 'Chapters'}');
 
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -306,121 +307,135 @@ class _CoursesScreenState extends State<CoursesScreen> with WidgetsBindingObserv
             );
             if (mounted) _fetchCourses(forceRefresh: true);
           },
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (thumbUrl.startsWith('http')) ...[
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (thumbUrl.startsWith('http'))
+                ClipRRect(
+                  borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
+                  child: AspectRatio(
+                    aspectRatio: 16 / 9,
                     child: Image.network(
                       thumbUrl,
-                      height: 145,
                       width: double.infinity,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                      errorBuilder: (_, __, ___) => Container(
+                        color: AppColors.primarySubtle,
+                        child: const Center(child: Icon(Icons.menu_book_rounded, size: 42, color: AppColors.primary)),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                ],
-                Row(
+                ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: isFree ? AppColors.primarySubtle : AppColors.warningAmberBg,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: isFree ? const Color(0xFFBBF7D0) : const Color(0xFFFDE68A)),
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: isFree ? AppColors.primarySubtle : AppColors.warningAmberBg,
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: isFree ? const Color(0xFFBBF7D0) : const Color(0xFFFDE68A)),
+                          ),
+                          child: Text(
+                            isFree ? 'Free Course' : 'Membership',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: isFree ? AppColors.primaryDark : AppColors.warningAmber,
+                            ),
+                          ),
+                        ),
+                        if (category.isNotEmpty) ...[
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: AppColors.canvasOf(context),
+                                borderRadius: BorderRadius.circular(20),
+                                border: Border.all(color: AppColors.borderOf(context)),
+                              ),
+                              child: Text(
+                                category,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 11, color: AppColors.textSecondaryOf(context), fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ),
+                        ],
+                        if (code.isNotEmpty) ...[
+                          const Spacer(),
+                          Text(code, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.primary)),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      title,
+                      style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, height: 1.3, color: AppColors.textPrimaryOf(context)),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      metaParts.join(' • '),
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context), fontWeight: FontWeight.w600),
+                    ),
+                    if (instructor.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text('By $instructor', style: TextStyle(fontSize: 11.5, color: AppColors.textSecondaryOf(context))),
+                    ],
+                    if (topicsCount > 0) ...[
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('Your Progress', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.textSecondaryOf(context))),
+                          Text('$pct%', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.primary)),
+                        ],
                       ),
-                      child: Text(
-                        isFree ? 'Free Course' : 'Membership',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: isFree ? AppColors.primaryDark : AppColors.warningAmber,
+                      const SizedBox(height: 5),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: pct / 100.0,
+                          minHeight: 6,
+                          backgroundColor: AppColors.isDark(context) ? Colors.white12 : const Color(0xFFE2E8F0),
+                          valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: () async {
+                          await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => CourseDetailScreen(courseId: id, title: title),
+                            ),
+                          );
+                          if (mounted) _fetchCourses(forceRefresh: true);
+                        },
+                        icon: Icon(lastTopic > 0 ? Icons.play_arrow_rounded : Icons.menu_book_rounded, size: 17, color: Colors.white),
+                        label: Text(
+                          lastTopic > 0 ? 'Continue Learning' : 'Explore Course',
+                          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primary,
+                          padding: const EdgeInsets.symmetric(vertical: 11.5),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
                       ),
                     ),
-                    if (category.isNotEmpty) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: AppColors.canvasOf(context),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppColors.borderOf(context)),
-                        ),
-                        child: Text(category, style: TextStyle(fontSize: 11, color: AppColors.textSecondaryOf(context), fontWeight: FontWeight.w600)),
-                      ),
-                    ],
-                    if (code.isNotEmpty) ...[
-                      const Spacer(),
-                      Text(code, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.primary)),
-                    ],
                   ],
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  title,
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppColors.textPrimaryOf(context)),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  metaParts.join(' • '),
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context), fontWeight: FontWeight.w500),
-                ),
-                if (instructor.isNotEmpty) ...[
-                  const SizedBox(height: 4),
-                  Text('By $instructor', style: TextStyle(fontSize: 11.5, color: AppColors.textSecondaryOf(context))),
-                ],
-                if (topicsCount > 0) ...[
-                  const SizedBox(height: 12),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text('Your Progress', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: AppColors.textSecondaryOf(context))),
-                      Text('$pct%', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold, color: AppColors.primary)),
-                    ],
-                  ),
-                  const SizedBox(height: 5),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      value: pct / 100.0,
-                      minHeight: 6,
-                      backgroundColor: const Color(0xFFE2E8F0),
-                      valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 14),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: () async {
-                      await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => CourseDetailScreen(courseId: id, title: title),
-                        ),
-                      );
-                      if (mounted) _fetchCourses(forceRefresh: true);
-                    },
-                    icon: Icon(lastTopic > 0 ? Icons.play_arrow_rounded : Icons.menu_book_rounded, size: 17, color: Colors.white),
-                    label: Text(
-                      lastTopic > 0 ? 'Continue Learning →' : 'Explore Course →',
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Colors.white),
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primary,
-                      padding: const EdgeInsets.symmetric(vertical: 11),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -428,7 +443,26 @@ class _CoursesScreenState extends State<CoursesScreen> with WidgetsBindingObserv
   }
 }
 
-/// Course Curriculum overview: Semesters -> Subjects -> Units -> Lessons.
+/// Ordered chapter reference passed into the reader for dynamic numbering & Prev/Next navigation.
+class _ChapterRef {
+  final int id;
+  final int number;
+  final String title;
+  final String subjectTitle;
+  final bool isLocked;
+  final bool isCompleted;
+
+  const _ChapterRef({
+    required this.id,
+    required this.number,
+    required this.title,
+    required this.subjectTitle,
+    required this.isLocked,
+    required this.isCompleted,
+  });
+}
+
+/// Premium Course Overview & Curriculum screen (Course Info + Course Content tabs).
 class CourseDetailScreen extends StatefulWidget {
   final int courseId;
   final String title;
@@ -446,10 +480,23 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   Map<String, dynamic> _access = {};
   Map<String, dynamic> _curriculum = {};
 
+  int _activeTab = 1; // 0 = Course Info, 1 = Course Content (defaults to Content if description empty)
+  bool _showFullAbout = false;
+  bool _expandAll = false;
+  String _chapterSearch = '';
+  final TextEditingController _searchCtrl = TextEditingController();
+  final Set<String> _expandedSubjects = {};
+
   @override
   void initState() {
     super.initState();
     _fetchDetails();
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _fetchDetails() async {
@@ -460,10 +507,26 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     try {
       final res = await ApiClient.get(ApiEndpoints.courseDetails(widget.courseId), forceRefresh: true);
       if (res is Map<String, dynamic>) {
+        final courseMap = res['course'] is Map ? Map<String, dynamic>.from(res['course'] as Map) : null;
+        final currMap = res['curriculum'] is Map ? Map<String, dynamic>.from(res['curriculum'] as Map) : <String, dynamic>{};
+        final desc = (courseMap?['description'] ?? '').toString().trim();
+
+        // Expand first subject by default
+        final sems = (currMap['semesters'] as List<dynamic>? ?? const []).whereType<Map>().toList();
+        final initExpanded = <String>{};
+        if (sems.isNotEmpty) {
+          final firstSubjs = (sems.first['subjects'] as List<dynamic>? ?? const []).whereType<Map>().toList();
+          if (firstSubjs.isNotEmpty) {
+            initExpanded.add('${firstSubjs.first['id'] ?? '0-0'}');
+          }
+        }
+
         setState(() {
-          _course = res['course'] is Map ? Map<String, dynamic>.from(res['course'] as Map) : null;
+          _course = courseMap;
           _access = res['access'] is Map ? Map<String, dynamic>.from(res['access'] as Map) : {};
-          _curriculum = res['curriculum'] is Map ? Map<String, dynamic>.from(res['curriculum'] as Map) : {};
+          _curriculum = currMap;
+          if (_expandedSubjects.isEmpty) _expandedSubjects.addAll(initExpanded);
+          _activeTab = desc.isNotEmpty ? 0 : 1;
           _isLoading = false;
         });
         return;
@@ -480,13 +543,60 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     }
   }
 
+  List<_ChapterRef> _buildOrderedChapters(List<Map<String, dynamic>> semesters) {
+    final ordered = <_ChapterRef>[];
+    for (final sem in semesters) {
+      final subjects = (sem['subjects'] as List<dynamic>? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      for (final subj in subjects) {
+        final subjTitle = (subj['title'] ?? subj['name'] ?? 'Subject').toString();
+        final units = (subj['units'] as List<dynamic>? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        int chapterNum = 0; // Restart numbering from 1 for every subject!
+        for (final unit in units) {
+          final topics = (unit['topics'] as List<dynamic>? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+          for (final tp in topics) {
+            chapterNum++;
+            ordered.add(_ChapterRef(
+              id: SafeParse.toInt(tp['id']),
+              number: chapterNum,
+              title: CourseHtmlRenderer.stripHeadingPrefix((tp['title'] ?? 'Chapter').toString()),
+              subjectTitle: subjTitle,
+              isLocked: SafeParse.toBool(tp['is_locked']),
+              isCompleted: SafeParse.toBool(tp['is_completed']),
+            ));
+          }
+        }
+      }
+    }
+    return ordered;
+  }
+
+  void _openChapter(_ChapterRef ch, List<_ChapterRef> allChapters) async {
+    if (ch.isLocked) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => const SubscriptionPlansScreen()));
+      return;
+    }
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CourseTopicReaderScreen(
+          topicId: ch.id,
+          title: ch.title,
+          chapterNumber: ch.number,
+          subjectTitle: ch.subjectTitle,
+          orderedChapters: allChapters,
+        ),
+      ),
+    );
+    if (mounted) _fetchDetails();
+  }
+
   @override
   Widget build(BuildContext context) {
     final displayTitle = (_course?['title'] ?? widget.title).toString();
     return Scaffold(
       backgroundColor: AppColors.canvasOf(context),
       appBar: AppBar(
-        title: Text(displayTitle, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+        title: Text(displayTitle, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15.5)),
       ),
       body: _buildBody(),
     );
@@ -498,11 +608,26 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
 
     final stats = _curriculum['stats'] is Map ? Map<String, dynamic>.from(_curriculum['stats'] as Map) : <String, dynamic>{};
     final semesters = (_curriculum['semesters'] as List<dynamic>? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-    final totalTopics = SafeParse.toInt(stats['total_topics']);
+    final allChapters = _buildOrderedChapters(semesters);
+
+    final totalSubjects = semesters.fold<int>(0, (acc, s) => acc + ((s['subjects'] as List<dynamic>? ?? const []).length));
+    final totalTopics = SafeParse.toInt(stats['total_topics']) > 0 ? SafeParse.toInt(stats['total_topics']) : allChapters.length;
     final doneTopics = SafeParse.toInt(stats['completed_topics']);
     final pct = SafeParse.toInt(stats['progress_pct']).clamp(0, 100);
     final allowed = _access['allowed'] == true;
-    final desc = (_course?['description'] ?? '').toString();
+    final accessType = (_course?['access_type'] ?? 'membership').toString().toLowerCase();
+    final isFree = accessType == 'free';
+    final category = (_course?['category'] ?? '').toString().trim();
+    final instructor = (_course?['instructor'] ?? '').toString().trim();
+    final thumbUrl = (_course?['thumbnail_url'] ?? '').toString().trim();
+    final rawDesc = (_course?['description'] ?? '').toString().trim();
+
+    final firstUnread = allChapters.firstWhere(
+      (c) => !c.isCompleted && !c.isLocked,
+      orElse: () => allChapters.isNotEmpty
+          ? allChapters.first
+          : const _ChapterRef(id: 0, number: 1, title: '', subjectTitle: '', isLocked: true, isCompleted: false),
+    );
 
     return RefreshIndicator(
       onRefresh: _fetchDetails,
@@ -510,30 +635,137 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         children: [
+          _buildHeroCard(
+            title: (_course?['title'] ?? widget.title).toString(),
+            category: category,
+            instructor: instructor,
+            isFree: isFree,
+            allowed: allowed,
+            thumbUrl: thumbUrl,
+            totalSubjects: totalSubjects,
+            totalChapters: totalTopics,
+            doneChapters: doneTopics,
+            pct: pct,
+            onPrimaryAction: () {
+              if (!allowed) {
+                Navigator.push(context, MaterialPageRoute(builder: (_) => const SubscriptionPlansScreen()));
+              } else if (firstUnread.id > 0) {
+                _openChapter(firstUnread, allChapters);
+              } else {
+                setState(() => _activeTab = 1);
+              }
+            },
+          ),
+
+          // Pill Tabs: Course Info | Course Content
           Container(
-            margin: const EdgeInsets.only(bottom: 16),
-            padding: const EdgeInsets.all(16),
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
-              gradient: AppColors.heroEmeraldGradient,
-              borderRadius: BorderRadius.circular(16),
+              color: AppColors.surfaceOf(context),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.borderOf(context)),
             ),
+            child: Row(
+              children: [
+                _tabPill(0, Icons.info_outline_rounded, 'Course Info', null),
+                _tabPill(1, Icons.menu_book_rounded, 'Course Content', '$totalTopics'),
+              ],
+            ),
+          ),
+
+          if (_activeTab == 0)
+            _buildCourseInfoCard(rawDesc)
+          else
+            _buildCurriculumView(semesters, allChapters),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroCard({
+    required String title,
+    required String category,
+    required String instructor,
+    required bool isFree,
+    required bool allowed,
+    required String thumbUrl,
+    required int totalSubjects,
+    required int totalChapters,
+    required int doneChapters,
+    required int pct,
+    required VoidCallback onPrimaryAction,
+  }) {
+    final isDark = AppColors.isDark(context);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        gradient: isDark
+            ? const LinearGradient(colors: [Color(0xFF132A22), Color(0xFF0F172A)], begin: Alignment.topLeft, end: Alignment.bottomRight)
+            : const LinearGradient(colors: [Color(0xFF08783F), Color(0xFF0B5E34)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF08783F).withOpacity(isDark ? 0.16 : 0.22),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (thumbUrl.startsWith('http'))
+            ClipRRect(
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(18)),
+              child: AspectRatio(
+                aspectRatio: 16 / 9,
+                child: Image.network(
+                  thumbUrl,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  (_course?['title'] ?? widget.title).toString(),
-                  style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    if (category.isNotEmpty) _heroBadge(category),
+                    _heroBadge(isFree ? 'Free Course' : 'Membership Course'),
+                  ],
                 ),
-                if (desc.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(desc, style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                const SizedBox(height: 10),
+                Text(
+                  title,
+                  style: const TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w800, height: 1.28),
+                ),
+                if (instructor.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text('By $instructor', style: const TextStyle(color: Color(0xFFD1FAE5), fontSize: 12, fontWeight: FontWeight.w500)),
                 ],
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _heroStatPill(Icons.layers_outlined, '$totalSubjects Subjects'),
+                    _heroStatPill(Icons.description_outlined, '$totalChapters Chapters'),
+                    _heroStatPill(Icons.trending_up_rounded, '$pct% Done'),
+                  ],
+                ),
                 const SizedBox(height: 12),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text('$doneTopics / $totalTopics Lessons Completed', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
-                    Text('$pct%', style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.bold)),
+                    Text('$doneChapters of $totalChapters chapters completed', style: const TextStyle(color: Color(0xFFECFDF5), fontSize: 11.5, fontWeight: FontWeight.w600)),
+                    Text('$pct%', style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
                   ],
                 ),
                 const SizedBox(height: 6),
@@ -543,142 +775,489 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                     value: pct / 100.0,
                     minHeight: 7,
                     backgroundColor: Colors.white24,
-                    valueColor: const AlwaysStoppedAnimation<Color>(Colors.white),
+                    valueColor: const AlwaysStoppedAnimation<Color>(Color(0xFF86EFAC)),
                   ),
                 ),
-                if (!allowed) ...[
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: onPrimaryAction,
+                        icon: Icon(
+                          allowed ? Icons.play_arrow_rounded : Icons.workspace_premium_rounded,
+                          size: 18,
+                          color: const Color(0xFF065F31),
+                        ),
+                        label: Text(
+                          allowed ? (doneChapters > 0 ? 'Continue Learning' : 'Start Learning') : 'Unlock with Membership',
+                          style: const TextStyle(color: Color(0xFF065F31), fontWeight: FontWeight.w800, fontSize: 13),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton(
+                      onPressed: () => setState(() => _activeTab = 1),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Colors.white54),
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                      ),
+                      child: const Text('Syllabus', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12.5)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _heroBadge(String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3.5),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.18),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white24),
+      ),
+      child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w700)),
+    );
+  }
+
+  Widget _heroStatPill(IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: Colors.black.withOpacity(0.18),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13.5, color: const Color(0xFFBBF7D0)),
+          const SizedBox(width: 5),
+          Text(label, style: const TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+
+  Widget _tabPill(int index, IconData icon, String label, String? badge) {
+    final active = _activeTab == index;
+    return Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => setState(() => _activeTab = index),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: active ? AppColors.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 16, color: active ? Colors.white : AppColors.textSecondaryOf(context)),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: active ? Colors.white : AppColors.textPrimaryOf(context),
+                ),
+              ),
+              if (badge != null) ...[
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+                  decoration: BoxDecoration(
+                    color: active ? Colors.white24 : AppColors.primarySubtle,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    badge,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      color: active ? Colors.white : AppColors.primaryDark,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCourseInfoCard(String rawHtml) {
+    if (rawHtml.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(20),
+        decoration: AppStyles.glassCardDecoration(context),
+        child: Text(
+          'Course syllabus and reading chapters are available under the Course Content tab.',
+          style: TextStyle(fontSize: 13.5, color: AppColors.textSecondaryOf(context)),
+        ),
+      );
+    }
+
+    final plainLen = CourseHtmlRenderer.toPlainText(rawHtml).length;
+    final needsClamp = plainLen > 420 || rawHtml.toLowerCase().contains('<table') || rawHtml.toLowerCase().contains('<ul');
+
+    return Container(
+      decoration: AppStyles.glassCardDecoration(context),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(height: 4, color: AppColors.primary),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: AppColors.primarySubtle,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: const Icon(Icons.menu_book_rounded, size: 17, color: AppColors.primaryDark),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'About This Course',
+                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimaryOf(context)),
+                      ),
+                    ),
+                    Text(
+                      '${(plainLen / 180).ceil().clamp(1, 15)} min read',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSecondaryOf(context)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                if (needsClamp && !_showFullAbout)
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 280),
+                    child: ClipRect(
+                      child: Stack(
+                        children: [
+                          SingleChildScrollView(
+                            physics: const NeverScrollableScrollPhysics(),
+                            child: CourseHtmlRenderer(html: rawHtml, compactMode: true, baseFontSize: 13.8),
+                          ),
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            height: 68,
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    AppColors.surfaceOf(context).withOpacity(0.0),
+                                    AppColors.surfaceOf(context),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  CourseHtmlRenderer(html: rawHtml, compactMode: true, baseFontSize: 13.8),
+                if (needsClamp) ...[
                   const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SubscriptionPlansScreen())),
-                      icon: const Icon(Icons.workspace_premium, size: 16, color: AppColors.primaryDark),
-                      label: const Text('Unlock Full Course with Membership', style: TextStyle(color: AppColors.primaryDark, fontWeight: FontWeight.bold, fontSize: 12.5)),
-                      style: ElevatedButton.styleFrom(backgroundColor: Colors.white),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => setState(() => _showFullAbout = !_showFullAbout),
+                      icon: Icon(_showFullAbout ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded, size: 18, color: AppColors.primary),
+                      label: Text(
+                        _showFullAbout ? 'Show Less' : 'Show More Details',
+                        style: const TextStyle(color: AppColors.primary, fontWeight: FontWeight.w800, fontSize: 12.5),
+                      ),
+                      style: TextButton.styleFrom(
+                        backgroundColor: AppColors.primarySubtle,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                      ),
                     ),
                   ),
                 ],
               ],
             ),
           ),
-
-          if (semesters.isEmpty)
-            const EmptyStateView(
-              title: 'No Curriculum Published Yet',
-              description: 'Subjects and lessons added to this course will appear here automatically.',
-            )
-          else
-            ...semesters.asMap().entries.map((entry) => _buildSemesterSection(entry.value, entry.key == 0 || semesters.length == 1)),
         ],
       ),
     );
   }
 
-  Widget _buildSemesterSection(Map<String, dynamic> sem, bool initiallyExpanded) {
-    final semName = (sem['title'] ?? sem['name'] ?? 'Semester').toString();
-    final subjects = (sem['subjects'] as List<dynamic>? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+  Widget _buildCurriculumView(List<Map<String, dynamic>> semesters, List<_ChapterRef> allChapters) {
+    if (semesters.isEmpty) {
+      return const EmptyStateView(
+        title: 'No Curriculum Published Yet',
+        description: 'Subjects and chapters added to this course will appear here automatically.',
+      );
+    }
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      decoration: AppStyles.glassCardDecoration(context),
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          initiallyExpanded: initiallyExpanded,
-          leading: const Icon(Icons.school_outlined, color: AppColors.primary),
-          title: Text(semName, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppColors.textPrimaryOf(context))),
-          subtitle: Text('${subjects.length} ${subjects.length == 1 ? 'Subject' : 'Subjects'}', style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context))),
-          children: subjects.map((subj) => _buildSubjectBlock(subj)).toList(),
-        ),
-      ),
-    );
-  }
+    final allSubjects = <Map<String, dynamic>>[];
+    for (final sem in semesters) {
+      final subjects = (sem['subjects'] as List<dynamic>? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      allSubjects.addAll(subjects);
+    }
 
-  Widget _buildSubjectBlock(Map<String, dynamic> subj) {
-    final subjName = (subj['title'] ?? subj['name'] ?? 'Subject').toString();
-    final units = (subj['units'] as List<dynamic>? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-    final pct = SafeParse.toInt(subj['progress_pct']).clamp(0, 100);
-
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppColors.canvasOf(context),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.borderOf(context)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Expanded(
-                child: Text(subjName, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14.5, color: AppColors.textPrimaryOf(context))),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(color: AppColors.primarySubtle, borderRadius: BorderRadius.circular(12)),
-                child: Text('$pct%', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.primaryDark)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          ...units.map((unit) => _buildUnitBlock(unit)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildUnitBlock(Map<String, dynamic> unit) {
-    final unitName = (unit['title'] ?? unit['name'] ?? '').toString();
-    final topics = (unit['topics'] as List<dynamic>? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
-    if (topics.isEmpty) return const SizedBox.shrink();
+    final q = _chapterSearch.trim().toLowerCase();
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (unitName.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Text(unitName, style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5, color: AppColors.textSecondaryOf(context))),
-          ),
-        ],
-        ...topics.map((tp) {
-          final topicId = SafeParse.toInt(tp['id']);
-          final topicTitle = (tp['title'] ?? 'Lesson').toString();
-          final isCompleted = SafeParse.toBool(tp['is_completed']);
-          final isLocked = SafeParse.toBool(tp['is_locked']);
-          final isFreePreview = SafeParse.toBool(tp['is_free_preview']);
-          final estMins = SafeParse.toInt(tp['estimated_minutes']);
-
-          return ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-            leading: Icon(
-              isLocked ? Icons.lock_outline : (isCompleted ? Icons.check_circle : Icons.play_circle_outline),
-              color: isLocked ? AppColors.warningAmber : (isCompleted ? AppColors.correctGreen : AppColors.primary),
+        // Search + Expand All bar
+        Row(
+          children: [
+            Expanded(
+              child: Container(
+                decoration: AppStyles.glassCardDecoration(context),
+                child: TextField(
+                  controller: _searchCtrl,
+                  onChanged: (v) => setState(() => _chapterSearch = v),
+                  decoration: InputDecoration(
+                    hintText: 'Search chapters or subjects...',
+                    hintStyle: const TextStyle(fontSize: 12.5),
+                    prefixIcon: const Icon(Icons.search, size: 18, color: AppColors.primary),
+                    suffixIcon: _chapterSearch.isNotEmpty
+                        ? IconButton(
+                            icon: const Icon(Icons.clear, size: 15),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _chapterSearch = '');
+                            },
+                          )
+                        : null,
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
+                  ),
+                ),
+              ),
             ),
-            title: Text(topicTitle, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: AppColors.textPrimaryOf(context))),
-            subtitle: Wrap(
-              spacing: 8,
+            const SizedBox(width: 8),
+            TextButton(
+              onPressed: () {
+                setState(() {
+                  _expandAll = !_expandAll;
+                  _expandedSubjects.clear();
+                  if (_expandAll) {
+                    for (int i = 0; i < allSubjects.length; i++) {
+                      _expandedSubjects.add('${allSubjects[i]['id'] ?? i}');
+                    }
+                  }
+                });
+              },
+              style: TextButton.styleFrom(
+                backgroundColor: AppColors.surfaceOf(context),
+                side: BorderSide(color: AppColors.borderOf(context)),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+              child: Text(
+                _expandAll ? 'Collapse' : 'Expand All',
+                style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.textPrimaryOf(context)),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        ...allSubjects.asMap().entries.map((entry) {
+          final sIdx = entry.key;
+          final subj = entry.value;
+          final subjKey = '${subj['id'] ?? sIdx}';
+          final subjName = (subj['title'] ?? subj['name'] ?? 'Subject').toString();
+          final units = (subj['units'] as List<dynamic>? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+
+          final topics = <Map<String, dynamic>>[];
+          int chapterNum = 0;
+          for (final u in units) {
+            final uTopics = (u['topics'] as List<dynamic>? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+            for (final tp in uTopics) {
+              chapterNum++;
+              final cleanTitle = CourseHtmlRenderer.stripHeadingPrefix((tp['title'] ?? 'Chapter').toString());
+              final matches = q.isEmpty || subjName.toLowerCase().contains(q) || cleanTitle.toLowerCase().contains(q);
+              if (matches) {
+                topics.add({...tp, '_num': chapterNum, '_cleanTitle': cleanTitle});
+              }
+            }
+          }
+
+          if (q.isNotEmpty && topics.isEmpty) return const SizedBox.shrink();
+
+          final isExpanded = q.isNotEmpty || _expandedSubjects.contains(subjKey);
+          final doneCount = topics.where((t) => SafeParse.toBool(t['is_completed'])).length;
+          final totalInSubj = chapterNum;
+          final pct = totalInSubj > 0 ? ((doneCount * 100) / totalInSubj).round() : SafeParse.toInt(subj['progress_pct']).clamp(0, 100);
+          final badgeNum = (sIdx + 1).toString().padLeft(2, '0');
+
+          return Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            decoration: AppStyles.glassCardDecoration(context),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
               children: [
-                if (estMins > 0) Text('$estMins min read', style: TextStyle(fontSize: 11, color: AppColors.textSecondaryOf(context))),
-                if (isFreePreview && isLocked == false)
-                  const Text('Free Preview', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.primary)),
+                InkWell(
+                  onTap: () {
+                    setState(() {
+                      if (isExpanded) {
+                        _expandedSubjects.remove(subjKey);
+                      } else {
+                        _expandedSubjects.add(subjKey);
+                      }
+                    });
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                    color: isExpanded
+                        ? (AppColors.isDark(context) ? const Color(0xFF132A22) : const Color(0xFFF0FAF4))
+                        : Colors.transparent,
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 26,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: isExpanded ? AppColors.primary : AppColors.primarySubtle,
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: Text(
+                            badgeNum,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w800,
+                              color: isExpanded ? Colors.white : AppColors.primaryDark,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                subjName,
+                                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.textPrimaryOf(context)),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '$doneCount / $totalInSubj chapters • $pct%',
+                                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.textSecondaryOf(context)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          isExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
+                          color: AppColors.textSecondaryOf(context),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (isExpanded)
+                  Column(
+                    children: topics.asMap().entries.map((te) {
+                      final tp = te.value;
+                      final numVal = SafeParse.toInt(tp['_num']);
+                      final chRef = _ChapterRef(
+                        id: SafeParse.toInt(tp['id']),
+                        number: numVal,
+                        title: (tp['_cleanTitle'] ?? 'Chapter').toString(),
+                        subjectTitle: subjName,
+                        isLocked: SafeParse.toBool(tp['is_locked']),
+                        isCompleted: SafeParse.toBool(tp['is_completed']),
+                      );
+                      final estMins = SafeParse.toInt(tp['estimated_minutes']);
+                      final isFreePreview = SafeParse.toBool(tp['is_free_preview']);
+                      final isLast = te.key == topics.length - 1;
+
+                      return Container(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            top: BorderSide(color: AppColors.borderOf(context).withOpacity(0.65), width: 0.7),
+                          ),
+                        ),
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.fromLTRB(14, 4, 12, isLast ? 6 : 4),
+                          leading: Container(
+                            width: 26,
+                            height: 26,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: chRef.isCompleted
+                                  ? AppColors.correctGreen.withOpacity(0.14)
+                                  : (chRef.isLocked ? AppColors.warningAmberBg : AppColors.canvasOf(context)),
+                              borderRadius: BorderRadius.circular(7),
+                              border: Border.all(
+                                color: chRef.isCompleted ? AppColors.correctGreen : AppColors.borderOf(context),
+                              ),
+                            ),
+                            child: chRef.isCompleted
+                                ? const Icon(Icons.check_rounded, size: 15, color: AppColors.correctGreen)
+                                : Text(
+                                    numVal.toString().padLeft(2, '0'),
+                                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.textSecondaryOf(context)),
+                                  ),
+                          ),
+                          title: Text(
+                            chRef.title,
+                            style: TextStyle(
+                              fontSize: 13.3,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textPrimaryOf(context),
+                              height: 1.3,
+                            ),
+                          ),
+                          subtitle: (estMins > 0 || (isFreePreview && !chRef.isLocked))
+                              ? Wrap(
+                                  spacing: 8,
+                                  children: [
+                                    if (estMins > 0) Text('$estMins min read', style: TextStyle(fontSize: 11, color: AppColors.textSecondaryOf(context))),
+                                    if (isFreePreview && !chRef.isLocked)
+                                      const Text('Free Preview', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.primary)),
+                                  ],
+                                )
+                              : null,
+                          trailing: Icon(
+                            chRef.isLocked ? Icons.lock_outline_rounded : Icons.chevron_right_rounded,
+                            size: 18,
+                            color: chRef.isLocked ? AppColors.warningAmber : AppColors.textSecondaryOf(context),
+                          ),
+                          onTap: () => _openChapter(chRef, allChapters),
+                        ),
+                      );
+                    }).toList(),
+                  ),
               ],
             ),
-            trailing: const Icon(Icons.chevron_right, size: 18),
-            onTap: () async {
-              if (isLocked) {
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const SubscriptionPlansScreen()));
-                return;
-              }
-              await Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => CourseTopicReaderScreen(topicId: topicId, title: topicTitle)),
-              );
-              if (mounted) _fetchDetails();
-            },
           );
         }),
       ],
@@ -686,20 +1265,36 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   }
 }
 
-/// Lesson Reader screen showing study notes, PDFs, diagrams, videos, and linked topic MCQs.
+/// Digital Textbook Chapter Reader with reading progress bar, bilingual EN/HI switch,
+/// dynamic hierarchical numbering, collapsible TOC, calm textbook blocks, zoomable diagrams,
+/// Previous/Next Chapter navigation, and linked practice MCQs.
 class CourseTopicReaderScreen extends StatefulWidget {
   final int topicId;
   final String title;
+  final int? chapterNumber;
+  final String? subjectTitle;
+  final List<_ChapterRef> orderedChapters;
 
-  const CourseTopicReaderScreen({super.key, required this.topicId, required this.title});
+  const CourseTopicReaderScreen({
+    super.key,
+    required this.topicId,
+    required this.title,
+    this.chapterNumber,
+    this.subjectTitle,
+    this.orderedChapters = const [],
+  });
 
   @override
   State<CourseTopicReaderScreen> createState() => _CourseTopicReaderScreenState();
 }
 
 class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
+  final ScrollController _scrollController = ScrollController();
+  double _readProgress = 0.03;
+
   bool _isLoading = true;
   bool _togglingComplete = false;
+  bool _tocExpanded = false;
   String? _error;
   bool _accessDenied = false;
   String _accessReason = '';
@@ -709,13 +1304,31 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
   @override
   void initState() {
     super.initState();
+    _scrollController.addListener(_onScroll);
     _fetchTopic();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final max = _scrollController.position.maxScrollExtent;
+    final next = max <= 0 ? 1.0 : (_scrollController.offset / max).clamp(0.03, 1.0);
+    if ((next - _readProgress).abs() > 0.01) {
+      setState(() => _readProgress = next);
+    }
   }
 
   Future<void> _fetchTopic() async {
     setState(() {
       _isLoading = true;
       _error = null;
+      _readProgress = 0.03;
     });
     try {
       final res = await ApiClient.get(ApiEndpoints.courseTopic(widget.topicId), forceRefresh: true);
@@ -724,14 +1337,14 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
         final access = res['access'] is Map ? Map<String, dynamic>.from(res['access'] as Map) : {};
         setState(() {
           _accessDenied = denied;
-          _accessReason = (access['reason'] ?? 'Membership required to view this lesson.').toString();
+          _accessReason = (access['reason'] ?? 'Membership required to view this chapter.').toString();
           _topic = res['topic'] is Map ? Map<String, dynamic>.from(res['topic'] as Map) : {};
           _isLoading = false;
         });
         return;
       }
       setState(() {
-        _error = 'Could not load lesson.';
+        _error = 'Could not load chapter.';
         _isLoading = false;
       });
     } catch (e) {
@@ -762,6 +1375,25 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
     }
   }
 
+  void _navigateToSibling(_ChapterRef target) {
+    if (target.isLocked) {
+      Navigator.push(context, MaterialPageRoute(builder: (_) => const SubscriptionPlansScreen()));
+      return;
+    }
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CourseTopicReaderScreen(
+          topicId: target.id,
+          title: target.title,
+          chapterNumber: target.number,
+          subjectTitle: target.subjectTitle,
+          orderedChapters: widget.orderedChapters,
+        ),
+      ),
+    );
+  }
+
   Future<void> _openExternalUrl(String url) async {
     final uri = Uri.tryParse(url.trim());
     if (uri == null) return;
@@ -772,31 +1404,79 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final title = (_topic['title'] ?? widget.title).toString();
+    final cleanTitle = CourseHtmlRenderer.stripHeadingPrefix((_topic['title'] ?? widget.title).toString());
+    final displayTitle = widget.chapterNumber != null ? 'Chapter ${widget.chapterNumber}: $cleanTitle' : cleanTitle;
     final isCompleted = SafeParse.toBool(_topic['is_completed']);
+
+    final curIdx = widget.orderedChapters.indexWhere((c) => c.id == widget.topicId);
+    final prevCh = curIdx > 0 ? widget.orderedChapters[curIdx - 1] : null;
+    final nextCh = (curIdx >= 0 && curIdx < widget.orderedChapters.length - 1) ? widget.orderedChapters[curIdx + 1] : null;
 
     return Scaffold(
       backgroundColor: AppColors.canvasOf(context),
       appBar: AppBar(
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15.5)),
+        title: Text(displayTitle, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(3.5),
+          child: LinearProgressIndicator(
+            value: _readProgress,
+            minHeight: 3.5,
+            backgroundColor: AppColors.primary.withOpacity(0.14),
+            valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+          ),
+        ),
       ),
-      body: _buildBody(),
+      body: _buildBody(cleanTitle),
       bottomNavigationBar: (!_isLoading && !_accessDenied && _error == null)
           ? SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                child: ElevatedButton.icon(
-                  onPressed: _togglingComplete ? null : _toggleComplete,
-                  icon: Icon(isCompleted ? Icons.check_circle : Icons.check_circle_outline, color: Colors.white),
-                  label: Text(
-                    isCompleted ? 'Completed ✓ (Tap to Undo)' : 'Mark Lesson Complete',
-                    style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: isCompleted ? AppColors.correctGreen : AppColors.primary,
-                    padding: const EdgeInsets.symmetric(vertical: 13),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceOf(context),
+                  border: Border(top: BorderSide(color: AppColors.borderOf(context))),
+                ),
+                child: Row(
+                  children: [
+                    if (prevCh != null)
+                      IconButton(
+                        tooltip: 'Previous Chapter',
+                        onPressed: () => _navigateToSibling(prevCh),
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppColors.canvasOf(context),
+                          side: BorderSide(color: AppColors.borderOf(context)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        icon: const Icon(Icons.chevron_left_rounded, size: 22),
+                      ),
+                    if (prevCh != null) const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: _togglingComplete ? null : _toggleComplete,
+                        icon: Icon(isCompleted ? Icons.check_circle : Icons.check_circle_outline, size: 18, color: Colors.white),
+                        label: Text(
+                          isCompleted ? 'Completed (Tap to Undo)' : 'Mark as Complete',
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Colors.white),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: isCompleted ? AppColors.correctGreen : AppColors.primary,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                        ),
+                      ),
+                    ),
+                    if (nextCh != null) const SizedBox(width: 8),
+                    if (nextCh != null)
+                      IconButton(
+                        tooltip: 'Next Chapter',
+                        onPressed: () => _navigateToSibling(nextCh),
+                        style: IconButton.styleFrom(
+                          backgroundColor: AppColors.primarySubtle,
+                          side: BorderSide(color: AppColors.primary.withOpacity(0.3)),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                        ),
+                        icon: const Icon(Icons.chevron_right_rounded, size: 22, color: AppColors.primaryDark),
+                      ),
+                  ],
                 ),
               ),
             )
@@ -804,8 +1484,8 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
     );
   }
 
-  Widget _buildBody() {
-    if (_isLoading) return const LoadingView(message: 'Loading lesson content...');
+  Widget _buildBody(String cleanTitle) {
+    if (_isLoading) return const LoadingView(message: 'Loading chapter...');
     if (_error != null) return ErrorStateView(message: _error!, onRetry: _fetchTopic);
 
     if (_accessDenied) {
@@ -838,32 +1518,16 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
 
     final hasHindi = SafeParse.toBool(_topic['has_hindi']);
     final useHindi = hasHindi && _selectedLang == 'hi';
-    final summary = (useHindi
-            ? (_topic['exam_points_hi_plain'] ?? '')
-            : (_topic['exam_points_plain'] ?? _topic['summary'] ?? ''))
-        .toString()
-        .trim();
-    final notesPlain = (useHindi
-            ? (_topic['notes_hi_plain'] ?? '')
-            : (_topic['notes_plain'] ?? ''))
-        .toString()
-        .trim();
-    final rawBlocks = (useHindi
-            ? (_topic['content_blocks_hi'] as List<dynamic>? ?? const [])
-            : (_topic['content_blocks'] as List<dynamic>? ?? const []))
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
+    final notesHtml = (useHindi ? (_topic['notes_hi_html'] ?? '') : (_topic['notes_html'] ?? '')).toString().trim();
+    final notesPlain = (useHindi ? (_topic['notes_hi_plain'] ?? '') : (_topic['notes_plain'] ?? '')).toString().trim();
+    final summary = (useHindi ? (_topic['exam_points_hi_plain'] ?? '') : (_topic['exam_points_plain'] ?? _topic['summary'] ?? '')).toString().trim();
     final videoUrl = (_topic['video_url'] ?? '').toString().trim();
     final pdfUrl = (_topic['pdf_url'] ?? '').toString().trim();
     final rawDiagrams = (_topic['diagrams_list'] as List<dynamic>? ?? const []);
     final diagrams = rawDiagrams
         .map<Map<String, String>>((e) {
           if (e is Map) {
-            return {
-              'url': (e['url'] ?? '').toString().trim(),
-              'caption': (e['caption'] ?? '').toString().trim(),
-            };
+            return {'url': (e['url'] ?? '').toString().trim(), 'caption': (e['caption'] ?? '').toString().trim()};
           }
           return {'url': e.toString().trim(), 'caption': ''};
         })
@@ -871,9 +1535,64 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
         .toList();
     final quizzes = (_topic['quizzes'] as List<dynamic>? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
 
+    final tocItems = notesHtml.isNotEmpty
+        ? CourseHtmlRenderer.extractToc(notesHtml, chapterNumber: widget.chapterNumber, chapterTitle: cleanTitle)
+        : const <CourseTocItem>[];
+
+    final isDark = AppColors.isDark(context);
+    final isStudy = AppColors.isStudy(context);
+
     return ListView(
-      padding: const EdgeInsets.all(16),
+      controller: _scrollController,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
       children: [
+        // Chapter Header
+        Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF132A22) : (isStudy ? const Color(0xFFFBF5E6) : const Color(0xFFF2FBF6)),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: isDark ? const Color(0xFF166534).withOpacity(0.45) : (isStudy ? const Color(0xFFE7DFC8) : const Color(0xFFD1FAE5))),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if ((widget.subjectTitle ?? '').isNotEmpty || widget.chapterNumber != null)
+                Text(
+                  [
+                    if ((widget.subjectTitle ?? '').isNotEmpty) widget.subjectTitle!.toUpperCase(),
+                    if (widget.chapterNumber != null) 'CHAPTER ${widget.chapterNumber}',
+                  ].join('  •  '),
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.6,
+                    color: isDark ? const Color(0xFF4ADE80) : AppColors.primaryDark,
+                  ),
+                ),
+              const SizedBox(height: 5),
+              Text(
+                widget.chapterNumber != null ? 'Chapter ${widget.chapterNumber}: $cleanTitle' : cleanTitle,
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  height: 1.26,
+                  color: isStudy && !isDark ? const Color(0xFF0B5E34) : AppColors.textPrimaryOf(context),
+                ),
+              ),
+              if (SafeParse.toInt(_topic['estimated_minutes']) > 0) ...[
+                const SizedBox(height: 6),
+                Text(
+                  '${SafeParse.toInt(_topic['estimated_minutes'])} min read',
+                  style: TextStyle(fontSize: 11.5, color: AppColors.textSecondaryOf(context), fontWeight: FontWeight.w600),
+                ),
+              ],
+            ],
+          ),
+        ),
+
+        // English / हिन्दी switcher
         if (hasHindi)
           Container(
             margin: const EdgeInsets.only(bottom: 14),
@@ -891,16 +1610,54 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
             ),
           ),
 
-        if (summary.isNotEmpty)
+        // Collapsible In This Chapter TOC
+        if (tocItems.length >= 2)
           Container(
             margin: const EdgeInsets.only(bottom: 14),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: AppColors.primarySubtle,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFBBF7D0)),
+            decoration: AppStyles.glassCardDecoration(context),
+            child: Column(
+              children: [
+                InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => setState(() => _tocExpanded = !_tocExpanded),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.toc_rounded, size: 18, color: AppColors.primary),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'In This Chapter (${tocItems.length})',
+                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.textPrimaryOf(context)),
+                          ),
+                        ),
+                        Icon(_tocExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded, size: 20, color: AppColors.textSecondaryOf(context)),
+                      ],
+                    ),
+                  ),
+                ),
+                if (_tocExpanded)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: tocItems.map((item) => Padding(
+                            padding: EdgeInsets.only(left: item.level == 2 ? 0 : (item.level == 3 ? 14 : 26), top: 5),
+                            child: Text(
+                              '${item.number}  ${item.title}',
+                              style: TextStyle(
+                                fontSize: item.level == 2 ? 12.6 : 11.8,
+                                fontWeight: item.level == 2 ? FontWeight.w700 : FontWeight.w500,
+                                color: item.level == 2 ? AppColors.textPrimaryOf(context) : AppColors.textSecondaryOf(context),
+                                height: 1.35,
+                              ),
+                            ),
+                          )).toList(),
+                    ),
+                  ),
+              ],
             ),
-            child: Text(summary, style: const TextStyle(fontSize: 13.5, color: AppColors.primaryDark, fontWeight: FontWeight.w500)),
           ),
 
         if (videoUrl.isNotEmpty || pdfUrl.isNotEmpty) ...[
@@ -927,8 +1684,15 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
           const SizedBox(height: 16),
         ],
 
-        if (rawBlocks.isNotEmpty)
-          ...rawBlocks.map(_buildTextbookBlock)
+        // Full Rich Digital Textbook Content
+        if (notesHtml.isNotEmpty)
+          CourseHtmlRenderer(
+            html: notesHtml,
+            chapterNumber: widget.chapterNumber,
+            chapterTitle: cleanTitle,
+            autoNumberHeadings: true,
+            baseFontSize: 14.8,
+          )
         else if (notesPlain.isNotEmpty)
           Container(
             margin: const EdgeInsets.only(bottom: 16),
@@ -936,60 +1700,130 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
             decoration: AppStyles.glassCardDecoration(context),
             child: SelectableText(
               notesPlain,
-              style: TextStyle(fontSize: 14.5, height: 1.65, color: AppColors.textPrimaryOf(context)),
+              style: TextStyle(fontSize: 14.8, height: 1.68, color: AppColors.textPrimaryOf(context)),
             ),
           ),
 
-        ...diagrams.map((diag) => Container(
-              margin: const EdgeInsets.only(bottom: 14),
-              decoration: AppStyles.glassCardDecoration(context),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ClipRRect(
-                    borderRadius: AppStyles.borderRadiusL,
-                    child: Image.network(diag['url']!, fit: BoxFit.contain),
-                  ),
-                  if ((diag['caption'] ?? '').isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-                      child: Text(
-                        diag['caption']!,
-                        style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context)),
-                        textAlign: TextAlign.center,
+        if (summary.isNotEmpty && !notesHtml.toLowerCase().contains('iaq-blk-exam'))
+          Container(
+            margin: const EdgeInsets.only(top: 6, bottom: 14),
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF2B2112) : const Color(0xFFFFFCF0),
+              borderRadius: BorderRadius.circular(10),
+              border: Border(left: const BorderSide(color: Color(0xFFD97706), width: 3.5), top: BorderSide(color: const Color(0xFFFDE68A)), right: BorderSide(color: const Color(0xFFFDE68A)), bottom: BorderSide(color: const Color(0xFFFDE68A))),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  useHindi ? 'महत्वपूर्ण परीक्षा बिंदु' : 'IMPORTANT EXAM POINTS',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: isDark ? const Color(0xFFFBBF24) : const Color(0xFF92400E), letterSpacing: 0.5),
+                ),
+                const SizedBox(height: 6),
+                Text(summary, style: TextStyle(fontSize: 13.8, height: 1.6, color: AppColors.textPrimaryOf(context))),
+              ],
+            ),
+          ),
+
+        // Attached Diagrams (with tap-to-zoom)
+        ...diagrams.map((diag) => GestureDetector(
+              onTap: () => showDialog(
+                context: context,
+                builder: (ctx) => Dialog(
+                  backgroundColor: Colors.black,
+                  insetPadding: const EdgeInsets.all(10),
+                  child: Stack(
+                    children: [
+                      InteractiveViewer(minScale: 0.8, maxScale: 4.5, child: Center(child: Image.network(diag['url']!, fit: BoxFit.contain))),
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        child: IconButton(
+                          style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                          icon: const Icon(Icons.close, color: Colors.white),
+                          onPressed: () => Navigator.pop(ctx),
+                        ),
                       ),
+                    ],
+                  ),
+                ),
+              ),
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: AppStyles.glassCardDecoration(context),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.vertical(
+                        top: const Radius.circular(14),
+                        bottom: Radius.circular((diag['caption'] ?? '').isEmpty ? 14 : 0),
+                      ),
+                      child: Image.network(diag['url']!, fit: BoxFit.contain),
                     ),
-                ],
+                    if ((diag['caption'] ?? '').isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                        child: Text(diag['caption']!, style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context), fontStyle: FontStyle.italic), textAlign: TextAlign.center),
+                      ),
+                  ],
+                ),
               ),
             )),
 
+        // Chapter Practice MCQs & Assessment
         if (quizzes.isNotEmpty) ...[
-          Text('Topic Practice & Assessment', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppColors.textPrimaryOf(context))),
-          const SizedBox(height: 10),
-          ...quizzes.map((qz) {
-            final qId = SafeParse.toInt(qz['quiz_id'] ?? qz['id']);
-            final qTitle = (qz['quiz_title'] ?? qz['title'] ?? 'Topic Quiz').toString();
-            final totalQ = SafeParse.toInt(qz['total_questions']);
-            return Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              decoration: AppStyles.glassCardDecoration(context),
-              child: ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: AppColors.primarySubtle,
-                  child: Icon(Icons.quiz_outlined, color: AppColors.primaryDark),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: isDark
+                  ? const LinearGradient(colors: [Color(0xFF132A22), Color(0xFF1E293B)], begin: Alignment.topLeft, end: Alignment.bottomRight)
+                  : const LinearGradient(colors: [Color(0xFFEDF9F2), Color(0xFFFFFFFF)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: isDark ? const Color(0xFF166534) : const Color(0xFFBBF7D0)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Chapter Practice MCQs & Assessment',
+                  style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: AppColors.textPrimaryOf(context)),
                 ),
-                title: Text(qTitle, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: AppColors.textPrimaryOf(context))),
-                subtitle: Text('$totalQ MCQs', style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context))),
-                trailing: ElevatedButton(
-                  onPressed: qId > 0
-                      ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuizInstructionsScreen(quizId: qId)))
-                      : null,
-                  style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-                  child: const Text('Start', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                const SizedBox(height: 3),
+                Text(
+                  'Test your understanding immediately after reading this chapter.',
+                  style: TextStyle(fontSize: 12, color: AppColors.textSecondaryOf(context)),
                 ),
-              ),
-            );
-          }),
+                const SizedBox(height: 12),
+                ...quizzes.map((qz) {
+                  final qId = SafeParse.toInt(qz['quiz_id'] ?? qz['id']);
+                  final qTitle = (qz['quiz_title'] ?? qz['title'] ?? 'Chapter Quiz').toString();
+                  final totalQ = SafeParse.toInt(qz['total_questions']);
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    decoration: AppStyles.glassCardDecoration(context),
+                    child: ListTile(
+                      leading: const CircleAvatar(
+                        backgroundColor: AppColors.primarySubtle,
+                        child: Icon(Icons.quiz_outlined, color: AppColors.primaryDark, size: 20),
+                      ),
+                      title: Text(qTitle, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, color: AppColors.textPrimaryOf(context))),
+                      subtitle: Text('$totalQ MCQs', style: TextStyle(fontSize: 11.5, color: AppColors.textSecondaryOf(context))),
+                      trailing: ElevatedButton(
+                        onPressed: qId > 0
+                            ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => QuizInstructionsScreen(quizId: qId)))
+                            : null,
+                        style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary, padding: const EdgeInsets.symmetric(horizontal: 14)),
+                        child: const Text('Start', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12)),
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
         ],
       ],
     );
@@ -1017,124 +1851,6 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildTextbookBlock(Map<String, dynamic> blk) {
-    final type = (blk['type'] ?? 'text').toString().toLowerCase();
-    final label = (blk['label'] ?? '').toString().trim();
-    final body = (blk['body'] ?? '').toString().trim();
-    if (body.isEmpty && label.isEmpty) return const SizedBox.shrink();
-
-    if (type == 'text') {
-      return Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(15),
-        decoration: AppStyles.glassCardDecoration(context),
-        child: SelectableText(
-          body,
-          style: TextStyle(fontSize: 14.5, height: 1.7, color: AppColors.textPrimaryOf(context)),
-        ),
-      );
-    }
-
-    final isDark = AppColors.isDark(context);
-    Color accent;
-    Color bg;
-    switch (type) {
-      case 'definition':
-        accent = const Color(0xFF08783F);
-        bg = isDark ? const Color(0xFF132A22) : const Color(0xFFF0FDF4);
-        break;
-      case 'concept':
-        accent = const Color(0xFF0284C7);
-        bg = isDark ? const Color(0xFF0F2537) : const Color(0xFFF0F9FF);
-        break;
-      case 'exam':
-        accent = const Color(0xFFD97706);
-        bg = isDark ? const Color(0xFF2B2112) : const Color(0xFFFFFBEB);
-        break;
-      case 'example':
-        accent = const Color(0xFF7C3AED);
-        bg = isDark ? const Color(0xFF211A36) : const Color(0xFFF5F3FF);
-        break;
-      case 'revision':
-        accent = const Color(0xFF0D9488);
-        bg = isDark ? const Color(0xFF102A28) : const Color(0xFFF0FDFA);
-        break;
-      case 'summary':
-      case 'takeaways':
-        accent = const Color(0xFF15803D);
-        bg = isDark ? const Color(0xFF132A22) : const Color(0xFFECFDF5);
-        break;
-      case 'note':
-        accent = const Color(0xFFDC2626);
-        bg = isDark ? const Color(0xFF2D161A) : const Color(0xFFFEF2F2);
-        break;
-      case 'authors':
-      case 'flowchart':
-        accent = const Color(0xFF0891B2);
-        bg = isDark ? const Color(0xFF102A30) : const Color(0xFFECFEFF);
-        break;
-      case 'facts':
-        accent = const Color(0xFF2563EB);
-        bg = isDark ? const Color(0xFF11213D) : const Color(0xFFEFF6FF);
-        break;
-      case 'scientific':
-      case 'diagram':
-        accent = const Color(0xFF16A34A);
-        bg = isDark ? const Color(0xFF132A22) : const Color(0xFFF0FDF4);
-        break;
-      case 'formula':
-        accent = const Color(0xFF4F46E5);
-        bg = isDark ? const Color(0xFF1B1E3B) : const Color(0xFFEEF2FF);
-        break;
-      case 'pyq':
-        accent = const Color(0xFF7E22CE);
-        bg = isDark ? const Color(0xFF241633) : const Color(0xFFFAF5FF);
-        break;
-      case 'jrf':
-        accent = const Color(0xFFB45309);
-        bg = isDark ? const Color(0xFF2B2112) : const Color(0xFFFFFBEB);
-        break;
-      case 'trick':
-        accent = const Color(0xFFE11D48);
-        bg = isDark ? const Color(0xFF2E1520) : const Color(0xFFFFF1F2);
-        break;
-      default:
-        accent = AppColors.primary;
-        bg = AppColors.surfaceOf(context);
-    }
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border(
-          left: BorderSide(color: accent, width: 4),
-          top: BorderSide(color: accent.withOpacity(0.18)),
-          right: BorderSide(color: accent.withOpacity(0.18)),
-          bottom: BorderSide(color: accent.withOpacity(0.18)),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (label.isNotEmpty) ...[
-            Text(
-              label.toUpperCase(),
-              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: accent, letterSpacing: 0.45),
-            ),
-            const SizedBox(height: 6),
-          ],
-          SelectableText(
-            body,
-            style: TextStyle(fontSize: 14.5, height: 1.68, color: AppColors.textPrimaryOf(context)),
-          ),
-        ],
       ),
     );
   }
