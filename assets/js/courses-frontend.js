@@ -324,6 +324,178 @@
         });
     });
 
+    // =========================================================================
+    // CHAPTER READER: LANGUAGE SWITCHER, PROGRESS BAR, TOC & ZOOM LIGHTBOX
+    // =========================================================================
+    function iaqUpdateReadProgress() {
+        var bar = document.getElementById('iaq-crs-read-progress');
+        var track = document.getElementById('iaq-crs-read-progress-track') || (bar ? bar.parentElement : null);
+        if (!bar || !track) return;
+        if (track.parentElement !== document.body) {
+            document.body.appendChild(track);
+        }
+        var ab = document.getElementById('wpadminbar');
+        var topPx = (ab && window.getComputedStyle(ab).position === 'fixed') ? Math.round(ab.getBoundingClientRect().height) : 0;
+        track.style.top = topPx + 'px';
+
+        var pct = 3;
+        var articleEl = document.getElementById('iaq-crs-lesson-overview');
+        if (articleEl) {
+            var rect = articleEl.getBoundingClientRect();
+            var total = Math.max(1, articleEl.offsetHeight - window.innerHeight * 0.55);
+            var scrolled = Math.max(0, -rect.top + 80);
+            pct = Math.min(100, Math.max(3, Math.round((scrolled / total) * 100)));
+        } else {
+            var h = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+            pct = Math.min(100, Math.max(3, Math.round((window.scrollY / h) * 100)));
+        }
+        bar.style.width = pct + '%';
+    }
+
+    function iaqBuildChapterToc() {
+        var toc = document.getElementById('iaq-crs-toc');
+        var list = document.getElementById('iaq-crs-toc-list');
+        var cnt = document.getElementById('iaq-crs-toc-count');
+        if (!toc || !list) return;
+        var panes = document.querySelectorAll('.iaq-crs-notes-body.iaq-crs-lang-pane');
+        var activePane = null;
+        for (var i = 0; i < panes.length; i++) {
+            if (panes[i].style.display !== 'none') {
+                activePane = panes[i];
+                break;
+            }
+        }
+        if (!activePane) {
+            activePane = document.querySelector('.iaq-crs-notes-body');
+        }
+        if (!activePane) {
+            toc.style.display = 'none';
+            return;
+        }
+        var headings = activePane.querySelectorAll('h2, h3');
+        if (headings.length < 2) {
+            toc.style.display = 'none';
+            return;
+        }
+        list.innerHTML = '';
+        for (var j = 0; j < headings.length; j++) {
+            (function (h, idx) {
+                var id = h.id || ('iaq-sec-' + idx);
+                h.id = id;
+                var li = document.createElement('li');
+                li.className = (h.tagName === 'H3') ? 'is-sub' : '';
+                var a = document.createElement('a');
+                a.href = '#' + id;
+                a.textContent = (h.textContent || '').trim();
+                a.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                });
+                li.appendChild(a);
+                list.appendChild(li);
+            })(headings[j], j);
+        }
+        if (cnt) cnt.textContent = headings.length + ' sections';
+        toc.style.display = '';
+    }
+
+    // Delegated English / Hindi chapter switcher (reliable regardless of inline script order).
+    $(document).on('click', '.iaq-crs-lang-btn', function (e) {
+        e.preventDefault();
+        var $btn = $(this);
+        var lang = $btn.data('crs-lang') || 'en';
+        $('.iaq-crs-lang-btn').removeClass('is-active');
+        $btn.addClass('is-active');
+        $('.iaq-crs-lang-pane').each(function () {
+            $(this).css('display', ($(this).data('crs-pane') === lang) ? '' : 'none');
+        });
+        iaqBuildChapterToc();
+        iaqUpdateReadProgress();
+    });
+
+    // Collapsible internal Table of Contents toggle.
+    $(document).on('click', '#iaq-crs-toc-toggle', function () {
+        var $toc = $('#iaq-crs-toc');
+        var collapsed = $toc.toggleClass('is-collapsed').hasClass('is-collapsed');
+        $(this).attr('aria-expanded', collapsed ? 'false' : 'true');
+    });
+
+    // Zoomable Diagrams & Images Lightbox.
+    function iaqEnsureLightbox() {
+        var lb = document.getElementById('iaq-crs-img-lightbox');
+        if (lb) return lb;
+        lb = document.createElement('div');
+        lb.id = 'iaq-crs-img-lightbox';
+        lb.className = 'iaq-crs-lightbox';
+        lb.innerHTML = '<button type="button" class="iaq-crs-lb-close" aria-label="Close">&times;</button>' +
+            '<div class="iaq-crs-lb-toolbar">' +
+            '<button type="button" class="iaq-crs-lb-zoom" data-z="out">&minus;</button>' +
+            '<button type="button" class="iaq-crs-lb-zoom" data-z="reset">100%</button>' +
+            '<button type="button" class="iaq-crs-lb-zoom" data-z="in">+</button>' +
+            '</div>' +
+            '<div class="iaq-crs-lb-stage"><img src="" alt="" id="iaq-crs-lb-img"></div>' +
+            '<div class="iaq-crs-lb-cap" id="iaq-crs-lb-cap"></div>';
+        document.body.appendChild(lb);
+        var lbImg = document.getElementById('iaq-crs-lb-img');
+        var zoom = 1;
+        var setZoom = function (z) {
+            zoom = Math.min(3, Math.max(0.75, z));
+            lbImg.style.transform = 'scale(' + zoom + ')';
+        };
+        lb.querySelector('.iaq-crs-lb-close').addEventListener('click', function () {
+            lb.classList.remove('is-open');
+            setZoom(1);
+        });
+        lb.addEventListener('click', function (e) {
+            if (e.target === lb || e.target.classList.contains('iaq-crs-lb-stage')) {
+                lb.classList.remove('is-open');
+                setZoom(1);
+            }
+        });
+        var zBtns = lb.querySelectorAll('.iaq-crs-lb-zoom');
+        for (var k = 0; k < zBtns.length; k++) {
+            zBtns[k].addEventListener('click', function () {
+                var act = this.getAttribute('data-z');
+                if (act === 'in') setZoom(zoom + 0.35);
+                else if (act === 'out') setZoom(zoom - 0.35);
+                else setZoom(1);
+            });
+        }
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && lb.classList.contains('is-open')) {
+                lb.classList.remove('is-open');
+                setZoom(1);
+            }
+        });
+        return lb;
+    }
+
+    $(document).on('click', '.iaq-crs-notes-body img, .iaq-crs-diagram-card img', function () {
+        var img = this;
+        var lb = iaqEnsureLightbox();
+        var lbImg = document.getElementById('iaq-crs-lb-img');
+        var lbCap = document.getElementById('iaq-crs-lb-cap');
+        lbImg.src = img.currentSrc || img.src;
+        lbImg.alt = img.alt || '';
+        lbImg.style.transform = 'scale(1)';
+        var fig = img.closest ? img.closest('figure') : null;
+        var capEl = fig ? fig.querySelector('figcaption') : null;
+        var capText = capEl ? capEl.textContent : (img.alt || '');
+        lbCap.textContent = capText;
+        lbCap.style.display = capText ? '' : 'none';
+        lb.classList.add('is-open');
+    });
+
+    // Initialize reader widgets cleanly on DOM ready.
+    $(function () {
+        iaqUpdateReadProgress();
+        iaqBuildChapterToc();
+        $('.iaq-crs-notes-body img, .iaq-crs-diagram-card img').addClass('iaq-crs-zoomable');
+        document.addEventListener('scroll', iaqUpdateReadProgress, true);
+        window.addEventListener('scroll', iaqUpdateReadProgress, { passive: true });
+        window.addEventListener('resize', iaqUpdateReadProgress, { passive: true });
+    });
+
     // Display Mode sync for standalone [iaq_courses] pages when quiz-engine.js is not loaded.
     function syncCourseDisplayMode(mode) {
         var m = (mode === 'study' || mode === 'dark') ? mode : 'light';
