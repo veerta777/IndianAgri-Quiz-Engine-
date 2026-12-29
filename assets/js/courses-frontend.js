@@ -215,6 +215,106 @@
         });
     });
 
+    // Course Overview Feedback & Star Rating submission.
+    function iaqPaintStars($wrap, val) {
+        $wrap.find('.iaq-crs-fb-star').each(function () {
+            var v = parseInt($(this).data('value'), 10);
+            $(this).toggleClass('is-active', v <= val);
+        });
+    }
+
+    function iaqEscHtml(str) {
+        return $('<div>').text(str || '').html();
+    }
+
+    $(document).on('mouseenter', '.iaq-crs-fb-star', function () {
+        var val = parseInt($(this).data('value'), 10) || 0;
+        iaqPaintStars($(this).closest('.iaq-crs-fb-stars'), val);
+    });
+
+    $(document).on('mouseleave', '.iaq-crs-fb-stars', function () {
+        var saved = parseInt($('#iaq-crs-fb-rating').val(), 10) || 0;
+        iaqPaintStars($(this), saved);
+    });
+
+    $(document).on('click', '.iaq-crs-fb-star', function () {
+        var val = parseInt($(this).data('value'), 10) || 0;
+        $('#iaq-crs-fb-rating').val(val);
+        iaqPaintStars($(this).closest('.iaq-crs-fb-stars'), val);
+        var labels = { 1: '1/5 · Needs Work', 2: '2/5 · Fair', 3: '3/5 · Good', 4: '4/5 · Very Good', 5: '5/5 · Excellent' };
+        $('#iaq-crs-fb-rating-text').text(labels[val] || (val + '/5'));
+    });
+
+    $(document).on('submit', '#iaq-crs-fb-form', function (e) {
+        e.preventDefault();
+        if (typeof iaqCoursesFront === 'undefined' || !iaqCoursesFront.feedbackNonce) {
+            return;
+        }
+        var $form = $(this);
+        var $btn = $('#iaq-crs-fb-submit');
+        var $msg = $('#iaq-crs-fb-msg');
+        var courseId = parseInt($form.data('course-id'), 10) || 0;
+        var rating = parseInt($('#iaq-crs-fb-rating').val(), 10) || 0;
+        var comment = ($('#iaq-crs-fb-comment').val() || '').trim();
+
+        $msg.removeClass('is-error is-success');
+        if (rating < 1 || rating > 5) {
+            $msg.addClass('is-error').text('Please select a star rating first.');
+            return;
+        }
+        if (comment.length < 5) {
+            $msg.addClass('is-error').text('Please write at least 5 characters of feedback.');
+            return;
+        }
+
+        $btn.prop('disabled', true);
+        $msg.text('Submitting...');
+
+        $.post(iaqCoursesFront.ajaxUrl, {
+            action: 'iaq_submit_course_feedback',
+            nonce: iaqCoursesFront.feedbackNonce,
+            course_id: courseId,
+            rating: rating,
+            comment: comment
+        }).done(function (res) {
+            if (!res || !res.success || !res.data) {
+                $msg.addClass('is-error').text((res && res.data && res.data.message) ? res.data.message : 'Could not submit feedback.');
+                return;
+            }
+            $msg.addClass('is-success').text(res.data.message || 'Thank you for your feedback!');
+            $btn.text('Update Feedback');
+            $('#iaq-crs-fb-avg-num').text(Number(res.data.average || 0).toFixed(1));
+            $('#iaq-crs-fb-avg-count').text('(' + (res.data.count || 0) + ')');
+            $('.iaq-crs-fb-tab-count').text(res.data.count || 0);
+
+            if (Array.isArray(res.data.items) && res.data.items.length) {
+                var html = '';
+                res.data.items.slice(0, 10).forEach(function (fb) {
+                    var nm = fb.name || 'Student';
+                    var init = nm.charAt(0).toUpperCase();
+                    var rt = Math.max(1, Math.min(5, parseInt(fb.rating, 10) || 5));
+                    var stars = '★'.repeat(rt) + '<span class="is-dim">' + '★'.repeat(5 - rt) + '</span>';
+                    html += '<div class="iaq-crs-fb-item">' +
+                        '<div class="iaq-crs-fb-item-top">' +
+                        '<div class="iaq-crs-fb-author">' +
+                        '<span class="iaq-crs-fb-avatar">' + iaqEscHtml(init) + '</span>' +
+                        '<div><strong class="iaq-crs-fb-name">' + iaqEscHtml(nm) + '</strong>' +
+                        (fb.date ? '<span class="iaq-crs-fb-date">' + iaqEscHtml(fb.date) + '</span>' : '') +
+                        '</div></div>' +
+                        '<div class="iaq-crs-fb-item-stars">' + stars + '</div>' +
+                        '</div>' +
+                        '<p class="iaq-crs-fb-text">' + iaqEscHtml(fb.comment || '') + '</p>' +
+                        '</div>';
+                });
+                $('#iaq-crs-fb-list').html(html);
+            }
+        }).fail(function () {
+            $msg.addClass('is-error').text('Network error while submitting feedback. Please try again.');
+        }).always(function () {
+            $btn.prop('disabled', false);
+        });
+    });
+
     // Display Mode sync for standalone [iaq_courses] pages when quiz-engine.js is not loaded.
     function syncCourseDisplayMode(mode) {
         var m = (mode === 'study' || mode === 'dark') ? mode : 'light';

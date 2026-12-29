@@ -164,6 +164,18 @@ elseif ( 'course' === $view && ! empty( $course ) ) :
 	$done_topics     = (int) ( $stats['completed_topics'] ?? 0 );
 	$prog_pct        = (int) ( $stats['progress_pct'] ?? 0 );
 	$has_multi_sem   = count( $semesters ) > 1 || ( 1 === count( $semesters ) && 'Main Curriculum' !== $semesters[0]->title );
+	$fb_summary      = method_exists( 'IAQ_Courses_Frontend', 'get_course_feedback' )
+		? IAQ_Courses_Frontend::get_course_feedback( (int) $course->id )
+		: array( 'items' => array(), 'count' => 0, 'average' => 0 );
+	$user_fb         = null;
+	if ( $user_id > 0 && ! empty( $fb_summary['items'] ) ) {
+		foreach ( $fb_summary['items'] as $fb_item ) {
+			if ( (int) ( $fb_item['user_id'] ?? 0 ) === (int) $user_id ) {
+				$user_fb = $fb_item;
+				break;
+			}
+		}
+	}
 	?>
 	<div class="iaq-crs-breadcrumbs">
 		<a href="<?php echo esc_url( IAQ_Courses::get_url( 'catalog' ) ); ?>">&larr; <?php esc_html_e( 'All Courses', 'indianagri-quiz-engine' ); ?></a>
@@ -250,6 +262,11 @@ elseif ( 'course' === $view && ! empty( $course ) ) :
 					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
 					<?php esc_html_e( 'Course Content', 'indianagri-quiz-engine' ); ?>
 					<span class="iaq-crs-ov-tab-count"><?php echo esc_html( $total_topics ); ?></span>
+				</button>
+				<button type="button" class="iaq-crs-ov-tab" data-target="#iaq-crs-feedback-section">
+					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+					<?php esc_html_e( 'Feedback', 'indianagri-quiz-engine' ); ?>
+					<span class="iaq-crs-ov-tab-count iaq-crs-fb-tab-count"><?php echo esc_html( (int) $fb_summary['count'] ); ?></span>
 				</button>
 			</div>
 
@@ -404,6 +421,87 @@ elseif ( 'course' === $view && ! empty( $course ) ) :
 					<?php endforeach; ?>
 				<?php endif; ?>
 			</div>
+
+			<!-- Student Feedback & Reviews Card -->
+			<section class="iaq-crs-ov-card iaq-crs-fb-card" id="iaq-crs-feedback-section">
+				<div class="iaq-crs-fb-head">
+					<div class="iaq-crs-ov-section-head" style="margin-bottom:0;">
+						<span class="iaq-crs-ov-section-icon">
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+						</span>
+						<div>
+							<h3><?php esc_html_e( 'Student Feedback & Reviews', 'indianagri-quiz-engine' ); ?></h3>
+							<p class="iaq-crs-fb-subtitle"><?php esc_html_e( 'Share your thoughts, suggestions, or report any error in this course.', 'indianagri-quiz-engine' ); ?></p>
+						</div>
+					</div>
+					<div class="iaq-crs-fb-avg-badge" id="iaq-crs-fb-avg-badge">
+						<span class="iaq-crs-fb-avg-star">&#9733;</span>
+						<strong id="iaq-crs-fb-avg-num"><?php echo $fb_summary['count'] > 0 ? esc_html( number_format( (float) $fb_summary['average'], 1 ) ) : '—'; ?></strong>
+						<span id="iaq-crs-fb-avg-count">(<?php echo esc_html( (int) $fb_summary['count'] ); ?>)</span>
+					</div>
+				</div>
+
+				<?php if ( $user_id > 0 ) :
+					$init_rating  = $user_fb ? (int) ( $user_fb['rating'] ?? 0 ) : 0;
+					$init_comment = $user_fb ? (string) ( $user_fb['comment'] ?? '' ) : '';
+				?>
+					<form class="iaq-crs-fb-form" id="iaq-crs-fb-form" data-course-id="<?php echo esc_attr( $course->id ); ?>">
+						<div class="iaq-crs-fb-rating-row">
+							<span class="iaq-crs-fb-lbl"><?php esc_html_e( 'Your Rating', 'indianagri-quiz-engine' ); ?></span>
+							<div class="iaq-crs-fb-stars" role="radiogroup" aria-label="<?php esc_attr_e( 'Rate this course', 'indianagri-quiz-engine' ); ?>">
+								<?php for ( $st = 1; $st <= 5; $st++ ) : ?>
+									<button type="button" class="iaq-crs-fb-star <?php echo $st <= $init_rating ? 'is-active' : ''; ?>" data-value="<?php echo esc_attr( $st ); ?>" aria-label="<?php printf( esc_attr__( '%d out of 5 stars', 'indianagri-quiz-engine' ), $st ); ?>">&#9733;</button>
+								<?php endfor; ?>
+							</div>
+							<span class="iaq-crs-fb-rating-text" id="iaq-crs-fb-rating-text"><?php echo $init_rating > 0 ? esc_html( $init_rating . '/5' ) : esc_html__( 'Select stars', 'indianagri-quiz-engine' ); ?></span>
+							<input type="hidden" name="rating" id="iaq-crs-fb-rating" value="<?php echo esc_attr( $init_rating ); ?>">
+						</div>
+
+						<textarea name="comment" id="iaq-crs-fb-comment" class="iaq-crs-fb-textarea" rows="3" maxlength="1000" placeholder="<?php esc_attr_e( 'Write your feedback about the course content, notes, or syllabus...', 'indianagri-quiz-engine' ); ?>"><?php echo esc_textarea( $init_comment ); ?></textarea>
+
+						<div class="iaq-crs-fb-actions">
+							<span class="iaq-crs-fb-msg" id="iaq-crs-fb-msg" role="status" aria-live="polite"></span>
+							<button type="submit" class="iaq-crs-btn iaq-crs-btn-primary iaq-crs-fb-submit" id="iaq-crs-fb-submit">
+								<?php echo $user_fb ? esc_html__( 'Update Feedback', 'indianagri-quiz-engine' ) : esc_html__( 'Submit Feedback', 'indianagri-quiz-engine' ); ?>
+							</button>
+						</div>
+					</form>
+				<?php else : ?>
+					<div class="iaq-crs-fb-login-note">
+						<?php esc_html_e( 'Please sign in to submit your rating and feedback for this course.', 'indianagri-quiz-engine' ); ?>
+					</div>
+				<?php endif; ?>
+
+				<div class="iaq-crs-fb-list" id="iaq-crs-fb-list">
+					<?php if ( empty( $fb_summary['items'] ) ) : ?>
+						<div class="iaq-crs-fb-empty"><?php esc_html_e( 'No reviews yet. Be the first student to share feedback!', 'indianagri-quiz-engine' ); ?></div>
+					<?php else : ?>
+						<?php foreach ( array_slice( $fb_summary['items'], 0, 10 ) as $fb ) :
+							$fb_name   = ! empty( $fb['name'] ) ? $fb['name'] : __( 'Student', 'indianagri-quiz-engine' );
+							$fb_rating = max( 1, min( 5, (int) ( $fb['rating'] ?? 5 ) ) );
+							$fb_date   = ! empty( $fb['date'] ) ? $fb['date'] : ( ! empty( $fb['time'] ) ? wp_date( 'M j, Y', (int) $fb['time'] ) : '' );
+						?>
+							<div class="iaq-crs-fb-item">
+								<div class="iaq-crs-fb-item-top">
+									<div class="iaq-crs-fb-author">
+										<span class="iaq-crs-fb-avatar"><?php echo esc_html( strtoupper( substr( $fb_name, 0, 1 ) ) ); ?></span>
+										<div>
+											<strong class="iaq-crs-fb-name"><?php echo esc_html( $fb_name ); ?></strong>
+											<?php if ( $fb_date ) : ?>
+												<span class="iaq-crs-fb-date"><?php echo esc_html( $fb_date ); ?></span>
+											<?php endif; ?>
+										</div>
+									</div>
+									<div class="iaq-crs-fb-item-stars" aria-label="<?php printf( esc_attr__( '%d out of 5 stars', 'indianagri-quiz-engine' ), $fb_rating ); ?>">
+										<?php echo str_repeat( '&#9733;', $fb_rating ); ?><span class="is-dim"><?php echo str_repeat( '&#9733;', 5 - $fb_rating ); ?></span>
+									</div>
+								</div>
+								<p class="iaq-crs-fb-text"><?php echo esc_html( $fb['comment'] ?? '' ); ?></p>
+							</div>
+						<?php endforeach; ?>
+					<?php endif; ?>
+				</div>
+			</section>
 		</div>
 
 		<!-- Right Sticky Sidebar (Course Progress Card + Metadata + Instructor Box) -->

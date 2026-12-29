@@ -19,6 +19,7 @@ class IAQ_Courses_Frontend {
 		add_shortcode( 'iaq_courses', array( __CLASS__, 'render_courses_shortcode' ) );
 		add_action( 'wp_ajax_iaq_toggle_course_topic_complete', array( __CLASS__, 'ajax_toggle_topic_complete' ) );
 		add_action( 'wp_ajax_iaq_toggle_chapter_bookmark', array( __CLASS__, 'ajax_toggle_chapter_bookmark' ) );
+		add_action( 'wp_ajax_iaq_submit_course_feedback', array( __CLASS__, 'ajax_submit_course_feedback' ) );
 		if ( class_exists( 'IAQ_Courses_Admin' ) ) {
 			add_filter( 'safe_style_css', array( 'IAQ_Courses_Admin', 'allow_rich_course_styles' ) );
 		}
@@ -49,8 +50,9 @@ class IAQ_Courses_Frontend {
 					'iaq-courses-frontend',
 					'iaqCoursesFront',
 					array(
-						'ajaxUrl' => admin_url( 'admin-ajax.php' ),
-						'nonce'   => function_exists( 'wp_create_nonce' ) ? wp_create_nonce( 'iaq_courses_progress_nonce' ) : '',
+						'ajaxUrl'       => admin_url( 'admin-ajax.php' ),
+						'nonce'         => function_exists( 'wp_create_nonce' ) ? wp_create_nonce( 'iaq_courses_progress_nonce' ) : '',
+						'feedbackNonce' => function_exists( 'wp_create_nonce' ) ? wp_create_nonce( 'iaq_course_feedback_nonce' ) : '',
 					)
 				);
 			}
@@ -206,5 +208,114 @@ class IAQ_Courses_Frontend {
 
 		$is_bm = IAQ_Courses::toggle_chapter_bookmark( $user_id, $topic_id );
 		wp_send_json_success( array( 'is_bookmarked' => $is_bm ) );
+	}
+
+	/**
+	 * Fetch sanitized course feedback entries stored in wp_options.
+	 *
+	 * @param int $course_id Course ID.
+	 * @return array { items, count, average }
+	 */
+	public static function get_course_feedback( $course_id ) {
+		$course_id = absint( $course_id );
+		$raw       = $course_id > 0 ? get_option( 'iaq_course_feedback_' . $course_id, array() ) : array();
+		if ( ! is_array( $raw ) ) {
+			$raw = array();
+		}
+		// Sort newest first.
+		usort(
+			$raw,
+			function ( $a, $b ) {
+				return (int) ( $b['time'] ?? 0 ) - (int) ( $a['time'] ?? 0 );
+			}
+		);
+		$count = count( $raw );
+		$sum   = 0;
+		foreach ( $raw as $item ) {
+			$sum += max( 1, min( 5, (int) ( $item['rating'] ?? 5 ) ) );
+		}
+		$avg = $count > 0 ? round( $sum / $count, 1 ) : 0;
+
+		return array(
+			'items'   => $raw,
+			'count'   => $count,
+			'average' => $avg,
+		);
+	}
+
+	/**
+	 * AJAX endpoint for submitting or updating student feedback on a course overview page.
+	 */
+	public static function ajax_submit_course_feedback() {
+		check_ajax_referer( 'iaq_course_feedback_nonce', 'nonce' );
+
+		$user_id = get_current_user_id();
+		if ( ! $user_id ) {
+			wp_send_json_error( array( 'message' => __( 'Please sign in to submit feedback.', 'indianagri-quiz-engine' ) ), 401 );
+		}
+
+		$course_id = isset( $_POST['course_id'] ) ? absint( $_POST['course_id'] ) : 0;
+		$rating    = isset( $_POST['rating'] ) ? max( 1, min( 5, absint( $_POST['rating'] ) ) ) : 0;
+		$comment   = isset( $_POST['comment'] ) ? sanitize_textarea_field( wp_unslash( $_POST['comment'] ) ) : '';
+
+		if ( ! $course_id || ! IAQ_Courses::get_course( $course_id ) ) {
+			wp_send_json_error( array( 'message' => __( 'Invalid course.', 'indianagri-quiz-engine' ) ), 400 );
+		}
+		if ( $rating < 1 || $rating > 5 ) {
+			wp_send_json_error( array( 'message' => __( 'Please select a star rating (1 to 5).', 'indianagri-quiz-engine' ) ), 400 );
+		}
+		if ( strlen( $comment ) < 5 ) {
+			wp_send_json_error( array( 'message' => __( 'Please write a short feedback message (at least 5 characters).', 'indianagri-quiz-engine' ) ), 400 );
+		}
+		if ( strlen( $comment ) > 1000 ) {
+			$comment = substr( $comment, 0, 1000 );
+		}
+
+		$user      = wp_get_current_user();
+		$name      = ! empty( $user->display_name ) ? sanitize_text_field( $user->display_name ) : __( 'Student', 'indianagri-quiz-engine' );
+		$opt_key   = 'iaq_course_feedback_' . $course_id;
+		$existing  = get_option( $opt_key, array() );
+		if ( ! is_array( $existing ) ) {
+			$existing = array();
+		}
+
+		$entry = array(
+			'user_id' => $user_id,
+			'name'    => $name,
+			'rating'  => $rating,
+			'comment' => $comment,
+			'time'    => time(),
+			'date'    => wp_date( 'M j, Y' ),
+		);
+
+		$updated = false;
+		foreach ( $existing as $idx => $item ) {
+			if ( (int) ( $item['user_id'] ?? 0 ) === $user_id ) {
+				$existing[ $idx ] = $entry;
+				$updated          = true;
+				break;
+			}
+		}
+		if ( ! $updated ) {
+			array_unshift( $existing, $entry );
+		}
+		if ( count( $existing ) > 100 ) {
+			$existing = array_slice( $existing, 0, 100 );
+		}
+
+		update_option( $opt_key, $existing, false );
+		$summary = self::get_course_feedback( $course_id );
+
+		wp_send_json_success(
+			array(
+				'message' => $updated
+					? __( 'Your feedback has been updated. Thank you!', 'indianagri-quiz-engine' )
+					: __( 'Thank you for your valuable feedback!', 'indianagri-quiz-engine' ),
+				'entry'   => $entry,
+				'count'   => $summary['count'],
+				'average' => $summary['average'],
+				'items'   => $summary['items'],
+			)
+		);
 	}
 }
