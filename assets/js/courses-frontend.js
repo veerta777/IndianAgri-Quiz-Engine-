@@ -26,13 +26,14 @@
         }
     });
 
-    // About Course "Read Full Overview / Show Less" toggle.
+    // About Course "Show More Details / Show Less" toggle (smooth expand + scroll-back).
     $(document).on('click', '.iaq-crs-show-more-btn', function (e) {
         e.preventDefault();
         var $btn = $(this);
-        var $box = $btn.closest('.iaq-crs-about-box').find('.iaq-crs-about-clamp').first();
+        var $card = $btn.closest('.iaq-crs-about-box');
+        var $box = $card.find('.iaq-crs-about-clamp').first();
         if (!$box.length) {
-            $box = $btn.siblings('.iaq-crs-about-clamp').first();
+            $box = $('#iaq-crs-about-body');
         }
         if (!$box.length) {
             return;
@@ -41,11 +42,19 @@
         $box.toggleClass('is-clamped', !wasClamped);
         $btn.toggleClass('is-expanded', wasClamped);
         $btn.attr('aria-expanded', wasClamped ? 'true' : 'false');
+        var moreLbl = $btn.data('more-label') || 'Show More Details';
+        var lessLbl = $btn.data('less-label') || 'Show Less';
         var $label = $btn.find('.iaq-crs-sm-label');
         if ($label.length) {
-            $label.text(wasClamped ? 'Show Less' : 'Read Full Overview');
+            $label.text(wasClamped ? lessLbl : moreLbl);
         } else {
-            $btn.text(wasClamped ? '− Show Less' : 'Read Full Overview');
+            $btn.text(wasClamped ? lessLbl : moreLbl);
+        }
+        if (!wasClamped && $card.length) {
+            var top = $card.offset().top - 24;
+            if ($(window).scrollTop() > top) {
+                $('html, body').animate({ scrollTop: top }, 220);
+            }
         }
     });
 

@@ -847,9 +847,66 @@
 }
 
 .iaq-crs-about-clamp.is-clamped {
-    max-height: 560px;
+    max-height: 310px;
     overflow: hidden;
     position: relative;
+}
+
+.iaq-crs-info-premium {
+    position: relative;
+    overflow: hidden;
+    border-top: 3px solid #08783f !important;
+    box-shadow: 0 8px 26px rgba(15, 23, 42, 0.05) !important;
+}
+
+.iaq-crs-info-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    margin-bottom: 16px;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+.iaq-crs-info-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%);
+    color: #065f31;
+}
+
+.iaq-crs-info-sub {
+    display: block;
+    font-size: 12.5px;
+    color: #64748b;
+    margin-top: 2px;
+}
+
+.iaq-crs-info-read-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: #f0fdf4;
+    border: 1px solid #bbf7d0;
+    color: #08783f;
+    font-size: 12px;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.iaq-crs-about-clamp tbody tr:hover td {
+    background: #ecfdf5 !important;
+}
+
+.iaq-crs-about-clamp tbody td:last-child {
+    font-weight: 700;
+    color: #065f31 !important;
+    white-space: nowrap;
 }
 
 .iaq-crs-about-clamp.is-clamped::after {
@@ -2105,6 +2162,17 @@ html[data-iaq-display-mode="study"] .iaq-crs-about-clamp td {
     border-bottom-color: #ede4cd !important;
     color: #292524 !important;
 }
+html[data-iaq-display-mode="study"] .iaq-crs-info-head {
+    border-bottom-color: #e5dac2 !important;
+}
+html[data-iaq-display-mode="study"] .iaq-crs-info-read-pill {
+    background: #eef7ea !important;
+    border-color: #c7dfbf !important;
+    color: #065f31 !important;
+}
+html[data-iaq-display-mode="study"] .iaq-crs-about-clamp tbody tr:hover td {
+    background: #eef5e9 !important;
+}
 
 html[data-iaq-display-mode="dark"] .iaq-crs-ov-hero-card {
     background: linear-gradient(135deg, #0f291e 0%, #1e293b 58%, #0f172a 100%) !important;
@@ -2226,6 +2294,26 @@ html[data-iaq-display-mode="dark"] .iaq-crs-about-clamp td {
 html[data-iaq-display-mode="dark"] .iaq-crs-about-clamp h2,
 html[data-iaq-display-mode="dark"] .iaq-crs-about-clamp h3,
 html[data-iaq-display-mode="dark"] .iaq-crs-about-clamp h4 {
+    color: #4ade80 !important;
+}
+html[data-iaq-display-mode="dark"] .iaq-crs-info-premium {
+    border-top-color: #22c55e !important;
+}
+html[data-iaq-display-mode="dark"] .iaq-crs-info-head {
+    border-bottom-color: #334155 !important;
+}
+html[data-iaq-display-mode="dark"] .iaq-crs-info-sub {
+    color: #94a3b8 !important;
+}
+html[data-iaq-display-mode="dark"] .iaq-crs-info-read-pill {
+    background: rgba(34, 197, 94, 0.14) !important;
+    border-color: #1e3a2f !important;
+    color: #4ade80 !important;
+}
+html[data-iaq-display-mode="dark"] .iaq-crs-about-clamp tbody tr:hover td {
+    background: #1e293b !important;
+}
+html[data-iaq-display-mode="dark"] .iaq-crs-about-clamp tbody td:last-child {
     color: #4ade80 !important;
 }
 html[data-iaq-display-mode="dark"] .iaq-crs-badge-outline {

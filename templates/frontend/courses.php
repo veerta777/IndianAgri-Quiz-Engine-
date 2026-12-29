@@ -271,24 +271,38 @@ elseif ( 'course' === $view && ! empty( $course ) ) :
 			</div>
 
 			<?php if ( ! empty( $course->description ) || ! empty( $objectives ) ) : ?>
-				<div class="iaq-crs-about-box iaq-crs-ov-card" id="iaq-crs-about-section">
+				<div class="iaq-crs-about-box iaq-crs-ov-card iaq-crs-info-premium" id="iaq-crs-about-section">
 					<?php if ( ! empty( $course->description ) ) :
-						$desc_plain = wp_strip_all_tags( $course->description );
-						$is_long    = strlen( $desc_plain ) > 1800;
+						$desc_plain  = wp_strip_all_tags( $course->description );
+						$word_count  = str_word_count( $desc_plain );
+						$read_mins   = max( 1, (int) ceil( $word_count / 180 ) );
+						$has_rich    = (bool) preg_match( '/<(table|ul|ol|h[2-4])\b/i', $course->description );
+						$is_long     = ( strlen( $desc_plain ) > 420 ) || $has_rich;
 					?>
-						<div class="iaq-crs-ov-section-head">
-							<span class="iaq-crs-ov-section-icon">
-								<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+						<div class="iaq-crs-info-head">
+							<div class="iaq-crs-ov-section-head" style="margin-bottom:0;">
+								<span class="iaq-crs-ov-section-icon iaq-crs-info-icon">
+									<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+								</span>
+								<div>
+									<h3><?php esc_html_e( 'Course Info & Overview', 'indianagri-quiz-engine' ); ?></h3>
+									<span class="iaq-crs-info-sub"><?php esc_html_e( 'Complete syllabus highlights, structure & study guidance', 'indianagri-quiz-engine' ); ?></span>
+								</div>
+							</div>
+							<span class="iaq-crs-info-read-pill">
+								<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+								<?php printf( esc_html__( '%d min read', 'indianagri-quiz-engine' ), $read_mins ); ?>
 							</span>
-							<h3><?php esc_html_e( 'About This Course', 'indianagri-quiz-engine' ); ?></h3>
 						</div>
+
 						<div class="iaq-crs-sub iaq-crs-about-clamp <?php echo $is_long ? 'is-clamped' : ''; ?>" id="iaq-crs-about-body">
 							<?php echo wp_kses_post( wpautop( $course->description ) ); ?>
 						</div>
+
 						<?php if ( $is_long ) : ?>
 							<div class="iaq-crs-show-more-wrap">
-								<button type="button" class="iaq-crs-show-more-btn" aria-expanded="false" aria-controls="iaq-crs-about-body">
-									<span class="iaq-crs-sm-label"><?php esc_html_e( 'Read Full Overview', 'indianagri-quiz-engine' ); ?></span>
+								<button type="button" class="iaq-crs-show-more-btn" id="iaq-crs-show-more-btn" data-iaq-about-toggle="1" aria-expanded="false" aria-controls="iaq-crs-about-body" data-more-label="<?php esc_attr_e( 'Show More Details', 'indianagri-quiz-engine' ); ?>" data-less-label="<?php esc_attr_e( 'Show Less', 'indianagri-quiz-engine' ); ?>">
+									<span class="iaq-crs-sm-label"><?php esc_html_e( 'Show More Details', 'indianagri-quiz-engine' ); ?></span>
 									<svg class="iaq-crs-sm-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
 								</button>
 							</div>
