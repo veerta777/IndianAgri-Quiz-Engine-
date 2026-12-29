@@ -26,7 +26,8 @@ $available_years = IAQ_PYQ::get_available_years();
 
 	<!-- Header Banner & Breadcrumbs -->
 	<div class="iaq-mt-banner" style="background: linear-gradient(135deg, #1e1b4b 0%, #2e1065 50%, #4338ca 100%);">
-		<div class="iaq-mt-breadcrumbs">
+		<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+			<div class="iaq-mt-breadcrumbs">
 			<a href="<?php echo esc_url( $page_url() ); ?>" class="iaq-mt-bc-item">
 				<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:4px;"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> <?php esc_html_e( 'Previous Year Papers (PYQ)', 'indianagri-quiz-engine' ); ?>
 			</a>
@@ -54,6 +55,12 @@ $available_years = IAQ_PYQ::get_available_years();
 				<span class="iaq-mt-bc-sep">&rsaquo;</span>
 				<span class="iaq-mt-bc-current"><?php echo esc_html( $vacancy->title ); ?></span>
 			<?php endif; ?>
+			</div>
+			<?php
+			if ( class_exists( 'IAQ_Frontend' ) && method_exists( 'IAQ_Frontend', 'render_display_mode_switcher' ) ) {
+				echo IAQ_Frontend::render_display_mode_switcher();
+			}
+			?>
 		</div>
 
 		<div class="iaq-mt-header-main">

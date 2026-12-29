@@ -14508,8 +14508,14 @@ html[data-iaq-display-mode="study"] .iaq-student-portal,
 html[data-iaq-display-mode="study"] .iaq-dash-main,
 html[data-iaq-display-mode="study"] .iaq-portal-wrapper,
 html[data-iaq-display-mode="study"] .iaq-ps-wrapper,
+html[data-iaq-display-mode="study"] .iaq-ps-container,
+html[data-iaq-display-mode="study"] .iaq-ps-module-wrap,
 html[data-iaq-display-mode="study"] .iaq-mt-wrapper,
-html[data-iaq-display-mode="study"] .iaq-pyq-wrapper {
+html[data-iaq-display-mode="study"] .iaq-pyq-wrapper,
+html[data-iaq-display-mode="study"] .iaq-mock-module-wrap,
+html[data-iaq-display-mode="study"] .iaq-pyq-module-wrap,
+html[data-iaq-display-mode="study"] .iaq-quiz-container,
+html[data-iaq-display-mode="study"] .iaq-exam-workspace {
 	background-color: #fbf6ea !important;
 	color: #292524 !important;
 }
@@ -14520,6 +14526,15 @@ html[data-iaq-display-mode="study"] .iaq-sd-hero-card,
 html[data-iaq-display-mode="study"] .iaq-sd-stat-tile,
 html[data-iaq-display-mode="study"] .iaq-sd-pathway-card,
 html[data-iaq-display-mode="study"] .iaq-folder-card,
+html[data-iaq-display-mode="study"] .iaq-folder-header,
+html[data-iaq-display-mode="study"] .iaq-folder-body,
+html[data-iaq-display-mode="study"] .iaq-item-row,
+html[data-iaq-display-mode="study"] .iaq-mock-card,
+html[data-iaq-display-mode="study"] .iaq-ps-set-card,
+html[data-iaq-display-mode="study"] .iaq-ps-progress-bar-card,
+html[data-iaq-display-mode="study"] .iaq-ps-controls-row,
+html[data-iaq-display-mode="study"] .iaq-ps-landing-header-card,
+html[data-iaq-display-mode="study"] .iaq-ps-pathway-tile,
 html[data-iaq-display-mode="study"] .iaq-quiz-card,
 html[data-iaq-display-mode="study"] .iaq-ps-book-hero-card,
 html[data-iaq-display-mode="study"] .iaq-ps-catalog-card,
@@ -14527,9 +14542,24 @@ html[data-iaq-display-mode="study"] .iaq-ps-chapter-card,
 html[data-iaq-display-mode="study"] .iaq-mt-category-card,
 html[data-iaq-display-mode="study"] .iaq-mt-cat-card,
 html[data-iaq-display-mode="study"] .iaq-mt-exam-card,
+html[data-iaq-display-mode="study"] .iaq-mt-subject-card,
+html[data-iaq-display-mode="study"] .iaq-mt-subexam-card,
+html[data-iaq-display-mode="study"] .iaq-mt-state-card,
+html[data-iaq-display-mode="study"] .iaq-mt-search-bar,
+html[data-iaq-display-mode="study"] .iaq-mt-empty-state,
 html[data-iaq-display-mode="study"] .iaq-ps-section-banner,
-html[data-iaq-display-mode="study"] .iaq-ps-catalog-card {
+html[data-iaq-display-mode="study"] .iaq-scorecard-card,
+html[data-iaq-display-mode="study"] .iaq-review-card,
+html[data-iaq-display-mode="study"] .iaq-explanation-box {
 	background-color: #fffdf7 !important;
+	border-color: #e5dac2 !important;
+	color: #292524 !important;
+}
+
+html[data-iaq-display-mode="study"] .iaq-ps-filter-pill:not(.is-active),
+html[data-iaq-display-mode="study"] .iaq-ps-live-search-input,
+html[data-iaq-display-mode="study"] .iaq-mt-search-input {
+	background-color: #fbf6ea !important;
 	border-color: #e5dac2 !important;
 	color: #292524 !important;
 }
@@ -14567,8 +14597,14 @@ html[data-iaq-display-mode="dark"] .iaq-student-portal,
 html[data-iaq-display-mode="dark"] .iaq-dash-main,
 html[data-iaq-display-mode="dark"] .iaq-portal-wrapper,
 html[data-iaq-display-mode="dark"] .iaq-ps-wrapper,
+html[data-iaq-display-mode="dark"] .iaq-ps-container,
+html[data-iaq-display-mode="dark"] .iaq-ps-module-wrap,
 html[data-iaq-display-mode="dark"] .iaq-mt-wrapper,
-html[data-iaq-display-mode="dark"] .iaq-pyq-wrapper {
+html[data-iaq-display-mode="dark"] .iaq-pyq-wrapper,
+html[data-iaq-display-mode="dark"] .iaq-mock-module-wrap,
+html[data-iaq-display-mode="dark"] .iaq-pyq-module-wrap,
+html[data-iaq-display-mode="dark"] .iaq-quiz-container,
+html[data-iaq-display-mode="dark"] .iaq-exam-workspace {
 	background-color: #0f172a !important;
 	color: #f1f5f9 !important;
 }
@@ -14579,6 +14615,15 @@ html[data-iaq-display-mode="dark"] .iaq-sd-hero-card,
 html[data-iaq-display-mode="dark"] .iaq-sd-stat-tile,
 html[data-iaq-display-mode="dark"] .iaq-sd-pathway-card,
 html[data-iaq-display-mode="dark"] .iaq-folder-card,
+html[data-iaq-display-mode="dark"] .iaq-folder-header,
+html[data-iaq-display-mode="dark"] .iaq-folder-body,
+html[data-iaq-display-mode="dark"] .iaq-item-row,
+html[data-iaq-display-mode="dark"] .iaq-mock-card,
+html[data-iaq-display-mode="dark"] .iaq-ps-set-card,
+html[data-iaq-display-mode="dark"] .iaq-ps-progress-bar-card,
+html[data-iaq-display-mode="dark"] .iaq-ps-controls-row,
+html[data-iaq-display-mode="dark"] .iaq-ps-landing-header-card,
+html[data-iaq-display-mode="dark"] .iaq-ps-pathway-tile,
 html[data-iaq-display-mode="dark"] .iaq-quiz-card,
 html[data-iaq-display-mode="dark"] .iaq-ps-book-hero-card,
 html[data-iaq-display-mode="dark"] .iaq-ps-section-banner,
@@ -14587,16 +14632,30 @@ html[data-iaq-display-mode="dark"] .iaq-ps-chapter-card,
 html[data-iaq-display-mode="dark"] .iaq-mt-category-card,
 html[data-iaq-display-mode="dark"] .iaq-mt-cat-card,
 html[data-iaq-display-mode="dark"] .iaq-mt-exam-card,
+html[data-iaq-display-mode="dark"] .iaq-mt-subject-card,
+html[data-iaq-display-mode="dark"] .iaq-mt-subexam-card,
+html[data-iaq-display-mode="dark"] .iaq-mt-state-card,
+html[data-iaq-display-mode="dark"] .iaq-mt-search-bar,
+html[data-iaq-display-mode="dark"] .iaq-mt-empty-state,
 html[data-iaq-display-mode="dark"] .iaq-question-card,
 html[data-iaq-display-mode="dark"] .iaq-exam-palette,
 html[data-iaq-display-mode="dark"] .iaq-question-meta-bar,
 html[data-iaq-display-mode="dark"] .iaq-plan-card,
-html[data-iaq-display-mode="dark"] .iaq-selectable-plan-card {
+html[data-iaq-display-mode="dark"] .iaq-selectable-plan-card,
+html[data-iaq-display-mode="dark"] .iaq-scorecard-card,
+html[data-iaq-display-mode="dark"] .iaq-review-card,
+html[data-iaq-display-mode="dark"] .iaq-explanation-box {
 	background-color: #1e293b !important;
 	border-color: #334155 !important;
 	color: #f1f5f9 !important;
 }
 
+html[data-iaq-display-mode="dark"] .iaq-folder-title,
+html[data-iaq-display-mode="dark"] .iaq-item-title,
+html[data-iaq-display-mode="dark"] .iaq-mt-section-header h2,
+html[data-iaq-display-mode="dark"] .iaq-mt-state-name,
+html[data-iaq-display-mode="dark"] .iaq-ps-progress-label,
+html[data-iaq-display-mode="dark"] .iaq-ps-progress-fraction,
 html[data-iaq-display-mode="dark"] .iaq-portal-card h1,
 html[data-iaq-display-mode="dark"] .iaq-portal-card h2,
 html[data-iaq-display-mode="dark"] .iaq-portal-card h3,
@@ -14612,7 +14671,14 @@ html[data-iaq-display-mode="dark"] .iaq-question-text {
 	color: #f8fafc !important;
 }
 
-html[data-iaq-display-mode="dark"] .iaq-sd-stat-lbl,
+html[data-iaq-display-mode="dark"] .iaq-ps-filter-pill:not(.is-active) {
+	background-color: #0f172a !important;
+	border-color: #334155 !important;
+	color: #cbd5e1 !important;
+}
+
+html[data-iaq-display-mode="dark"] .iaq-mt-section-header p,
+html[data-iaq-display-mode="dark"] .iaq-mt-sub-desc,
 html[data-iaq-display-mode="dark"] .iaq-sd-section-sub,
 html[data-iaq-display-mode="dark"] .iaq-sd-pathway-desc,
 html[data-iaq-display-mode="dark"] .iaq-side-link,

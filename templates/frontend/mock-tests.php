@@ -92,7 +92,8 @@ $render_mt_folder_cards = function( $items, $default_folder_title ) {
 
 	<!-- Header Banner & Breadcrumbs -->
 	<div class="iaq-mt-banner">
-		<div class="iaq-mt-breadcrumbs">
+		<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+			<div class="iaq-mt-breadcrumbs">
 			<a href="<?php echo esc_url( $page_url() ); ?>" class="iaq-mt-bc-item">
 				<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;margin-right:4px;"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg> <?php esc_html_e( 'Mock Tests', 'indianagri-quiz-engine' ); ?>
 			</a>
@@ -135,6 +136,12 @@ $render_mt_folder_cards = function( $items, $default_folder_title ) {
 				<span class="iaq-mt-bc-sep">&rsaquo;</span>
 				<span class="iaq-mt-bc-current"><?php echo esc_html( $series->title ); ?></span>
 			<?php endif; ?>
+			</div>
+			<?php
+			if ( class_exists( 'IAQ_Frontend' ) && method_exists( 'IAQ_Frontend', 'render_display_mode_switcher' ) ) {
+				echo IAQ_Frontend::render_display_mode_switcher();
+			}
+			?>
 		</div>
 
 		<div class="iaq-mt-header-main">

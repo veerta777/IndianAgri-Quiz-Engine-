@@ -719,10 +719,10 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> with WidgetsBin
                 child: Container(
                   height: 46,
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                    color: AppColors.surfaceOf(context),
                     borderRadius: BorderRadius.circular(24),
                     border: Border.all(
-                      color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1),
+                      color: AppColors.borderOf(context),
                     ),
                   ),
                   child: TextField(
@@ -904,10 +904,10 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> with WidgetsBin
     return Container(
       margin: const EdgeInsets.only(bottom: 20),
       decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        color: AppColors.surfaceOf(context),
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+          color: AppColors.borderOf(context),
         ),
         boxShadow: [
           BoxShadow(
@@ -1085,10 +1085,10 @@ class _PracticeSetsScreenState extends State<PracticeSetsScreen> with WidgetsBin
                 Container(
                   padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 10),
                   decoration: BoxDecoration(
-                    color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAF9),
+                    color: AppColors.canvasOf(context),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: isDark ? const Color(0xFF334155) : const Color(0xFFEEF2F6),
+                      color: AppColors.borderOf(context),
                     ),
                   ),
                   child: Row(
@@ -2323,10 +2323,11 @@ class _ExamSubjectChaptersScreenState extends State<ExamSubjectChaptersScreen> {
   Widget _filterChip(String key, String label) {
     final active = _statusFilter == key;
     return ChoiceChip(
-      label: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: active ? Colors.white : AppColors.textPrimaryLight)),
+      label: Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: active ? Colors.white : AppColors.textPrimaryOf(context))),
       selected: active,
       selectedColor: AppColors.primary,
-      backgroundColor: Colors.white,
+      backgroundColor: AppColors.surfaceOf(context),
+      side: BorderSide(color: active ? AppColors.primary : AppColors.borderOf(context)),
       onSelected: (_) => setState(() => _statusFilter = key),
     );
   }
@@ -2345,9 +2346,9 @@ class _ExamSubjectChaptersScreenState extends State<ExamSubjectChaptersScreen> {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
+        color: AppColors.canvasOf(context),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
+        border: Border.all(color: AppColors.borderOf(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -298,7 +298,12 @@ $get_subject_icon_svg = function( $subject_name ) {
 			<?php endif; ?>
 		</nav>
 
-		<div class="iaq-ps-topbar-actions">
+		<div class="iaq-ps-topbar-actions" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+			<?php
+			if ( ! $in_dashboard && class_exists( 'IAQ_Frontend' ) && method_exists( 'IAQ_Frontend', 'render_display_mode_switcher' ) ) {
+				echo IAQ_Frontend::render_display_mode_switcher();
+			}
+			?>
 			<?php if ( $in_dashboard ) : ?>
 				<a href="<?php echo esc_url( $dashboard_home_url ); ?>" class="iaq-ps-back-pill">
 					&larr; <?php esc_html_e( 'Back to Dashboard', 'indianagri-quiz-engine' ); ?>

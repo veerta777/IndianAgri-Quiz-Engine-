@@ -269,12 +269,13 @@ class _PyqBodyViewState extends State<PyqBodyView> with WidgetsBindingObserver {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: selected ? Colors.white : AppColors.textPrimaryLight,
+            color: selected ? Colors.white : AppColors.textPrimaryOf(context),
           ),
         ),
         selected: selected,
         selectedColor: AppColors.primary,
-        backgroundColor: Colors.white,
+        backgroundColor: AppColors.surfaceOf(context),
+        side: BorderSide(color: selected ? AppColors.primary : AppColors.borderOf(context)),
         onSelected: (_) => onTap(),
       ),
     );

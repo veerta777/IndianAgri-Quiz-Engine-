@@ -1244,7 +1244,7 @@ class _CbtExamScreenState extends State<CbtExamScreen> {
           const SizedBox(height: 4),
           Text(
             explanation.isNotEmpty ? explanation : 'Explanation is not available for this question.',
-            style: const TextStyle(fontSize: 13, height: 1.45, color: Color(0xFF1E293B)),
+            style: TextStyle(fontSize: 13, height: 1.45, color: AppColors.textPrimaryOf(context)),
           ),
           const SizedBox(height: 14),
           ElevatedButton.icon(
@@ -1276,8 +1276,8 @@ class _CbtExamScreenState extends State<CbtExamScreen> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: AppColors.cardBorderLight)),
+        color: AppColors.surfaceOf(context),
+        border: Border(top: BorderSide(color: AppColors.borderOf(context))),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.04),
