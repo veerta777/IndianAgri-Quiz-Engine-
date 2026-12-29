@@ -465,7 +465,7 @@ elseif ( 'topic' === $view && ! empty( $course ) && ! empty( $topic ) ) :
 			<!-- Left: Accordion Course Content Sidebar (Theme-proof div wrapper) -->
 			<div class="iaq-crs-reader-sidebar">
 				<div class="iaq-crs-player-side-head">
-					<div style="display:flex;justify-content:space-between;align-items:center;font-size:13.5px;font-weight:700;color:#0f172a;margin-bottom:6px;">
+					<div class="iaq-crs-player-side-title" style="display:flex;justify-content:space-between;align-items:center;font-size:13.5px;font-weight:700;color:#0f172a;margin-bottom:6px;">
 						<span><?php esc_html_e( 'Course Content', 'indianagri-quiz-engine' ); ?></span>
 						<span class="iaq-crs-live-pct" style="color:#08783f;font-size:12px;"><?php echo esc_html( (int) ( $stats['progress_pct'] ?? 0 ) ); ?>%</span>
 					</div>
@@ -476,7 +476,7 @@ elseif ( 'topic' === $view && ! empty( $course ) && ! empty( $topic ) ) :
 
 				<?php foreach ( $semesters as $sm ) : ?>
 					<?php if ( $has_multi_sem ) : ?>
-						<div style="padding:8px 14px;font-size:11px;font-weight:700;text-transform:uppercase;color:#08783f;background:#f8fafc;border-bottom:1px solid #e2e8f0;"><?php echo esc_html( $sm->title ); ?></div>
+						<div class="iaq-crs-side-sem-lbl" style="padding:8px 14px;font-size:11px;font-weight:700;text-transform:uppercase;color:#08783f;background:#f8fafc;border-bottom:1px solid #e2e8f0;"><?php echo esc_html( $sm->title ); ?></div>
 					<?php endif; ?>
 					<?php foreach ( $sm->subjects as $sb ) :
 						$subj_has_active = false;
