@@ -425,6 +425,17 @@ class IAQ_Courses_Admin {
 			exit;
 		}
 
+		// 10C. Restore Chapter Revision Snapshot.
+		if ( isset( $_GET['iaq_course_action'] ) && 'restore_topic_rev' === $_GET['iaq_course_action'] && isset( $_GET['topic_id'], $_GET['rev_id'] ) ) {
+			$tid    = absint( $_GET['topic_id'] );
+			$cid    = absint( $_GET['course_id'] ?? 0 );
+			$rev_id = sanitize_text_field( wp_unslash( $_GET['rev_id'] ) );
+			check_admin_referer( 'iaq_restore_rev_' . $tid );
+			IAQ_Courses::restore_topic_revision( $tid, $rev_id );
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&action=edit_topic&topic_id=' . $tid . '&msg=topic_saved' ) );
+			exit;
+		}
+
 		// 11. Link existing Quiz / Topic Test to Topic.
 		if ( isset( $_POST['iaq_link_topic_quiz'] ) ) {
 			check_admin_referer( 'iaq_topic_mcq_nonce' );

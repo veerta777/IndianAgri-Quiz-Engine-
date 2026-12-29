@@ -440,7 +440,41 @@ elseif ( 'topic' === $view && ! empty( $course ) && ! empty( $topic ) ) :
 					echo IAQ_Frontend::render_display_mode_switcher();
 				}
 				?>
-				<?php if ( $user_id > 0 && ! empty( $access['allowed'] ) ) : ?>
+				<?php if ( $user_id > 0 && ! empty( $access['allowed'] ) ) :
+					$is_bm = method_exists( 'IAQ_Courses', 'is_chapter_bookmarked' ) ? IAQ_Courses::is_chapter_bookmarked( $user_id, (int) $topic->id ) : false;
+					?>
+					<button type="button"
+						id="iaq-crs-bookmark-btn"
+						class="iaq-crs-btn iaq-crs-btn-sm"
+						style="background:<?php echo $is_bm ? '#fef3c7' : 'rgba(255,255,255,0.16)'; ?>;color:<?php echo $is_bm ? '#92400e' : '#ffffff'; ?>;border-color:<?php echo $is_bm ? '#fcd34d' : 'rgba(255,255,255,0.35)'; ?>;"
+						data-topic-id="<?php echo esc_attr( $topic->id ); ?>"
+						data-bookmarked="<?php echo $is_bm ? '1' : '0'; ?>">
+						<?php echo $is_bm ? '&#9733; ' . esc_html__( 'Bookmarked', 'indianagri-quiz-engine' ) : '&#9734; ' . esc_html__( 'Bookmark', 'indianagri-quiz-engine' ); ?>
+					</button>
+					<script>
+					(function(){
+						var btn = document.getElementById('iaq-crs-bookmark-btn');
+						if (!btn || !window.iaqCoursesFront) return;
+						btn.addEventListener('click', function(){
+							var tid = btn.getAttribute('data-topic-id');
+							var fd = new FormData();
+							fd.append('action', 'iaq_toggle_chapter_bookmark');
+							fd.append('nonce', iaqCoursesFront.nonce);
+							fd.append('topic_id', tid);
+							fetch(iaqCoursesFront.ajaxUrl, { method: 'POST', body: fd, credentials: 'same-origin' })
+								.then(function(r){ return r.json(); })
+								.then(function(res){
+									if (!res || !res.success) return;
+									var bm = !!res.data.is_bookmarked;
+									btn.setAttribute('data-bookmarked', bm ? '1' : '0');
+									btn.innerHTML = bm ? '&#9733; Bookmarked' : '&#9734; Bookmark';
+									btn.style.background = bm ? '#fef3c7' : 'rgba(255,255,255,0.16)';
+									btn.style.color = bm ? '#92400e' : '#ffffff';
+									btn.style.borderColor = bm ? '#fcd34d' : 'rgba(255,255,255,0.35)';
+								});
+						});
+					})();
+					</script>
 					<form method="post" action="" style="margin:0;">
 						<?php wp_nonce_field( 'iaq_course_topic_complete_nonce' ); ?>
 						<input type="hidden" name="topic_id" value="<?php echo esc_attr( $topic->id ); ?>">

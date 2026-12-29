@@ -18,6 +18,7 @@ class IAQ_Courses_Frontend {
 	public static function init() {
 		add_shortcode( 'iaq_courses', array( __CLASS__, 'render_courses_shortcode' ) );
 		add_action( 'wp_ajax_iaq_toggle_course_topic_complete', array( __CLASS__, 'ajax_toggle_topic_complete' ) );
+		add_action( 'wp_ajax_iaq_toggle_chapter_bookmark', array( __CLASS__, 'ajax_toggle_chapter_bookmark' ) );
 		if ( class_exists( 'IAQ_Courses_Admin' ) ) {
 			add_filter( 'safe_style_css', array( 'IAQ_Courses_Admin', 'allow_rich_course_styles' ) );
 		}
@@ -185,5 +186,25 @@ class IAQ_Courses_Frontend {
 				'stats'        => $curriculum['stats'],
 			)
 		);
+	}
+
+	/**
+	 * AJAX endpoint for toggling student bookmark on a chapter.
+	 */
+	public static function ajax_toggle_chapter_bookmark() {
+		check_ajax_referer( 'iaq_courses_progress_nonce', 'nonce' );
+
+		$user_id = get_current_user_id();
+		if ( ! $user_id ) {
+			wp_send_json_error( array( 'message' => __( 'Please sign in to bookmark chapters.', 'indianagri-quiz-engine' ) ), 401 );
+		}
+
+		$topic_id = isset( $_POST['topic_id'] ) ? absint( $_POST['topic_id'] ) : 0;
+		if ( ! $topic_id ) {
+			wp_send_json_error( array( 'message' => __( 'Invalid chapter ID.', 'indianagri-quiz-engine' ) ), 400 );
+		}
+
+		$is_bm = IAQ_Courses::toggle_chapter_bookmark( $user_id, $topic_id );
+		wp_send_json_success( array( 'is_bookmarked' => $is_bm ) );
 	}
 }

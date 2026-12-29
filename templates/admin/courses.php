@@ -464,6 +464,7 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 						<button type="button" class="iaq-ce-tab" data-ce-tab="media">&#128247; <?php esc_html_e( 'Media', 'indianagri-quiz-engine' ); ?></button>
 						<button type="button" class="iaq-ce-tab" data-ce-tab="settings">&#9881; <?php esc_html_e( 'Settings', 'indianagri-quiz-engine' ); ?></button>
 						<button type="button" class="iaq-ce-tab" data-ce-tab="preview">&#128065; <?php esc_html_e( 'Preview', 'indianagri-quiz-engine' ); ?></button>
+						<button type="button" class="iaq-ce-tab" data-ce-tab="history">&#128339; <?php esc_html_e( 'History', 'indianagri-quiz-engine' ); ?></button>
 					</div>
 
 					<div class="iaq-card-body" style="padding:22px 24px;">
@@ -505,6 +506,12 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="exam" style="border-color:#d97706;color:#92400e;background:#fffbeb;font-weight:600;">&#11088; <?php esc_html_e( 'Exam Point', 'indianagri-quiz-engine' ); ?></button>
 									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="example" style="border-color:#7c3aed;color:#5b21b6;background:#f5f3ff;font-weight:600;">&#129514; <?php esc_html_e( 'Example', 'indianagri-quiz-engine' ); ?></button>
 									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="table" style="border-color:#475569;color:#1e293b;background:#ffffff;font-weight:600;">&#9638; <?php esc_html_e( 'Table', 'indianagri-quiz-engine' ); ?></button>
+								</div>
+								<div style="display:flex;align-items:center;gap:4px;">
+									<button type="button" class="button button-small iaq-blk-act" data-act="up" title="<?php esc_attr_e( 'Move current block up', 'indianagri-quiz-engine' ); ?>">&#8593;</button>
+									<button type="button" class="button button-small iaq-blk-act" data-act="down" title="<?php esc_attr_e( 'Move current block down', 'indianagri-quiz-engine' ); ?>">&#8595;</button>
+									<button type="button" class="button button-small iaq-blk-act" data-act="dup" title="<?php esc_attr_e( 'Duplicate current block', 'indianagri-quiz-engine' ); ?>">&#10697; <?php esc_html_e( 'Copy Block', 'indianagri-quiz-engine' ); ?></button>
+									<button type="button" class="button button-small iaq-blk-act" data-act="del" style="color:#b91c1c;" title="<?php esc_attr_e( 'Delete current block', 'indianagri-quiz-engine' ); ?>">&#128465;</button>
 								</div>
 							</div>
 							<details style="margin-top:8px;">
@@ -739,6 +746,38 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 								});
 							});
 
+							// Block reorder / duplicate / delete controls inside TinyMCE Visual Editor
+							document.querySelectorAll('.iaq-blk-act').forEach(function(btn){
+								btn.addEventListener('click', function(){
+									var act = btn.getAttribute('data-act');
+									var targetId = (activeLang === 'hi') ? 'iaq_topic_study_notes_hi' : 'iaq_topic_study_notes';
+									var ed = (window.tinymce && tinymce.get(targetId)) ? tinymce.get(targetId) : null;
+									if (!ed || ed.isHidden()) {
+										alert('Please switch to the Visual tab to move, duplicate, or delete a block.');
+										return;
+									}
+									var node = ed.selection.getNode();
+									var blk = node ? ed.dom.getParent(node, '.iaq-blk') : null;
+									if (!blk) {
+										alert('Click inside any colored textbook block first.');
+										return;
+									}
+									ed.undoManager.transact(function(){
+										if (act === 'del') {
+											ed.dom.remove(blk);
+										} else if (act === 'dup') {
+											var clone = blk.cloneNode(true);
+											ed.dom.insertAfter(clone, blk);
+										} else if (act === 'up' && blk.previousElementSibling) {
+											blk.parentNode.insertBefore(blk, blk.previousElementSibling);
+										} else if (act === 'down' && blk.nextElementSibling) {
+											ed.dom.insertAfter(blk, blk.nextElementSibling);
+										}
+									});
+									ed.fire('change');
+								});
+							});
+
 							var modal = document.getElementById('iaq-cm-preview-modal');
 							var openBtn = document.getElementById('iaq-cm-open-preview');
 							var closeBtn = document.getElementById('iaq-cm-close-preview');
@@ -935,6 +974,44 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 									<button type="button" class="iaq-btn iaq-btn-primary" onclick="document.getElementById('iaq-cm-open-preview').click();">&#128065; <?php esc_html_e( 'Open Live Desktop / Mobile Preview', 'indianagri-quiz-engine' ); ?></button>
 								</div>
 							</div><!-- /data-ce-pane="preview" -->
+
+							<!-- TAB 6: CHAPTER REVISION HISTORY -->
+							<div class="iaq-ce-pane" data-ce-pane="history">
+								<?php
+								$topic_revs = method_exists( 'IAQ_Courses', 'get_topic_revisions' ) ? IAQ_Courses::get_topic_revisions( (int) $topic->id ) : array();
+								if ( empty( $topic_revs ) ) :
+									?>
+									<p style="color:#64748b;font-size:13.5px;padding:18px 0;"><?php esc_html_e( 'No previous revisions yet. Every time you click Save Chapter, a backup snapshot is stored automatically (up to 10 revisions).', 'indianagri-quiz-engine' ); ?></p>
+								<?php else : ?>
+									<table class="widefat striped" style="border:1px solid #e2e8f0;border-radius:10px;overflow:hidden;">
+										<thead>
+											<tr>
+												<th style="padding:10px 14px;"><?php esc_html_e( 'Saved At', 'indianagri-quiz-engine' ); ?></th>
+												<th style="padding:10px 14px;"><?php esc_html_e( 'Author', 'indianagri-quiz-engine' ); ?></th>
+												<th style="padding:10px 14px;"><?php esc_html_e( 'Title', 'indianagri-quiz-engine' ); ?></th>
+												<th style="padding:10px 14px;text-align:right;"><?php esc_html_e( 'Action', 'indianagri-quiz-engine' ); ?></th>
+											</tr>
+										</thead>
+										<tbody>
+											<?php foreach ( $topic_revs as $rev ) :
+												$restore_url = wp_nonce_url(
+													admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . absint( $topic->course_id ) . '&iaq_course_action=restore_topic_rev&topic_id=' . absint( $topic->id ) . '&rev_id=' . rawurlencode( (string) ( $rev['rev_id'] ?? '' ) ) ),
+													'iaq_restore_rev_' . absint( $topic->id )
+												);
+												?>
+												<tr>
+													<td style="padding:10px 14px;font-weight:600;"><?php echo esc_html( (string) ( $rev['saved_at'] ?? '' ) ); ?></td>
+													<td style="padding:10px 14px;"><?php echo esc_html( (string) ( $rev['author'] ?? 'Admin' ) ); ?></td>
+													<td style="padding:10px 14px;"><?php echo esc_html( (string) ( $rev['title'] ?? '' ) ); ?></td>
+													<td style="padding:10px 14px;text-align:right;">
+														<a href="<?php echo esc_url( $restore_url ); ?>" class="button button-small" onclick="return confirm('Restore this chapter to the selected revision? The current version will also be saved in History.');"><?php esc_html_e( 'Restore', 'indianagri-quiz-engine' ); ?></a>
+													</td>
+												</tr>
+											<?php endforeach; ?>
+										</tbody>
+									</table>
+								<?php endif; ?>
+							</div><!-- /data-ce-pane="history" -->
 						</form><!-- /#iaq-topic-content-form -->
 
 						<!-- TAB 2: MCQs (Full clean workspace outside main chapter form!) -->

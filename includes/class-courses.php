@@ -741,6 +741,7 @@ class IAQ_Courses {
 		$formats = array( '%d', '%d', '%d', '%d', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%d', '%d', '%s' );
 
 		if ( $id > 0 ) {
+			self::record_topic_revision( $id );
 			$fields['updated_at'] = current_time( 'mysql' );
 			$formats[]            = '%s';
 			$wpdb->update( $table, $fields, array( 'id' => $id ), $formats, array( '%d' ) );
@@ -957,9 +958,154 @@ class IAQ_Courses {
 			return false;
 		}
 		delete_option( 'iaq_course_topic_hi_' . $topic_id );
+		delete_option( 'iaq_course_topic_revs_' . $topic_id );
 		$wpdb->delete( IAQ_Database::get_table_name( 'course_progress' ), array( 'topic_id' => $topic_id ), array( '%d' ) );
 		$wpdb->delete( IAQ_Database::get_table_name( 'course_topic_quizzes' ), array( 'topic_id' => $topic_id ), array( '%d' ) );
 		return (bool) $wpdb->delete( IAQ_Database::get_table_name( 'course_topics' ), array( 'id' => $topic_id ), array( '%d' ) );
+	}
+
+	/**
+	 * Record a lightweight revision snapshot before updating a chapter (keeps latest 10).
+	 *
+	 * @param int $topic_id Topic ID.
+	 */
+	public static function record_topic_revision( $topic_id ) {
+		$topic_id = absint( $topic_id );
+		if ( ! $topic_id ) {
+			return;
+		}
+		$prev = self::get_topic( $topic_id );
+		if ( ! $prev ) {
+			return;
+		}
+		$hi = self::get_topic_hindi_content( $topic_id );
+		$revs = get_option( 'iaq_course_topic_revs_' . $topic_id, array() );
+		if ( ! is_array( $revs ) ) {
+			$revs = array();
+		}
+		$user = function_exists( 'wp_get_current_user' ) ? wp_get_current_user() : null;
+		$author = ( is_object( $user ) && ! empty( $user->display_name ) ) ? (string) $user->display_name : 'Admin';
+		array_unshift(
+			$revs,
+			array(
+				'rev_id'         => uniqid( 'rev_' ),
+				'saved_at'       => current_time( 'mysql' ),
+				'author'         => $author,
+				'title'          => (string) ( $prev->title ?? '' ),
+				'study_notes'    => (string) ( $prev->study_notes ?? '' ),
+				'exam_points'    => (string) ( $prev->exam_points ?? '' ),
+				'study_notes_hi' => $hi['study_notes_hi'],
+				'exam_points_hi' => $hi['exam_points_hi'],
+			)
+		);
+		$revs = array_slice( $revs, 0, 10 );
+		update_option( 'iaq_course_topic_revs_' . $topic_id, $revs, false );
+	}
+
+	/**
+	 * Get saved revision snapshots for a chapter (newest first).
+	 *
+	 * @param int $topic_id Topic ID.
+	 * @return array
+	 */
+	public static function get_topic_revisions( $topic_id ) {
+		$topic_id = absint( $topic_id );
+		$revs     = $topic_id > 0 ? get_option( 'iaq_course_topic_revs_' . $topic_id, array() ) : array();
+		return is_array( $revs ) ? $revs : array();
+	}
+
+	/**
+	 * Restore a chapter back to a saved revision snapshot.
+	 *
+	 * @param int    $topic_id Topic ID.
+	 * @param string $rev_id   Revision ID.
+	 * @return bool
+	 */
+	public static function restore_topic_revision( $topic_id, $rev_id ) {
+		$topic_id = absint( $topic_id );
+		$rev_id   = sanitize_text_field( (string) $rev_id );
+		if ( ! $topic_id || '' === $rev_id ) {
+			return false;
+		}
+		$revs   = self::get_topic_revisions( $topic_id );
+		$target = null;
+		foreach ( $revs as $r ) {
+			if ( isset( $r['rev_id'] ) && (string) $r['rev_id'] === $rev_id ) {
+				$target = $r;
+				break;
+			}
+		}
+		if ( ! $target ) {
+			return false;
+		}
+		$orig = self::get_topic( $topic_id );
+		if ( ! $orig ) {
+			return false;
+		}
+		$res = self::save_topic(
+			array(
+				'id'                => $topic_id,
+				'course_id'         => (int) $orig->course_id,
+				'semester_id'       => (int) $orig->semester_id,
+				'subject_id'        => (int) $orig->subject_id,
+				'unit_id'           => (int) $orig->unit_id,
+				'title'             => ! empty( $target['title'] ) ? $target['title'] : $orig->title,
+				'study_notes'       => (string) ( $target['study_notes'] ?? '' ),
+				'exam_points'       => (string) ( $target['exam_points'] ?? '' ),
+				'study_notes_hi'    => (string) ( $target['study_notes_hi'] ?? '' ),
+				'exam_points_hi'    => (string) ( $target['exam_points_hi'] ?? '' ),
+				'pdf_url'           => (string) ( $orig->pdf_url ?? '' ),
+				'video_url'         => (string) ( $orig->video_url ?? '' ),
+				'youtube_url'       => (string) ( $orig->youtube_url ?? '' ),
+				'diagram_urls'      => ! empty( $orig->diagram_urls ) ? json_decode( (string) $orig->diagram_urls, true ) : array(),
+				'is_free_preview'   => ! empty( $orig->is_free_preview ) ? 1 : 0,
+				'estimated_minutes' => max( 1, (int) ( $orig->estimated_minutes ?? 15 ) ),
+				'status'            => (string) ( $orig->status ?? 'published' ),
+			)
+		);
+		return ! is_wp_error( $res ) && $res > 0;
+	}
+
+	/**
+	 * Toggle student bookmark on a chapter (stored in usermeta).
+	 *
+	 * @param int $user_id  User ID.
+	 * @param int $topic_id Chapter/Topic ID.
+	 * @return bool True if bookmarked after toggle, false if removed.
+	 */
+	public static function toggle_chapter_bookmark( $user_id, $topic_id ) {
+		$user_id  = absint( $user_id );
+		$topic_id = absint( $topic_id );
+		if ( ! $user_id || ! $topic_id ) {
+			return false;
+		}
+		$list = get_user_meta( $user_id, '_iaq_bookmarked_chapters', true );
+		$list = is_array( $list ) ? array_values( array_unique( array_map( 'absint', $list ) ) ) : array();
+		if ( in_array( $topic_id, $list, true ) ) {
+			$list = array_values( array_diff( $list, array( $topic_id ) ) );
+			update_user_meta( $user_id, '_iaq_bookmarked_chapters', $list );
+			return false;
+		}
+		$list[] = $topic_id;
+		update_user_meta( $user_id, '_iaq_bookmarked_chapters', $list );
+		return true;
+	}
+
+	/**
+	 * Check whether a student has bookmarked a chapter.
+	 *
+	 * @param int $user_id  User ID.
+	 * @param int $topic_id Chapter/Topic ID.
+	 * @return bool
+	 */
+	public static function is_chapter_bookmarked( $user_id, $topic_id ) {
+		$user_id  = absint( $user_id );
+		$topic_id = absint( $topic_id );
+		if ( ! $user_id || ! $topic_id ) {
+			return false;
+		}
+		$list = get_user_meta( $user_id, '_iaq_bookmarked_chapters', true );
+		return is_array( $list ) && in_array( $topic_id, array_map( 'absint', $list ), true );
 	}
 
 	/**
