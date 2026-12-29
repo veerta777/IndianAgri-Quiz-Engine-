@@ -741,6 +741,10 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 							var modal = document.getElementById('iaq-cm-preview-modal');
 							var openBtn = document.getElementById('iaq-cm-open-preview');
 							var closeBtn = document.getElementById('iaq-cm-close-preview');
+							if (modal && modal.parentNode !== document.body) {
+								// Move modal to <body> so hiding the Content Editor tab never hides the preview overlay.
+								document.body.appendChild(modal);
+							}
 							if (openBtn && modal) {
 								openBtn.addEventListener('click', function(){
 									prevLang = activeLang;
@@ -753,6 +757,12 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 							}
 							if (closeBtn && modal) {
 								closeBtn.addEventListener('click', function(){ modal.style.display = 'none'; });
+								modal.addEventListener('click', function(e){
+									if (e.target === modal) modal.style.display = 'none';
+								});
+								document.addEventListener('keydown', function(e){
+									if (e.key === 'Escape' && modal.style.display === 'flex') modal.style.display = 'none';
+								});
 							}
 							document.querySelectorAll('.iaq-cm-prev-vp').forEach(function(btn){
 								btn.addEventListener('click', function(){
