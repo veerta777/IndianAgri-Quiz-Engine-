@@ -808,8 +808,13 @@ elseif ( 'topic' === $view && ! empty( $course ) && ! empty( $topic ) ) :
 							<div style="font-size:12px;font-weight:600;color:#64748b;margin-bottom:4px;"><?php echo esc_html( $active_subj_title ); ?></div>
 						<?php endif; ?>
 						<h1 style="margin:0 0 6px;font-size:21px;font-weight:700;color:#08783f;"><?php echo esc_html( $topic->title ); ?></h1>
-						<div style="font-size:12px;color:#64748b;margin-bottom:20px;">
-							<?php printf( esc_html__( 'Estimated Study Time: %d mins', 'indianagri-quiz-engine' ), (int) $topic->estimated_minutes ); ?>
+						<div style="font-size:12px;color:#64748b;margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+							<span><?php printf( esc_html__( 'Estimated Study Time: %d mins', 'indianagri-quiz-engine' ), (int) $topic->estimated_minutes ); ?></span>
+							<?php if ( ! empty( $cur_topic_obj->quizzes ) ) : ?>
+								<a href="#iaq-crs-lesson-mcqs" class="iaq-crs-jump-mcq-pill">
+									<?php printf( esc_html__( 'Chapter MCQs (%d) ↓', 'indianagri-quiz-engine' ), count( $cur_topic_obj->quizzes ) ); ?>
+								</a>
+							<?php endif; ?>
 						</div>
 
 						<?php
@@ -840,6 +845,18 @@ elseif ( 'topic' === $view && ! empty( $course ) && ! empty( $topic ) ) :
 								<button type="button" class="iaq-crs-lang-btn" data-crs-lang="hi">&#127470;&#127475; <?php esc_html_e( 'हिन्दी', 'indianagri-quiz-engine' ); ?></button>
 							</div>
 						<?php endif; ?>
+
+						<!-- Auto-Generated Internal Chapter Table of Contents -->
+						<nav class="iaq-crs-toc" id="iaq-crs-toc" aria-label="<?php esc_attr_e( 'Chapter Contents', 'indianagri-quiz-engine' ); ?>" style="display:none;">
+							<button type="button" class="iaq-crs-toc-toggle" id="iaq-crs-toc-toggle" aria-expanded="true">
+								<span class="iaq-crs-toc-title"><?php esc_html_e( 'In This Chapter', 'indianagri-quiz-engine' ); ?></span>
+								<span class="iaq-crs-toc-meta">
+									<span id="iaq-crs-toc-count"></span>
+									<span class="iaq-crs-toc-chevron">&#9662;</span>
+								</span>
+							</button>
+							<ol class="iaq-crs-toc-list" id="iaq-crs-toc-list"></ol>
+						</nav>
 
 						<?php if ( ! empty( $topic->study_notes ) ) : ?>
 							<div class="iaq-crs-notes-body iaq-crs-lang-pane" data-crs-pane="en">
@@ -903,6 +920,95 @@ elseif ( 'topic' === $view && ! empty( $course ) && ! empty( $topic ) ) :
 									document.querySelectorAll('.iaq-crs-lang-pane').forEach(function(p){
 										p.style.display = (p.getAttribute('data-crs-pane') === lang) ? '' : 'none';
 									});
+									if (typeof window.iaqBuildChapterToc === 'function') window.iaqBuildChapterToc();
+								});
+							});
+
+							// Auto-build Internal Chapter Table of Contents (EN/HI aware).
+							window.iaqBuildChapterToc = function() {
+								var toc = document.getElementById('iaq-crs-toc');
+								var list = document.getElementById('iaq-crs-toc-list');
+								var cnt = document.getElementById('iaq-crs-toc-count');
+								if (!toc || !list) return;
+								var panes = document.querySelectorAll('.iaq-crs-notes-body.iaq-crs-lang-pane');
+								var activePane = null;
+								panes.forEach(function(p){ if (p.style.display !== 'none') activePane = p; });
+								if (!activePane) activePane = document.querySelector('.iaq-crs-notes-body');
+								if (!activePane) { toc.style.display = 'none'; return; }
+								var headings = activePane.querySelectorAll('h2, h3');
+								if (headings.length < 2) { toc.style.display = 'none'; return; }
+								list.innerHTML = '';
+								headings.forEach(function(h, idx){
+									var id = h.id || ('iaq-sec-' + idx);
+									h.id = id;
+									var li = document.createElement('li');
+									li.className = (h.tagName === 'H3') ? 'is-sub' : '';
+									var a = document.createElement('a');
+									a.href = '#' + id;
+									a.textContent = (h.textContent || '').trim();
+									a.addEventListener('click', function(e){
+										e.preventDefault();
+										h.scrollIntoView({ behavior: 'smooth', block: 'start' });
+									});
+									li.appendChild(a);
+									list.appendChild(li);
+								});
+								if (cnt) cnt.textContent = headings.length + ' sections';
+								toc.style.display = '';
+							};
+							var tocToggle = document.getElementById('iaq-crs-toc-toggle');
+							if (tocToggle) {
+								tocToggle.addEventListener('click', function(){
+									var toc = document.getElementById('iaq-crs-toc');
+									var collapsed = toc.classList.toggle('is-collapsed');
+									tocToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+								});
+							}
+							window.iaqBuildChapterToc();
+
+							// Zoomable Diagrams & Images Lightbox.
+							var lb = document.getElementById('iaq-crs-img-lightbox');
+							if (!lb) {
+								lb = document.createElement('div');
+								lb.id = 'iaq-crs-img-lightbox';
+								lb.className = 'iaq-crs-lightbox';
+								lb.innerHTML = '<button type="button" class="iaq-crs-lb-close" aria-label="Close">&times;</button>' +
+									'<div class="iaq-crs-lb-toolbar">' +
+									'<button type="button" class="iaq-crs-lb-zoom" data-z="out">&minus;</button>' +
+									'<button type="button" class="iaq-crs-lb-zoom" data-z="reset">100%</button>' +
+									'<button type="button" class="iaq-crs-lb-zoom" data-z="in">+</button>' +
+									'</div>' +
+									'<div class="iaq-crs-lb-stage"><img src="" alt="" id="iaq-crs-lb-img"></div>' +
+									'<div class="iaq-crs-lb-cap" id="iaq-crs-lb-cap"></div>';
+								document.body.appendChild(lb);
+								var lbImg = document.getElementById('iaq-crs-lb-img');
+								var zoom = 1;
+								var setZoom = function(z){ zoom = Math.min(3, Math.max(0.75, z)); lbImg.style.transform = 'scale(' + zoom + ')'; };
+								lb.querySelector('.iaq-crs-lb-close').addEventListener('click', function(){ lb.classList.remove('is-open'); setZoom(1); });
+								lb.addEventListener('click', function(e){ if (e.target === lb || e.target.classList.contains('iaq-crs-lb-stage')) { lb.classList.remove('is-open'); setZoom(1); } });
+								lb.querySelectorAll('.iaq-crs-lb-zoom').forEach(function(zb){
+									zb.addEventListener('click', function(){
+										var act = zb.getAttribute('data-z');
+										if (act === 'in') setZoom(zoom + 0.35);
+										else if (act === 'out') setZoom(zoom - 0.35);
+										else setZoom(1);
+									});
+								});
+								document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && lb.classList.contains('is-open')) { lb.classList.remove('is-open'); setZoom(1); } });
+							}
+							document.querySelectorAll('.iaq-crs-notes-body img, .iaq-crs-diagram-card img').forEach(function(img){
+								img.classList.add('iaq-crs-zoomable');
+								img.addEventListener('click', function(){
+									var lbImg = document.getElementById('iaq-crs-lb-img');
+									var lbCap = document.getElementById('iaq-crs-lb-cap');
+									lbImg.src = img.currentSrc || img.src;
+									lbImg.alt = img.alt || '';
+									lbImg.style.transform = 'scale(1)';
+									var fig = img.closest('figure');
+									var capText = (fig && fig.querySelector('figcaption')) ? fig.querySelector('figcaption').textContent : (img.alt || '');
+									lbCap.textContent = capText;
+									lbCap.style.display = capText ? '' : 'none';
+									lb.classList.add('is-open');
 								});
 							});
 						})();
@@ -924,8 +1030,14 @@ elseif ( 'topic' === $view && ! empty( $course ) && ! empty( $topic ) ) :
 						<?php endif; ?>
 
 						<?php if ( ! empty( $cur_topic_obj->quizzes ) ) : ?>
-							<div class="iaq-crs-quiz-box" id="iaq-crs-lesson-mcqs">
-								<h3 style="margin:0 0 12px;font-size:16px;color:#0f172a;"><?php esc_html_e( 'Topic Practice MCQs & Assessment', 'indianagri-quiz-engine' ); ?></h3>
+							<div class="iaq-crs-quiz-box iaq-crs-chapter-mcq-card" id="iaq-crs-lesson-mcqs">
+								<div class="iaq-crs-mcq-card-head">
+									<div>
+										<h3><?php esc_html_e( 'Chapter Practice MCQs & Assessment', 'indianagri-quiz-engine' ); ?></h3>
+										<p><?php esc_html_e( 'Test your understanding of this chapter with instant feedback and solutions.', 'indianagri-quiz-engine' ); ?></p>
+									</div>
+									<span class="iaq-crs-badge iaq-crs-badge-green"><?php printf( esc_html__( '%d Set(s)', 'indianagri-quiz-engine' ), count( $cur_topic_obj->quizzes ) ); ?></span>
+								</div>
 								<?php foreach ( $cur_topic_obj->quizzes as $tq ) :
 									$quiz_launch_url = add_query_arg(
 										array(
