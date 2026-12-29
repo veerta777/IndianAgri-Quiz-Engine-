@@ -47,6 +47,14 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 					esc_html_e( 'Lesson study content saved successfully.', 'indianagri-quiz-engine' );
 				} elseif ( 'mcq_imported' === $msg ) {
 					printf( esc_html__( '%d MCQs imported and attached to topic.', 'indianagri-quiz-engine' ), absint( $_GET['imported'] ?? 0 ) );
+				} elseif ( 'tutor_imported' === $msg ) {
+					printf(
+						esc_html__( 'Imported from Tutor LMS successfully as a Draft! Created %1$d Subjects and %2$d Chapters. Review and publish when ready.', 'indianagri-quiz-engine' ),
+						absint( $_GET['imp_subj'] ?? 0 ),
+						absint( $_GET['imp_chap'] ?? 0 )
+					);
+				} elseif ( 'already_imported' === $msg ) {
+					esc_html_e( 'This Tutor LMS course was already imported — opened the existing IAQ course.', 'indianagri-quiz-engine' );
 				} else {
 					esc_html_e( 'Changes saved.', 'indianagri-quiz-engine' );
 				}
@@ -68,6 +76,9 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 		</a>
 		<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-course-progress' . ( $course_id ? '&course_id=' . $course_id : '' ) ) ); ?>" class="iaq-cm-nav-tab <?php echo 'progress' === $course_tab ? 'is-active' : ''; ?>">
 			<span class="dashicons dashicons-chart-bar"></span> <?php esc_html_e( 'Course Progress', 'indianagri-quiz-engine' ); ?>
+		</a>
+		<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-import-tutor-lms' ) ); ?>" class="iaq-cm-nav-tab" style="background:#f0fdf4;color:#08783f;border-color:#bbf7d0;font-weight:700;">
+			<span class="dashicons dashicons-download"></span> <?php esc_html_e( 'Import from Tutor LMS', 'indianagri-quiz-engine' ); ?>
 		</a>
 	</nav>
 	<?php endif; ?>
