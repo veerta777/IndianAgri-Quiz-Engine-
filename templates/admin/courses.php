@@ -427,45 +427,47 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 			</div>
 
 			<?php if ( $topic ) : ?>
-			<div class="iaq-cb-canvas">
-				<div class="iaq-cm-topic-editor-grid">
-					<!-- Left: Rich Topic Study Content Form -->
-					<div class="iaq-card">
-						<div class="iaq-card-header">
-							<h2><?php printf( esc_html__( 'Lesson / Chapter Editor: %s', 'indianagri-quiz-engine' ), esc_html( $topic->title ) ); ?></h2>
+			<div class="iaq-cb-canvas" id="iaq-ce-root">
+				<!-- Premium 5-Tab Chapter Editor Card -->
+				<div class="iaq-card" id="iaq-ce-main-card" style="border-radius:16px;overflow:hidden;border:1px solid #e2e8f0;box-shadow:0 4px 20px rgba(15,23,42,0.04);">
+					<div style="padding:18px 24px 12px;border-bottom:1px solid #e2e8f0;background:#ffffff;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+						<div style="display:flex;align-items:center;gap:10px;">
+							<span style="display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;background:#eaf7ef;color:#08783f;font-size:16px;">&#128214;</span>
+							<h2 style="margin:0;font-size:20px;font-weight:800;color:#0f172a;"><?php esc_html_e( 'Chapter Editor', 'indianagri-quiz-engine' ); ?></h2>
+							<span class="iaq-cm-pill <?php echo 'published' === $topic->status ? 'iaq-cm-pill-green' : 'iaq-cm-pill-slate'; ?>" style="font-size:11.5px;padding:3px 10px;">
+								<?php echo 'published' === $topic->status ? esc_html__( 'Published', 'indianagri-quiz-engine' ) : esc_html__( 'Draft', 'indianagri-quiz-engine' ); ?>
+							</span>
 						</div>
-						<div class="iaq-card-body">
-							<form method="post" action="" id="iaq-topic-content-form">
-						<?php wp_nonce_field( 'iaq_course_curriculum_nonce' ); ?>
-						<input type="hidden" name="id" value="<?php echo esc_attr( $topic->id ); ?>">
-						<input type="hidden" name="course_id" value="<?php echo esc_attr( $topic->course_id ); ?>">
-						<input type="hidden" name="unit_id" value="<?php echo esc_attr( $topic->unit_id ); ?>">
-						<input type="hidden" name="stay_on_topic" value="1">
+						<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+							<span id="iaq-ce-autosave-status" style="font-size:12px;color:#64748b;font-weight:500;">&#9679; <?php esc_html_e( 'Auto-save enabled', 'indianagri-quiz-engine' ); ?></span>
+							<button type="button" class="iaq-btn iaq-btn-outline" id="iaq-ce-focus-toggle" style="padding:6px 12px;font-size:12px;" title="<?php esc_attr_e( 'Toggle Distraction-Free Writing Mode', 'indianagri-quiz-engine' ); ?>">&#9974; <?php esc_html_e( 'Focus Mode', 'indianagri-quiz-engine' ); ?></button>
+							<button type="submit" form="iaq-topic-content-form" name="iaq_save_course_topic" class="iaq-btn iaq-btn-primary" style="padding:7px 18px;font-size:12.5px;font-weight:700;"><?php esc_html_e( 'Save Chapter', 'indianagri-quiz-engine' ); ?></button>
+						</div>
+					</div>
 
-						<div class="iaq-form-group">
-							<label><?php esc_html_e( 'Topic Title', 'indianagri-quiz-engine' ); ?> <span class="iaq-required">*</span></label>
-							<input type="text" name="title" class="iaq-input iaq-full-width" required value="<?php echo esc_attr( $topic->title ); ?>">
-						</div>
+					<!-- 5 Clean Navigation Tabs -->
+					<div class="iaq-ce-tabs" role="tablist" aria-label="<?php esc_attr_e( 'Chapter Editor Tabs', 'indianagri-quiz-engine' ); ?>">
+						<button type="button" class="iaq-ce-tab is-active" data-ce-tab="content">&#128221; <?php esc_html_e( 'Content Editor', 'indianagri-quiz-engine' ); ?></button>
+						<button type="button" class="iaq-ce-tab" data-ce-tab="mcqs">&#10067; <?php printf( esc_html__( 'MCQs (%d)', 'indianagri-quiz-engine' ), count( $topic_quizzes ) ); ?></button>
+						<button type="button" class="iaq-ce-tab" data-ce-tab="media">&#128247; <?php esc_html_e( 'Media', 'indianagri-quiz-engine' ); ?></button>
+						<button type="button" class="iaq-ce-tab" data-ce-tab="settings">&#9881; <?php esc_html_e( 'Settings', 'indianagri-quiz-engine' ); ?></button>
+						<button type="button" class="iaq-ce-tab" data-ce-tab="preview">&#128065; <?php esc_html_e( 'Preview', 'indianagri-quiz-engine' ); ?></button>
+					</div>
 
-						<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:14px;">
-							<div>
-								<label><?php esc_html_e( 'Est. Minutes', 'indianagri-quiz-engine' ); ?></label>
-								<input type="number" min="1" name="estimated_minutes" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $topic->estimated_minutes ); ?>">
-							</div>
-							<div>
-								<label><?php esc_html_e( 'Status', 'indianagri-quiz-engine' ); ?></label>
-								<select name="status" class="iaq-select iaq-full-width">
-									<option value="published" <?php selected( $topic->status, 'published' ); ?>><?php esc_html_e( 'Published', 'indianagri-quiz-engine' ); ?></option>
-									<option value="draft" <?php selected( $topic->status, 'draft' ); ?>><?php esc_html_e( 'Draft', 'indianagri-quiz-engine' ); ?></option>
-								</select>
-							</div>
-							<div style="display:flex;align-items:flex-end;padding-bottom:6px;">
-								<label style="font-weight:600;cursor:pointer;">
-									<input type="checkbox" name="is_free_preview" value="1" <?php checked( ! empty( $topic->is_free_preview ) ); ?>>
-									<?php esc_html_e( 'Free Preview Topic', 'indianagri-quiz-engine' ); ?>
-								</label>
-							</div>
-						</div>
+					<div class="iaq-card-body" style="padding:22px 24px;">
+						<form method="post" action="" id="iaq-topic-content-form">
+							<?php wp_nonce_field( 'iaq_course_curriculum_nonce' ); ?>
+							<input type="hidden" name="id" value="<?php echo esc_attr( $topic->id ); ?>">
+							<input type="hidden" name="course_id" value="<?php echo esc_attr( $topic->course_id ); ?>">
+							<input type="hidden" name="unit_id" value="<?php echo esc_attr( $topic->unit_id ); ?>">
+							<input type="hidden" name="stay_on_topic" value="1">
+
+							<!-- TAB 1: FULL-WIDTH CONTENT EDITOR -->
+							<div class="iaq-ce-pane is-active" data-ce-pane="content">
+								<div class="iaq-form-group" style="margin-bottom:16px;">
+									<label style="font-size:11.5px;font-weight:700;letter-spacing:0.6px;text-transform:uppercase;color:#64748b;margin-bottom:6px;display:block;"><?php esc_html_e( 'Chapter Title', 'indianagri-quiz-engine' ); ?> <span class="iaq-required">*</span></label>
+									<input type="text" name="title" class="iaq-input iaq-full-width" required value="<?php echo esc_attr( $topic->title ); ?>" style="font-size:18px;font-weight:700;padding:12px 14px;border-radius:10px;border-color:#cbd5e1;">
+								</div>
 
 						<?php
 						$topic_hi = method_exists( 'IAQ_Courses', 'get_topic_hindi_content' ) ? IAQ_Courses::get_topic_hindi_content( (int) $topic->id ) : array( 'study_notes_hi' => '', 'exam_points_hi' => '' );
@@ -481,20 +483,39 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 							</button>
 						</div>
 
-						<!-- Visual Reading Material Block Toolbar (No HTML/CSS Required) -->
-						<div style="margin-bottom:12px;padding:10px 12px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;">
-							<div style="font-size:11.5px;font-weight:700;color:#08783f;margin-bottom:7px;text-transform:uppercase;letter-spacing:0.4px;">
-								<?php esc_html_e( '1-Click Textbook Content Blocks (Insert into active editor)', 'indianagri-quiz-engine' ); ?>
+						<!-- Visual Reading Material Block Toolbar (All 18 Textbook Blocks + Table/Checklist/Divider) -->
+						<div style="margin-bottom:12px;padding:12px 14px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;">
+							<div style="font-size:11px;font-weight:800;color:#08783f;margin-bottom:7px;text-transform:uppercase;letter-spacing:0.5px;">
+								<?php esc_html_e( 'Core Textbook Blocks (1-Click Insert)', 'indianagri-quiz-engine' ); ?>
 							</div>
-							<div style="display:flex;flex-wrap:wrap;gap:6px;">
-								<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="definition" style="border-color:#08783f;color:#065f46;font-weight:600;">&#128216; <?php esc_html_e( '+ Definition', 'indianagri-quiz-engine' ); ?></button>
-								<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="concept" style="border-color:#0284c7;color:#075985;font-weight:600;">&#128161; <?php esc_html_e( '+ Key Concept', 'indianagri-quiz-engine' ); ?></button>
-								<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="exam" style="border-color:#d97706;color:#92400e;font-weight:600;">&#11088; <?php esc_html_e( '+ Exam Point', 'indianagri-quiz-engine' ); ?></button>
-								<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="example" style="border-color:#7c3aed;color:#5b21b6;font-weight:600;">&#129514; <?php esc_html_e( '+ Example', 'indianagri-quiz-engine' ); ?></button>
-								<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="revision" style="border-color:#0d9488;color:#115e59;font-weight:600;">&#9889; <?php esc_html_e( '+ Quick Revision', 'indianagri-quiz-engine' ); ?></button>
-								<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="summary" style="border-color:#15803d;color:#14532d;font-weight:600;">&#128221; <?php esc_html_e( '+ Chapter Summary', 'indianagri-quiz-engine' ); ?></button>
-								<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="table" style="border-color:#475569;color:#1e293b;font-weight:600;">&#128202; <?php esc_html_e( '+ Table', 'indianagri-quiz-engine' ); ?></button>
+							<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+								<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="definition" style="border-color:#08783f;color:#065f46;background:#f0fdf4;font-weight:600;">&#128216; <?php esc_html_e( 'Definition', 'indianagri-quiz-engine' ); ?></button>
+								<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="concept" style="border-color:#0284c7;color:#075985;background:#f0f9ff;font-weight:600;">&#128161; <?php esc_html_e( 'Key Concept', 'indianagri-quiz-engine' ); ?></button>
+								<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="exam" style="border-color:#d97706;color:#92400e;background:#fffbeb;font-weight:600;">&#11088; <?php esc_html_e( 'Important Exam Point', 'indianagri-quiz-engine' ); ?></button>
+								<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="revision" style="border-color:#0d9488;color:#115e59;background:#f0fdfa;font-weight:600;">&#9889; <?php esc_html_e( 'Quick Revision', 'indianagri-quiz-engine' ); ?></button>
+								<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="example" style="border-color:#7c3aed;color:#5b21b6;background:#f5f3ff;font-weight:600;">&#129514; <?php esc_html_e( 'Example', 'indianagri-quiz-engine' ); ?></button>
+								<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="note" style="border-color:#dc2626;color:#991b1b;background:#fef2f2;font-weight:600;">&#10071; <?php esc_html_e( 'Important Note', 'indianagri-quiz-engine' ); ?></button>
 							</div>
+							<details>
+								<summary style="cursor:pointer;font-size:11.5px;font-weight:700;color:#475569;margin-bottom:6px;"><?php esc_html_e( '+ More Premium Blocks (Author Definition, Scientific Names, Formula, PYQ, JRF, Flowchart, Table, Checklist...)', 'indianagri-quiz-engine' ); ?></summary>
+								<div style="display:flex;flex-wrap:wrap;gap:6px;padding-top:6px;">
+									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="authors">&#128218; <?php esc_html_e( "Author's Definition", 'indianagri-quiz-engine' ); ?></button>
+									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="facts">&#128204; <?php esc_html_e( 'Important Facts', 'indianagri-quiz-engine' ); ?></button>
+									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="scientific">&#127807; <?php esc_html_e( 'Scientific Names', 'indianagri-quiz-engine' ); ?></button>
+									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="formula">&#129518; <?php esc_html_e( 'Formula', 'indianagri-quiz-engine' ); ?></button>
+									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="comparison">&#128202; <?php esc_html_e( 'Comparison Table', 'indianagri-quiz-engine' ); ?></button>
+									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="flowchart">&#128256; <?php esc_html_e( 'Flowchart', 'indianagri-quiz-engine' ); ?></button>
+									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="diagram">&#128444; <?php esc_html_e( 'Diagram + Caption', 'indianagri-quiz-engine' ); ?></button>
+									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="summary">&#128221; <?php esc_html_e( 'Chapter Summary', 'indianagri-quiz-engine' ); ?></button>
+									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="pyq">&#127919; <?php esc_html_e( 'Previous Year Question', 'indianagri-quiz-engine' ); ?></button>
+									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="jrf">&#127942; <?php esc_html_e( 'JRF Important Points', 'indianagri-quiz-engine' ); ?></button>
+									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="takeaways">&#10004; <?php esc_html_e( 'Key Takeaways', 'indianagri-quiz-engine' ); ?></button>
+									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="trick">&#129504; <?php esc_html_e( 'Memory Trick', 'indianagri-quiz-engine' ); ?></button>
+									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="checklist">&#9745; <?php esc_html_e( 'Checklist', 'indianagri-quiz-engine' ); ?></button>
+									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="table">&#9638; <?php esc_html_e( 'Table', 'indianagri-quiz-engine' ); ?></button>
+									<button type="button" class="button button-small iaq-cm-insert-blk" data-blk="divider">&#8212; <?php esc_html_e( 'Divider', 'indianagri-quiz-engine' ); ?></button>
+								</div>
+							</details>
 						</div>
 
 						<!-- English Editor Pane -->
@@ -564,6 +585,37 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 							.iaq-blk-revision .iaq-blk-title { color: #115e59; }
 							.iaq-blk-summary { border-left-color: #15803d; background: #ecfdf5; border: 1px solid #bbf7d0; border-left-width: 4px; }
 							.iaq-blk-summary .iaq-blk-title { color: #14532d; }
+							.iaq-blk-note { border-left-color: #dc2626; background: #fef2f2; }
+							.iaq-blk-note .iaq-blk-title { color: #991b1b; }
+							.iaq-blk-authors { border-left-color: #0f766e; background: #f0fdfa; }
+							.iaq-blk-authors .iaq-blk-title { color: #115e59; }
+							.iaq-blk-facts { border-left-color: #2563eb; background: #eff6ff; }
+							.iaq-blk-facts .iaq-blk-title { color: #1e40af; }
+							.iaq-blk-scientific { border-left-color: #16a34a; background: #f0fdf4; font-style: italic; }
+							.iaq-blk-scientific .iaq-blk-title { color: #166534; font-style: normal; }
+							.iaq-blk-formula { border-left-color: #4f46e5; background: #eef2ff; }
+							.iaq-blk-formula .iaq-blk-title { color: #3730a3; }
+							.iaq-blk-comparison { border-left-color: #475569; background: #f8fafc; }
+							.iaq-blk-comparison .iaq-blk-title { color: #1e293b; }
+							.iaq-blk-flowchart { border-left-color: #0891b2; background: #ecfeff; }
+							.iaq-blk-flowchart .iaq-blk-title { color: #155e75; }
+							.iaq-blk-diagram { border-left-color: #059669; background: #f0fdf4; }
+							.iaq-blk-diagram .iaq-blk-title { color: #065f46; }
+							.iaq-blk-pyq { border-left-color: #7e22ce; background: #faf5ff; }
+							.iaq-blk-pyq .iaq-blk-title { color: #6b21a8; }
+							.iaq-blk-jrf { border-left-color: #b45309; background: #fffbeb; }
+							.iaq-blk-jrf .iaq-blk-title { color: #92400e; }
+							.iaq-blk-takeaways { border-left-color: #08783f; background: #ecfdf5; }
+							.iaq-blk-takeaways .iaq-blk-title { color: #065f31; }
+							.iaq-blk-trick { border-left-color: #e11d48; background: #fff1f2; }
+							.iaq-blk-trick .iaq-blk-title { color: #9f1239; }
+							.iaq-ce-tabs { display: flex; gap: 6px; padding: 10px 24px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; flex-wrap: wrap; }
+							.iaq-ce-tab { border: 1px solid transparent; background: transparent; color: #475569; font-weight: 600; font-size: 13px; padding: 7px 14px; border-radius: 999px; cursor: pointer; }
+							.iaq-ce-tab:hover { background: #eef7ea; color: #08783f; }
+							.iaq-ce-tab.is-active { background: #dcfce7; color: #065f31; border-color: #bbf7d0; font-weight: 700; }
+							.iaq-ce-pane { display: none; }
+							.iaq-ce-pane.is-active { display: block; }
+							#iaq-ce-main-card.is-focus-mode { position: fixed; inset: 0; z-index: 99999; border-radius: 0; overflow: auto; background: #ffffff; }
 							.iaq-cm-prev-vp.is-active, .iaq-cm-prev-lang.is-active { background: #08783f; color: #fff; border-color: #08783f; }
 						</style>
 
@@ -578,6 +630,20 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 								example: '<div class="iaq-blk iaq-blk-example"><strong class="iaq-blk-title">Example</strong><p>Add a practical agricultural example here.</p></div><p></p>',
 								revision: '<div class="iaq-blk iaq-blk-revision"><strong class="iaq-blk-title">Quick Revision</strong><ul><li>Bullet point 1</li><li>Bullet point 2</li></ul></div><p></p>',
 								summary: '<div class="iaq-blk iaq-blk-summary"><strong class="iaq-blk-title">Chapter Summary</strong><ul><li>Main takeaway 1</li><li>Main takeaway 2</li></ul></div><p></p>',
+								note: '<div class="iaq-blk iaq-blk-note"><strong class="iaq-blk-title">Important Note</strong><p>Insert important clarification here.</p></div><p></p>',
+								authors: '<div class="iaq-blk iaq-blk-authors"><strong class="iaq-blk-title">Author\'s Definition</strong><p>"Insert quoted definition here." — Author Name (Year)</p></div><p></p>',
+								facts: '<div class="iaq-blk iaq-blk-facts"><strong class="iaq-blk-title">Important Facts</strong><ul><li>Key fact 1</li><li>Key fact 2</li></ul></div><p></p>',
+								scientific: '<div class="iaq-blk iaq-blk-scientific"><strong class="iaq-blk-title">Scientific Name</strong><p>Common Name: <em>Genus species</em> (Family: ...)</p></div><p></p>',
+								formula: '<div class="iaq-blk iaq-blk-formula"><strong class="iaq-blk-title">Formula</strong><p><strong>Formula Name =</strong> Numerator / Denominator × 100</p></div><p></p>',
+								comparison: '<div class="iaq-blk iaq-blk-comparison"><strong class="iaq-blk-title">Comparison Table</strong><table style="width:100%;border-collapse:collapse;margin-top:8px;"><thead><tr><th style="border:1px solid #cbd5e1;padding:7px;background:#e2e8f0;">Feature</th><th style="border:1px solid #cbd5e1;padding:7px;background:#e2e8f0;">Type A</th><th style="border:1px solid #cbd5e1;padding:7px;background:#e2e8f0;">Type B</th></tr></thead><tbody><tr><td style="border:1px solid #cbd5e1;padding:7px;">Characteristic</td><td style="border:1px solid #cbd5e1;padding:7px;">Detail A</td><td style="border:1px solid #cbd5e1;padding:7px;">Detail B</td></tr></tbody></table></div><p></p>',
+								flowchart: '<div class="iaq-blk iaq-blk-flowchart"><strong class="iaq-blk-title">Flowchart</strong><p>Step 1 &rarr; Step 2 &rarr; Step 3 &rarr; Final Outcome</p></div><p></p>',
+								diagram: '<div class="iaq-blk iaq-blk-diagram"><strong class="iaq-blk-title">Diagram with Caption</strong><p>[Insert image here using Add Media]</p><p><em>Fig: Enter clear figure caption.</em></p></div><p></p>',
+								pyq: '<div class="iaq-blk iaq-blk-pyq"><strong class="iaq-blk-title">Previous Year Question (PYQ)</strong><p><strong>Q.</strong> Enter question stem (Exam Year)?</p><p><strong>Ans:</strong> Correct option with short explanation.</p></div><p></p>',
+								jrf: '<div class="iaq-blk iaq-blk-jrf"><strong class="iaq-blk-title">JRF Important Points</strong><ul><li>High-probability ICAR JRF / SRF fact.</li></ul></div><p></p>',
+								takeaways: '<div class="iaq-blk iaq-blk-takeaways"><strong class="iaq-blk-title">Key Takeaways</strong><ul><li>Takeaway 1</li><li>Takeaway 2</li></ul></div><p></p>',
+								trick: '<div class="iaq-blk iaq-blk-trick"><strong class="iaq-blk-title">Memory Trick / Mnemonic</strong><p>Write easy recall shortcut here.</p></div><p></p>',
+								checklist: '<ul><li>&#9744; Topic checkpoint 1</li><li>&#9744; Topic checkpoint 2</li></ul><p></p>',
+								divider: '<hr /><p></p>',
 								table: '<table style="width:100%;border-collapse:collapse;margin:12px 0;"><thead><tr><th style="border:1px solid #cbd5e1;padding:8px;background:#f1f5f9;">Parameter</th><th style="border:1px solid #cbd5e1;padding:8px;background:#f1f5f9;">Details</th></tr></thead><tbody><tr><td style="border:1px solid #cbd5e1;padding:8px;">Crop / Term</td><td style="border:1px solid #cbd5e1;padding:8px;">Value / Description</td></tr></tbody></table><p></p>'
 							};
 							var templatesHi = {
@@ -587,6 +653,20 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 								example: '<div class="iaq-blk iaq-blk-example"><strong class="iaq-blk-title">उदाहरण (Example)</strong><p>यहाँ व्यावहारिक कृषि उदाहरण लिखें।</p></div><p></p>',
 								revision: '<div class="iaq-blk iaq-blk-revision"><strong class="iaq-blk-title">त्वरित रिवीजन (Quick Revision)</strong><ul><li>बिंदु 1</li><li>बिंदु 2</li></ul></div><p></p>',
 								summary: '<div class="iaq-blk iaq-blk-summary"><strong class="iaq-blk-title">अध्याय सारांश (Chapter Summary)</strong><ul><li>मुख्य निष्कर्ष 1</li><li>मुख्य निष्कर्ष 2</li></ul></div><p></p>',
+								note: '<div class="iaq-blk iaq-blk-note"><strong class="iaq-blk-title">महत्वपूर्ण टिप्पणी (Important Note)</strong><p>यहाँ स्पष्टीकरण लिखें।</p></div><p></p>',
+								authors: '<div class="iaq-blk iaq-blk-authors"><strong class="iaq-blk-title">लेखक की परिभाषा</strong><p>"परिभाषा यहाँ लिखें।" — लेखक (वर्ष)</p></div><p></p>',
+								facts: '<div class="iaq-blk iaq-blk-facts"><strong class="iaq-blk-title">महत्वपूर्ण तथ्य</strong><ul><li>तथ्य 1</li><li>तथ्य 2</li></ul></div><p></p>',
+								scientific: '<div class="iaq-blk iaq-blk-scientific"><strong class="iaq-blk-title">वैज्ञानिक नाम</strong><p>नाम: <em>Genus species</em> (कुल: ...)</p></div><p></p>',
+								formula: '<div class="iaq-blk iaq-blk-formula"><strong class="iaq-blk-title">सूत्र (Formula)</strong><p><strong>सूत्र =</strong> अंश / हर × 100</p></div><p></p>',
+								comparison: templates.comparison,
+								flowchart: '<div class="iaq-blk iaq-blk-flowchart"><strong class="iaq-blk-title">फ्लोचार्ट</strong><p>चरण 1 &rarr; चरण 2 &rarr; चरण 3 &rarr; परिणाम</p></div><p></p>',
+								diagram: templates.diagram,
+								pyq: '<div class="iaq-blk iaq-blk-pyq"><strong class="iaq-blk-title">पिछले वर्ष का प्रश्न (PYQ)</strong><p><strong>प्र.</strong> प्रश्न यहाँ लिखें?</p><p><strong>उत्तर:</strong> सही विकल्प व संक्षिप्त व्याख्या।</p></div><p></p>',
+								jrf: '<div class="iaq-blk iaq-blk-jrf"><strong class="iaq-blk-title">JRF महत्वपूर्ण बिंदु</strong><ul><li>ICAR JRF / SRF हेतु मुख्य तथ्य।</li></ul></div><p></p>',
+								takeaways: '<div class="iaq-blk iaq-blk-takeaways"><strong class="iaq-blk-title">मुख्य निष्कर्ष</strong><ul><li>निष्कर्ष 1</li><li>निष्कर्ष 2</li></ul></div><p></p>',
+								trick: '<div class="iaq-blk iaq-blk-trick"><strong class="iaq-blk-title">याद रखने की ट्रिक</strong><p>आसान ट्रिक यहाँ लिखें।</p></div><p></p>',
+								checklist: templates.checklist,
+								divider: templates.divider,
 								table: templates.table
 							};
 
@@ -675,8 +755,49 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 									renderPreview();
 								});
 							});
+
+							// 5-Tab Chapter Editor navigation
+							document.querySelectorAll('.iaq-ce-tab').forEach(function(tab){
+								tab.addEventListener('click', function(){
+									var target = tab.getAttribute('data-ce-tab');
+									document.querySelectorAll('.iaq-ce-tab').forEach(function(t){ t.classList.toggle('is-active', t === tab); });
+									document.querySelectorAll('.iaq-ce-pane').forEach(function(p){ p.classList.toggle('is-active', p.getAttribute('data-ce-pane') === target); });
+									if (target === 'preview' && openBtn) {
+										openBtn.click();
+									}
+								});
+							});
+
+							// Distraction-Free Focus Mode toggle
+							var focusBtn = document.getElementById('iaq-ce-focus-toggle');
+							var mainCard = document.getElementById('iaq-ce-main-card');
+							if (focusBtn && mainCard) {
+								focusBtn.addEventListener('click', function(){
+									var active = mainCard.classList.toggle('is-focus-mode');
+									focusBtn.textContent = active ? '✕ Exit Focus' : '⛶ Focus Mode';
+								});
+							}
+
+							// Lightweight localStorage auto-save backup indicator (every 10s)
+							var autoStatus = document.getElementById('iaq-ce-autosave-status');
+							var draftKey = 'iaq_ch_draft_' + <?php echo (int) $topic->id; ?>;
+							setInterval(function(){
+								try {
+									var payload = {
+										en: getEditorHtml('iaq_topic_study_notes'),
+										hi: getEditorHtml('iaq_topic_study_notes_hi'),
+										ts: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+									};
+									localStorage.setItem(draftKey, JSON.stringify(payload));
+									if (autoStatus) autoStatus.textContent = '● Auto-saved draft at ' + payload.ts;
+								} catch (e) {}
+							}, 10000);
 						})();
 						</script>
+							</div><!-- /data-ce-pane="content" -->
+
+							<!-- TAB 3: MEDIA (Diagrams, PDF, Video) -->
+							<div class="iaq-ce-pane" data-ce-pane="media">
 
 						<div class="iaq-form-group">
 							<label><?php esc_html_e( 'Scientific Diagrams / Images (URL | Optional Caption per line)', 'indianagri-quiz-engine' ); ?></label>
@@ -705,15 +826,52 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 							</div>
 						</div>
 
-						<button type="submit" name="iaq_save_course_topic" class="iaq-btn iaq-btn-primary iaq-full-width" style="margin-top:12px;">
-							<?php esc_html_e( 'Save Topic Study Material', 'indianagri-quiz-engine' ); ?>
-						</button>
-					</form>
-				</div>
-			</div>
+						<div style="margin-top:16px;">
+							<button type="submit" name="iaq_save_course_topic" class="iaq-btn iaq-btn-primary">
+								<?php esc_html_e( 'Save Chapter Media', 'indianagri-quiz-engine' ); ?>
+							</button>
+						</div>
+							</div><!-- /data-ce-pane="media" -->
 
-			<!-- Right: Integrated MCQs & Topic Test Panel (Reuses existing IAQ Quiz Builder & Question Bank) -->
-			<div>
+							<!-- TAB 4: SETTINGS -->
+							<div class="iaq-ce-pane" data-ce-pane="settings">
+								<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;max-width:720px;">
+									<div class="iaq-form-group">
+										<label><?php esc_html_e( 'Estimated Reading Time (Minutes)', 'indianagri-quiz-engine' ); ?></label>
+										<input type="number" min="1" name="estimated_minutes" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $topic->estimated_minutes ); ?>">
+									</div>
+									<div class="iaq-form-group">
+										<label><?php esc_html_e( 'Chapter Status', 'indianagri-quiz-engine' ); ?></label>
+										<select name="status" class="iaq-select iaq-full-width">
+											<option value="published" <?php selected( $topic->status, 'published' ); ?>><?php esc_html_e( 'Published', 'indianagri-quiz-engine' ); ?></option>
+											<option value="draft" <?php selected( $topic->status, 'draft' ); ?>><?php esc_html_e( 'Draft', 'indianagri-quiz-engine' ); ?></option>
+										</select>
+									</div>
+								</div>
+								<div class="iaq-form-group" style="margin-top:8px;">
+									<label style="font-weight:600;cursor:pointer;">
+										<input type="checkbox" name="is_free_preview" value="1" <?php checked( ! empty( $topic->is_free_preview ) ); ?>>
+										<?php esc_html_e( 'Free Preview Chapter (Allow non-subscribed students to read this chapter)', 'indianagri-quiz-engine' ); ?>
+									</label>
+								</div>
+								<div style="margin-top:16px;">
+									<button type="submit" name="iaq_save_course_topic" class="iaq-btn iaq-btn-primary">
+										<?php esc_html_e( 'Save Chapter Settings', 'indianagri-quiz-engine' ); ?>
+									</button>
+								</div>
+							</div><!-- /data-ce-pane="settings" -->
+
+							<!-- TAB 5: PREVIEW LAUNCHER -->
+							<div class="iaq-ce-pane" data-ce-pane="preview">
+								<div style="text-align:center;padding:30px 16px;">
+									<p style="font-size:14px;color:#475569;margin-bottom:14px;"><?php esc_html_e( 'Preview your formatted Chapter in Desktop or Mobile view before publishing.', 'indianagri-quiz-engine' ); ?></p>
+									<button type="button" class="iaq-btn iaq-btn-primary" onclick="document.getElementById('iaq-cm-open-preview').click();">&#128065; <?php esc_html_e( 'Open Live Desktop / Mobile Preview', 'indianagri-quiz-engine' ); ?></button>
+								</div>
+							</div><!-- /data-ce-pane="preview" -->
+						</form><!-- /#iaq-topic-content-form -->
+
+						<!-- TAB 2: MCQs (Full clean workspace outside main chapter form!) -->
+						<div class="iaq-ce-pane" data-ce-pane="mcqs">
 				<div class="iaq-card" style="margin-bottom:16px;">
 					<div class="iaq-card-header">
 						<h2><?php esc_html_e( 'Attached Topic MCQs & Tests', 'indianagri-quiz-engine' ); ?></h2>

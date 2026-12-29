@@ -74,11 +74,14 @@ class IAQ_Courses_Admin {
 				'drag_drop_upload' => true,
 				'quicktags'        => true,
 				'tinymce'          => array(
-					'wpautop'             => true,
-					'wordpress_adv_hidden'=> false,
-					'toolbar1'            => 'formatselect,fontsizeselect,bold,italic,underline,strikethrough,forecolor,backcolor,bullist,numlist,blockquote,alignleft,aligncenter,alignright,alignjustify,link,unlink,wp_adv',
-					'toolbar2'            => 'subscript,superscript,hr,pastetext,removeformat,charmap,outdent,indent,undo,redo,fullscreen',
-					'fontsize_formats'    => '12px 13px 14px 15px 16px 18px 20px 22px 24px 28px 32px',
+					'wpautop'              => true,
+					'wordpress_adv_hidden' => false,
+					'paste_as_text'        => false,
+					'paste_remove_styles_if_webkit' => false,
+					'toolbar1'             => 'formatselect,fontselect,fontsizeselect,bold,italic,underline,strikethrough,forecolor,backcolor,removeformat',
+					'toolbar2'             => 'alignleft,aligncenter,alignright,alignjustify,bullist,numlist,outdent,indent,blockquote,hr,link,unlink,undo,redo,pastetext,charmap,fullscreen',
+					'block_formats'        => 'Paragraph=p;Heading 1=h1;Heading 2=h2;Heading 3=h3;Heading 4=h4;Preformatted=pre',
+					'fontsize_formats'     => '12px 13px 14px 15px 16px 18px 20px 22px 24px 28px 32px',
 				),
 			)
 		);

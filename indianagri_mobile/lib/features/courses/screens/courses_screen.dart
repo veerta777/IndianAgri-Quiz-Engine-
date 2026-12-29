@@ -1064,8 +1064,43 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
         bg = isDark ? const Color(0xFF102A28) : const Color(0xFFF0FDFA);
         break;
       case 'summary':
+      case 'takeaways':
         accent = const Color(0xFF15803D);
         bg = isDark ? const Color(0xFF132A22) : const Color(0xFFECFDF5);
+        break;
+      case 'note':
+        accent = const Color(0xFFDC2626);
+        bg = isDark ? const Color(0xFF2D161A) : const Color(0xFFFEF2F2);
+        break;
+      case 'authors':
+      case 'flowchart':
+        accent = const Color(0xFF0891B2);
+        bg = isDark ? const Color(0xFF102A30) : const Color(0xFFECFEFF);
+        break;
+      case 'facts':
+        accent = const Color(0xFF2563EB);
+        bg = isDark ? const Color(0xFF11213D) : const Color(0xFFEFF6FF);
+        break;
+      case 'scientific':
+      case 'diagram':
+        accent = const Color(0xFF16A34A);
+        bg = isDark ? const Color(0xFF132A22) : const Color(0xFFF0FDF4);
+        break;
+      case 'formula':
+        accent = const Color(0xFF4F46E5);
+        bg = isDark ? const Color(0xFF1B1E3B) : const Color(0xFFEEF2FF);
+        break;
+      case 'pyq':
+        accent = const Color(0xFF7E22CE);
+        bg = isDark ? const Color(0xFF241633) : const Color(0xFFFAF5FF);
+        break;
+      case 'jrf':
+        accent = const Color(0xFFB45309);
+        bg = isDark ? const Color(0xFF2B2112) : const Color(0xFFFFFBEB);
+        break;
+      case 'trick':
+        accent = const Color(0xFFE11D48);
+        bg = isDark ? const Color(0xFF2E1520) : const Color(0xFFFFF1F2);
         break;
       default:
         accent = AppColors.primary;

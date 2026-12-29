@@ -1427,6 +1427,30 @@ html[data-iaq-display-mode="dark"] .iaq-crs-acc-row:hover {
 .iaq-crs-notes-body .iaq-blk-revision .iaq-blk-title { color: #115e59; }
 .iaq-crs-notes-body .iaq-blk-summary { border-left-color: #15803d; background: #ecfdf5; border: 1px solid #bbf7d0; border-left-width: 4px; }
 .iaq-crs-notes-body .iaq-blk-summary .iaq-blk-title { color: #14532d; }
+.iaq-crs-notes-body .iaq-blk-note { border-left-color: #dc2626; background: #fef2f2; }
+.iaq-crs-notes-body .iaq-blk-note .iaq-blk-title { color: #991b1b; }
+.iaq-crs-notes-body .iaq-blk-authors { border-left-color: #0f766e; background: #f0fdfa; }
+.iaq-crs-notes-body .iaq-blk-authors .iaq-blk-title { color: #115e59; }
+.iaq-crs-notes-body .iaq-blk-facts { border-left-color: #2563eb; background: #eff6ff; }
+.iaq-crs-notes-body .iaq-blk-facts .iaq-blk-title { color: #1e40af; }
+.iaq-crs-notes-body .iaq-blk-scientific { border-left-color: #16a34a; background: #f0fdf4; font-style: italic; }
+.iaq-crs-notes-body .iaq-blk-scientific .iaq-blk-title { color: #166534; font-style: normal; }
+.iaq-crs-notes-body .iaq-blk-formula { border-left-color: #4f46e5; background: #eef2ff; }
+.iaq-crs-notes-body .iaq-blk-formula .iaq-blk-title { color: #3730a3; }
+.iaq-crs-notes-body .iaq-blk-comparison { border-left-color: #475569; background: #f8fafc; }
+.iaq-crs-notes-body .iaq-blk-comparison .iaq-blk-title { color: #1e293b; }
+.iaq-crs-notes-body .iaq-blk-flowchart { border-left-color: #0891b2; background: #ecfeff; }
+.iaq-crs-notes-body .iaq-blk-flowchart .iaq-blk-title { color: #155e75; }
+.iaq-crs-notes-body .iaq-blk-diagram { border-left-color: #059669; background: #f0fdf4; }
+.iaq-crs-notes-body .iaq-blk-diagram .iaq-blk-title { color: #065f46; }
+.iaq-crs-notes-body .iaq-blk-pyq { border-left-color: #7e22ce; background: #faf5ff; }
+.iaq-crs-notes-body .iaq-blk-pyq .iaq-blk-title { color: #6b21a8; }
+.iaq-crs-notes-body .iaq-blk-jrf { border-left-color: #b45309; background: #fffbeb; }
+.iaq-crs-notes-body .iaq-blk-jrf .iaq-blk-title { color: #92400e; }
+.iaq-crs-notes-body .iaq-blk-takeaways { border-left-color: #08783f; background: #ecfdf5; }
+.iaq-crs-notes-body .iaq-blk-takeaways .iaq-blk-title { color: #065f31; }
+.iaq-crs-notes-body .iaq-blk-trick { border-left-color: #e11d48; background: #fff1f2; }
+.iaq-crs-notes-body .iaq-blk-trick .iaq-blk-title { color: #9f1239; }
 html[data-iaq-display-mode="study"] .iaq-crs-notes-body .iaq-blk {
     color: #292524 !important;
 }
