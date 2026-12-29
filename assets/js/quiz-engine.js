@@ -2658,6 +2658,7 @@
 			// Dashboard Navigation Trigger (Sidebar & in-page link tabs)
 			$(document).on('click', '.iaq-dash-nav-trigger', function (e) {
 				e.preventDefault();
+				e.stopPropagation();
 				var target = $(this).data('target');
 				if (!target) {
 					return;

@@ -483,7 +483,7 @@ $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_pla
 									</div>
 								</div>
 								<div class="iaq-pcm-footer">
-									<a href="#iaq-pane-practice-sets" class="iaq-pcm-btn is-green iaq-dash-nav-trigger" data-target="practice-sets" onclick="event.stopPropagation();">
+									<a href="#iaq-pane-practice-sets" class="iaq-pcm-btn is-green iaq-dash-nav-trigger" data-target="practice-sets">
 										<?php esc_html_e( 'Explore Sets', 'indianagri-quiz-engine' ); ?> &rarr;
 									</a>
 								</div>
@@ -501,7 +501,7 @@ $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_pla
 									</div>
 								</div>
 								<div class="iaq-pcm-footer">
-									<a href="#iaq-pane-mock-tests" class="iaq-pcm-btn is-blue iaq-dash-nav-trigger" data-target="mock-tests" onclick="event.stopPropagation();">
+									<a href="#iaq-pane-mock-tests" class="iaq-pcm-btn is-blue iaq-dash-nav-trigger" data-target="mock-tests">
 										<?php esc_html_e( 'Start Mock Tests', 'indianagri-quiz-engine' ); ?> &rarr;
 									</a>
 								</div>
@@ -519,7 +519,7 @@ $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_pla
 									</div>
 								</div>
 								<div class="iaq-pcm-footer">
-									<a href="#iaq-pane-pyq" class="iaq-pcm-btn is-purple iaq-dash-nav-trigger" data-target="pyq" onclick="event.stopPropagation();">
+									<a href="#iaq-pane-pyq" class="iaq-pcm-btn is-purple iaq-dash-nav-trigger" data-target="pyq">
 										<?php esc_html_e( 'Browse PYQs', 'indianagri-quiz-engine' ); ?> &rarr;
 									</a>
 								</div>
@@ -537,7 +537,7 @@ $subscription_plans_html = isset( $subscription_plans_html ) ? $subscription_pla
 									</div>
 								</div>
 								<div class="iaq-pcm-footer">
-									<a href="#iaq-pane-courses" class="iaq-pcm-btn is-teal iaq-dash-nav-trigger" data-target="courses" onclick="event.stopPropagation();">
+									<a href="#iaq-pane-courses" class="iaq-pcm-btn is-teal iaq-dash-nav-trigger" data-target="courses">
 										<?php esc_html_e( 'Browse Courses', 'indianagri-quiz-engine' ); ?> &rarr;
 									</a>
 								</div>
