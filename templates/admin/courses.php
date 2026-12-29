@@ -578,8 +578,8 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 										<button type="button" class="button" id="iaq-cm-close-preview" style="font-weight:700;">&times; <?php esc_html_e( 'Close', 'indianagri-quiz-engine' ); ?></button>
 									</div>
 								</div>
-								<div style="flex:1;overflow:auto;padding:20px;background:#e2e8f0;display:flex;justify-content:center;">
-									<div id="iaq-cm-preview-frame" style="width:100%;max-width:860px;background:#ffffff;border-radius:14px;padding:24px;box-shadow:0 4px 20px rgba(0,0,0,0.08);transition:max-width 0.2s ease;">
+								<div style="flex:1;overflow-y:auto;padding:20px;background:#e2e8f0;display:flex;justify-content:center;align-items:flex-start;">
+									<div id="iaq-cm-preview-frame" style="width:100%;max-width:860px;height:fit-content;background:#ffffff;border-radius:14px;padding:24px;box-sizing:border-box;overflow-x:hidden;box-shadow:0 4px 20px rgba(0,0,0,0.08);transition:max-width 0.2s ease;">
 										<h2 id="iaq-cm-preview-title" style="margin:0 0 14px;color:#0f172a;font-size:22px;line-height:1.3;"></h2>
 										<div id="iaq-cm-preview-body" class="iaq-crs-notes-body" style="font-size:15px;line-height:1.75;color:#1e293b;"></div>
 										<div id="iaq-cm-preview-points-wrap" style="display:none;margin-top:18px;padding:14px 16px;background:#f0fdf4;border-left:4px solid #08783f;border-radius:10px;">
@@ -592,7 +592,21 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 						</div>
 
 						<style>
-							.iaq-blk { margin: 14px 0; padding: 14px 16px; border-radius: 10px; border-left: 4px solid #08783f; background: #f0fdf4; }
+							.iaq-blk { margin: 14px 0; padding: 14px 16px; border-radius: 10px; border-left: 4px solid #08783f; background: #f0fdf4; box-sizing: border-box; max-width: 100%; overflow-wrap: break-word; overflow-x: auto; }
+							#iaq-cm-preview-frame.is-mobile-preview { padding: 14px !important; border-radius: 22px !important; border: 6px solid #0f172a; }
+							#iaq-cm-preview-frame.is-mobile-preview h2 { font-size: 18px !important; line-height: 1.35 !important; }
+							#iaq-cm-preview-frame.is-mobile-preview h3 { font-size: 15.5px !important; }
+							#iaq-cm-preview-frame.is-mobile-preview .iaq-blk { padding: 11px 12px; margin: 11px 0; font-size: 13.5px; line-height: 1.6; }
+							#iaq-cm-preview-frame.is-mobile-preview .iaq-blk ul { padding-left: 18px; margin: 6px 0; }
+							#iaq-cm-preview-frame.is-mobile-preview .iaq-blk-comparison table { display: block; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; font-size: 12.5px; border-collapse: collapse; }
+							#iaq-cm-preview-frame.is-mobile-preview .iaq-blk-comparison th,
+							#iaq-cm-preview-frame.is-mobile-preview .iaq-blk-comparison td { padding: 6px 8px; min-width: 92px; vertical-align: top; }
+							#iaq-cm-preview-frame.is-mobile-preview .iaq-blk-flowchart table,
+							#iaq-cm-preview-frame.is-mobile-preview .iaq-blk-flowchart tbody,
+							#iaq-cm-preview-frame.is-mobile-preview .iaq-blk-flowchart tr,
+							#iaq-cm-preview-frame.is-mobile-preview .iaq-blk-flowchart td { display: block !important; width: 100% !important; box-sizing: border-box !important; }
+							#iaq-cm-preview-frame.is-mobile-preview .iaq-blk-flowchart tr { margin-bottom: 4px; }
+							#iaq-cm-preview-frame.is-mobile-preview .iaq-blk-flowchart td { margin-bottom: 5px; border-radius: 8px; }
 							.iaq-blk-title { display: block; margin-bottom: 5px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.4px; }
 							.iaq-blk-definition { border-left-color: #08783f; background: #f0fdf4; }
 							.iaq-blk-definition .iaq-blk-title { color: #065f46; }
@@ -808,7 +822,9 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 								btn.addEventListener('click', function(){
 									document.querySelectorAll('.iaq-cm-prev-vp').forEach(function(b){ b.classList.toggle('is-active', b === btn); });
 									var frame = document.getElementById('iaq-cm-preview-frame');
-									frame.style.maxWidth = (btn.getAttribute('data-vp') === 'mobile') ? '375px' : '860px';
+									var isMob = btn.getAttribute('data-vp') === 'mobile';
+									frame.style.maxWidth = isMob ? '375px' : '860px';
+									frame.classList.toggle('is-mobile-preview', isMob);
 								});
 							});
 							document.querySelectorAll('.iaq-cm-prev-lang').forEach(function(btn){
