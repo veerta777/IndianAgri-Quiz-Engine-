@@ -904,13 +904,17 @@ elseif ( 'topic' === $view && ! empty( $course ) && ! empty( $topic ) ) :
 						<script>
 						(function(){
 							var bar = document.getElementById('iaq-crs-read-progress');
+							var track = bar ? bar.parentElement : null;
+							if (track && track.parentElement !== document.body) {
+								document.body.appendChild(track);
+							}
 							if (bar) {
 								var articleEl = document.getElementById('iaq-crs-lesson-overview');
 								var updateBar = function() {
 									var pct = 0;
 									if (articleEl) {
 										var rect = articleEl.getBoundingClientRect();
-										var total = Math.max(1, articleEl.offsetHeight - window.innerHeight * 0.65);
+										var total = Math.max(1, articleEl.offsetHeight - window.innerHeight * 0.55);
 										var scrolled = Math.max(0, -rect.top + 80);
 										pct = Math.min(100, Math.max(0, Math.round((scrolled / total) * 100)));
 									} else {
