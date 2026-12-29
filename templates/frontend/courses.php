@@ -905,12 +905,22 @@ elseif ( 'topic' === $view && ! empty( $course ) && ! empty( $topic ) ) :
 						(function(){
 							var bar = document.getElementById('iaq-crs-read-progress');
 							if (bar) {
+								var articleEl = document.getElementById('iaq-crs-lesson-overview');
 								var updateBar = function() {
-									var h = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-									var pct = Math.min(100, Math.max(0, Math.round((window.scrollY / h) * 100)));
+									var pct = 0;
+									if (articleEl) {
+										var rect = articleEl.getBoundingClientRect();
+										var total = Math.max(1, articleEl.offsetHeight - window.innerHeight * 0.65);
+										var scrolled = Math.max(0, -rect.top + 80);
+										pct = Math.min(100, Math.max(0, Math.round((scrolled / total) * 100)));
+									} else {
+										var h = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+										pct = Math.min(100, Math.max(0, Math.round((window.scrollY / h) * 100)));
+									}
 									bar.style.width = pct + '%';
 								};
 								window.addEventListener('scroll', updateBar, { passive: true });
+								window.addEventListener('resize', updateBar, { passive: true });
 								updateBar();
 							}
 							document.querySelectorAll('.iaq-crs-lang-btn').forEach(function(btn){
