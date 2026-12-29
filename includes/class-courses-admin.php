@@ -203,6 +203,9 @@ class IAQ_Courses_Admin {
 		// 1. Save / Update Course.
 		if ( isset( $_POST['iaq_save_course'] ) ) {
 			check_admin_referer( 'iaq_save_course_nonce' );
+			if ( ! empty( $_POST['iaq_force_publish'] ) ) {
+				$_POST['status'] = 'published';
+			}
 			$res = IAQ_Courses::save_course( $_POST );
 			if ( ! is_wp_error( $res ) && $res > 0 ) {
 				$next_step = isset( $_POST['next_step'] ) ? sanitize_key( $_POST['next_step'] ) : 'curriculum';

@@ -385,7 +385,8 @@ $is_builder_tab = in_array( $course_tab, array( 'add', 'curriculum' ), true );
 						<?php else : ?>
 							<button type="button" class="iaq-btn iaq-btn-outline iaq-cb-step-toggle" data-step="basics">&larr; <?php esc_html_e( 'Previous: Basics', 'indianagri-quiz-engine' ); ?></button>
 						<?php endif; ?>
-						<button type="submit" name="iaq_save_course" class="iaq-btn iaq-btn-primary" onclick="document.getElementById('iaq-cb-next-step-input').value='additional';">
+						<input type="hidden" name="iaq_force_publish" id="iaq-force-publish-input" value="0">
+						<button type="submit" name="iaq_save_course" class="iaq-btn iaq-btn-primary" onclick="document.getElementById('iaq-force-publish-input').value='1';var st=document.querySelector('select[name=status]');if(st)st.value='published';document.getElementById('iaq-cb-next-step-input').value='additional';">
 							<?php esc_html_e( 'Save & Publish Course', 'indianagri-quiz-engine' ); ?>
 						</button>
 					</div>
