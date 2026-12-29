@@ -1759,4 +1759,251 @@ class IAQ_Courses {
 		}
 		return add_query_arg( $args, $base_url );
 	}
+
+	/**
+	 * Read-only listing of Tutor LMS courses with topic & lesson counts and import status.
+	 * Never modifies or deletes any Tutor LMS records.
+	 *
+	 * @return array
+	 */
+	public static function get_tutor_lms_courses() {
+		global $wpdb;
+		if ( ! isset( $wpdb->posts ) || empty( $wpdb->posts ) ) {
+			return array();
+		}
+
+		$posts = $wpdb->get_results(
+			"SELECT ID, post_title, post_status, post_modified
+			 FROM {$wpdb->posts}
+			 WHERE post_type = 'courses'
+			   AND post_status IN ('publish','draft','private')
+			 ORDER BY post_title ASC, ID DESC"
+		);
+		if ( empty( $posts ) || ! is_array( $posts ) ) {
+			return array();
+		}
+
+		$import_map = get_option( 'iaq_tutor_import_map', array() );
+		if ( ! is_array( $import_map ) ) {
+			$import_map = array();
+		}
+
+		$results = array();
+		foreach ( $posts as $p ) {
+			$cid = (int) $p->ID;
+			$topic_ids = $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT ID FROM {$wpdb->posts} WHERE post_type = 'topics' AND post_parent = %d AND post_status IN ('publish','draft','private')",
+					$cid
+				)
+			);
+			$topic_ids    = is_array( $topic_ids ) ? array_map( 'absint', $topic_ids ) : array();
+			$topics_count = count( $topic_ids );
+			$lessons_count = 0;
+
+			if ( ! empty( $topic_ids ) ) {
+				$ph = implode( ',', array_fill( 0, count( $topic_ids ), '%d' ) );
+				$lessons_count = (int) $wpdb->get_var(
+					$wpdb->prepare(
+						"SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = 'lesson' AND post_parent IN ({$ph}) AND post_status IN ('publish','draft','private')",
+						$topic_ids
+					)
+				);
+			}
+
+			$mapped_id = isset( $import_map[ $cid ] ) ? (int) $import_map[ $cid ] : 0;
+			if ( $mapped_id > 0 && ! self::get_course( $mapped_id ) ) {
+				$mapped_id = 0;
+			}
+
+			$results[] = array(
+				'tutor_id'        => $cid,
+				'title'           => (string) $p->post_title,
+				'status'          => (string) $p->post_status,
+				'modified'        => (string) $p->post_modified,
+				'topics_count'    => $topics_count,
+				'lessons_count'   => $lessons_count,
+				'imported_iaq_id' => $mapped_id,
+			);
+		}
+
+		return $results;
+	}
+
+	/**
+	 * Safely copy a single Tutor LMS course into IAQ Course Management as a DRAFT.
+	 * Maps: Tutor Course -> IAQ Course, Tutor Topic -> IAQ Subject, Tutor Lesson -> IAQ Chapter.
+	 * Strictly READ-ONLY on Tutor LMS tables/posts; prevents duplicate imports.
+	 *
+	 * @param int $tutor_course_id Tutor LMS course post ID.
+	 * @return array|WP_Error { iaq_course_id, already_imported, subjects_created, chapters_created }
+	 */
+	public static function import_course_from_tutor_lms( $tutor_course_id ) {
+		global $wpdb;
+		$tutor_course_id = absint( $tutor_course_id );
+		if ( ! $tutor_course_id ) {
+			return new WP_Error( 'invalid_course', __( 'Invalid Tutor LMS course ID.', 'indianagri-quiz-engine' ) );
+		}
+
+		$import_map = get_option( 'iaq_tutor_import_map', array() );
+		if ( ! is_array( $import_map ) ) {
+			$import_map = array();
+		}
+
+		if ( isset( $import_map[ $tutor_course_id ] ) && (int) $import_map[ $tutor_course_id ] > 0 ) {
+			$existing_id = (int) $import_map[ $tutor_course_id ];
+			if ( self::get_course( $existing_id ) ) {
+				return array(
+					'iaq_course_id'    => $existing_id,
+					'already_imported' => true,
+					'subjects_created' => 0,
+					'chapters_created' => 0,
+				);
+			}
+		}
+
+		$post = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT ID, post_title, post_content, post_excerpt FROM {$wpdb->posts} WHERE ID = %d AND post_type = 'courses'",
+				$tutor_course_id
+			)
+		);
+		if ( ! $post ) {
+			return new WP_Error( 'not_found', __( 'Tutor LMS course not found.', 'indianagri-quiz-engine' ) );
+		}
+
+		$thumb_url = '';
+		if ( function_exists( 'get_the_post_thumbnail_url' ) ) {
+			$t_url = get_the_post_thumbnail_url( $tutor_course_id, 'large' );
+			if ( is_string( $t_url ) ) {
+				$thumb_url = $t_url;
+			}
+		}
+
+		$desc = ! empty( $post->post_content ) ? (string) $post->post_content : (string) $post->post_excerpt;
+
+		// Create IAQ course as DRAFT so admin can review before publishing.
+		$iaq_course_id = self::save_course(
+			array(
+				'title'         => (string) $post->post_title,
+				'description'   => $desc,
+				'thumbnail_url' => $thumb_url,
+				'access_type'   => 'membership',
+				'status'        => 'draft',
+			)
+		);
+		if ( is_wp_error( $iaq_course_id ) || ! $iaq_course_id ) {
+			return is_wp_error( $iaq_course_id ) ? $iaq_course_id : new WP_Error( 'course_create_failed', __( 'Could not create IAQ course.', 'indianagri-quiz-engine' ) );
+		}
+
+		$sem_id = self::save_semester(
+			array(
+				'course_id'  => (int) $iaq_course_id,
+				'title'      => __( 'Main Curriculum', 'indianagri-quiz-engine' ),
+				'sort_order' => 1,
+			)
+		);
+		if ( is_wp_error( $sem_id ) || ! $sem_id ) {
+			$sem_id = 0;
+		}
+
+		// Copy Tutor LMS Topics -> IAQ Subjects.
+		$tutor_topics = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT ID, post_title, post_content, menu_order
+				 FROM {$wpdb->posts}
+				 WHERE post_type = 'topics'
+				   AND post_parent = %d
+				   AND post_status IN ('publish','draft','private')
+				 ORDER BY menu_order ASC, ID ASC",
+				$tutor_course_id
+			)
+		);
+
+		$subjects_created = 0;
+		$chapters_created = 0;
+
+		if ( is_array( $tutor_topics ) ) {
+			$s_order = 1;
+			foreach ( $tutor_topics as $tt ) {
+				$iaq_subj_id = self::save_subject(
+					array(
+						'course_id'   => (int) $iaq_course_id,
+						'semester_id' => (int) $sem_id,
+						'title'       => ! empty( $tt->post_title ) ? (string) $tt->post_title : sprintf( __( 'Topic %d', 'indianagri-quiz-engine' ), $s_order ),
+						'description' => (string) ( $tt->post_content ?? '' ),
+						'sort_order'  => $s_order++,
+					)
+				);
+				if ( is_wp_error( $iaq_subj_id ) || ! $iaq_subj_id ) {
+					continue;
+				}
+				++$subjects_created;
+
+				// Copy Tutor LMS Lessons -> IAQ Chapters (preserving full HTML + video URLs).
+				$tutor_lessons = $wpdb->get_results(
+					$wpdb->prepare(
+						"SELECT ID, post_title, post_content, menu_order
+						 FROM {$wpdb->posts}
+						 WHERE post_type = 'lesson'
+						   AND post_parent = %d
+						   AND post_status IN ('publish','draft','private')
+						 ORDER BY menu_order ASC, ID ASC",
+						(int) $tt->ID
+					)
+				);
+
+				if ( is_array( $tutor_lessons ) ) {
+					$l_order = 1;
+					foreach ( $tutor_lessons as $tl ) {
+						$yt_url  = '';
+						$mp4_url = '';
+						if ( function_exists( 'get_post_meta' ) ) {
+							$video_meta = get_post_meta( (int) $tl->ID, '_video', true );
+							if ( is_array( $video_meta ) ) {
+								if ( ! empty( $video_meta['source_youtube'] ) ) {
+									$yt_url = esc_url_raw( (string) $video_meta['source_youtube'] );
+								} elseif ( ! empty( $video_meta['source_external_url'] ) ) {
+									$ext = (string) $video_meta['source_external_url'];
+									if ( false !== strpos( $ext, 'youtu' ) ) {
+										$yt_url = esc_url_raw( $ext );
+									} else {
+										$mp4_url = esc_url_raw( $ext );
+									}
+								}
+							}
+						}
+
+						$new_tid = self::save_topic(
+							array(
+								'course_id'         => (int) $iaq_course_id,
+								'semester_id'       => (int) $sem_id,
+								'subject_id'        => (int) $iaq_subj_id,
+								'title'             => ! empty( $tl->post_title ) ? (string) $tl->post_title : sprintf( __( 'Chapter %d', 'indianagri-quiz-engine' ), $l_order ),
+								'study_notes'       => (string) ( $tl->post_content ?? '' ),
+								'youtube_url'       => $yt_url,
+								'video_url'         => $mp4_url,
+								'estimated_minutes' => 15,
+								'sort_order'        => $l_order++,
+								'status'            => 'published',
+							)
+						);
+						if ( ! is_wp_error( $new_tid ) && $new_tid > 0 ) {
+							++$chapters_created;
+						}
+					}
+				}
+			}
+		}
+
+		$import_map[ $tutor_course_id ] = (int) $iaq_course_id;
+		update_option( 'iaq_tutor_import_map', $import_map, false );
+
+		return array(
+			'iaq_course_id'    => (int) $iaq_course_id,
+			'already_imported' => false,
+			'subjects_created' => $subjects_created,
+			'chapters_created' => $chapters_created,
+		);
+	}
 }
