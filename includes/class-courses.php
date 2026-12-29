@@ -2006,4 +2006,233 @@ class IAQ_Courses {
 			'chapters_created' => $chapters_created,
 		);
 	}
+
+	/**
+	 * Read-only listing of Tutor LMS quizzes with question counts and import status.
+	 * Never modifies or deletes any Tutor LMS records.
+	 *
+	 * @return array
+	 */
+	public static function get_tutor_lms_quizzes() {
+		global $wpdb;
+		if ( ! isset( $wpdb->posts ) || empty( $wpdb->posts ) ) {
+			return array();
+		}
+
+		$posts = $wpdb->get_results(
+			"SELECT ID, post_title, post_status, post_parent
+			 FROM {$wpdb->posts}
+			 WHERE post_type = 'tutor_quiz'
+			   AND post_status IN ('publish','draft','private')
+			 ORDER BY post_title ASC, ID DESC"
+		);
+		if ( empty( $posts ) || ! is_array( $posts ) ) {
+			return array();
+		}
+
+		$q_table = $wpdb->prefix . 'tutor_quiz_questions';
+		$has_q_table = ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $q_table ) ) === $q_table );
+
+		$import_map = get_option( 'iaq_tutor_quiz_import_map', array() );
+		if ( ! is_array( $import_map ) ) {
+			$import_map = array();
+		}
+
+		$results = array();
+		foreach ( $posts as $p ) {
+			$qid = (int) $p->ID;
+			$q_count = $has_q_table
+				? (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$q_table} WHERE quiz_id = %d", $qid ) )
+				: 0;
+
+			$parent_title = '';
+			if ( ! empty( $p->post_parent ) ) {
+				$parent_post = $wpdb->get_row(
+					$wpdb->prepare( "SELECT post_title, post_parent, post_type FROM {$wpdb->posts} WHERE ID = %d", (int) $p->post_parent )
+				);
+				if ( $parent_post ) {
+					if ( 'topics' === $parent_post->post_type && ! empty( $parent_post->post_parent ) ) {
+						$course_title = (string) $wpdb->get_var(
+							$wpdb->prepare( "SELECT post_title FROM {$wpdb->posts} WHERE ID = %d", (int) $parent_post->post_parent )
+						);
+						$parent_title = $course_title ? $course_title . ' › ' . $parent_post->post_title : (string) $parent_post->post_title;
+					} else {
+						$parent_title = (string) $parent_post->post_title;
+					}
+				}
+			}
+
+			$mapped_id = isset( $import_map[ $qid ] ) ? (int) $import_map[ $qid ] : 0;
+			if ( $mapped_id > 0 && class_exists( 'IAQ_Quiz_Builder' ) && ! IAQ_Quiz_Builder::get_quiz( $mapped_id ) ) {
+				$mapped_id = 0;
+			}
+
+			$results[] = array(
+				'tutor_quiz_id'   => $qid,
+				'title'           => (string) $p->post_title,
+				'parent_label'    => $parent_title,
+				'status'          => (string) $p->post_status,
+				'questions_count' => $q_count,
+				'imported_iaq_id' => $mapped_id,
+			);
+		}
+
+		return $results;
+	}
+
+	/**
+	 * Safely copy a single Tutor LMS quiz into IAQ as a Draft Practice Set, Mock Test, or PYQ.
+	 * Strictly READ-ONLY on Tutor LMS tables; prevents duplicate quiz imports.
+	 *
+	 * @param int    $tutor_quiz_id Tutor LMS quiz post ID.
+	 * @param string $target_type   'practice' | 'mock' | 'previous_year'.
+	 * @param int    $exam_year     Optional exam year (for PYQ).
+	 * @return array|WP_Error { iaq_quiz_id, already_imported, questions_imported }
+	 */
+	public static function import_quiz_from_tutor_lms( $tutor_quiz_id, $target_type = 'practice', $exam_year = 0 ) {
+		global $wpdb;
+		$tutor_quiz_id = absint( $tutor_quiz_id );
+		$target_type   = in_array( $target_type, array( 'practice', 'mock', 'previous_year' ), true ) ? $target_type : 'practice';
+		$exam_year     = absint( $exam_year );
+
+		if ( ! $tutor_quiz_id ) {
+			return new WP_Error( 'invalid_quiz', __( 'Invalid Tutor LMS quiz ID.', 'indianagri-quiz-engine' ) );
+		}
+
+		$import_map = get_option( 'iaq_tutor_quiz_import_map', array() );
+		if ( ! is_array( $import_map ) ) {
+			$import_map = array();
+		}
+
+		if ( isset( $import_map[ $tutor_quiz_id ] ) && (int) $import_map[ $tutor_quiz_id ] > 0 ) {
+			$existing_id = (int) $import_map[ $tutor_quiz_id ];
+			if ( class_exists( 'IAQ_Quiz_Builder' ) && IAQ_Quiz_Builder::get_quiz( $existing_id ) ) {
+				return array(
+					'iaq_quiz_id'        => $existing_id,
+					'already_imported'   => true,
+					'questions_imported' => 0,
+				);
+			}
+		}
+
+		$quiz_post = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT ID, post_title, post_content FROM {$wpdb->posts} WHERE ID = %d AND post_type = 'tutor_quiz'",
+				$tutor_quiz_id
+			)
+		);
+		if ( ! $quiz_post ) {
+			return new WP_Error( 'not_found', __( 'Tutor LMS quiz not found.', 'indianagri-quiz-engine' ) );
+		}
+
+		$quiz_payload = array(
+			'title'             => ! empty( $quiz_post->post_title ) ? (string) $quiz_post->post_title : 'Imported Quiz #' . $tutor_quiz_id,
+			'description'       => (string) ( $quiz_post->post_content ?? '' ),
+			'quiz_type'         => $target_type,
+			'access_type'       => 'free',
+			'duration_minutes'  => ( 'practice' === $target_type ) ? 0 : 60,
+			'correct_marks'     => 1.0,
+			'negative_marks'    => 0.25,
+			'show_answers_mode' => ( 'practice' === $target_type ) ? 'immediate' : 'after_submission',
+			'status'            => 'draft',
+		);
+		if ( 'previous_year' === $target_type && $exam_year > 1990 && $exam_year <= 2100 ) {
+			$quiz_payload['exam_year'] = $exam_year;
+		}
+
+		$iaq_quiz_id = IAQ_Quiz_Builder::save_quiz( $quiz_payload );
+		if ( is_wp_error( $iaq_quiz_id ) || ! $iaq_quiz_id ) {
+			return is_wp_error( $iaq_quiz_id ) ? $iaq_quiz_id : new WP_Error( 'quiz_create_failed', __( 'Could not create IAQ quiz.', 'indianagri-quiz-engine' ) );
+		}
+
+		$q_table = $wpdb->prefix . 'tutor_quiz_questions';
+		$a_table = $wpdb->prefix . 'tutor_quiz_question_answers';
+		$has_q   = ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $q_table ) ) === $q_table );
+		$has_a   = ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $a_table ) ) === $a_table );
+
+		$assigned_qids = array();
+		if ( $has_q && $has_a ) {
+			$tutor_questions = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT * FROM {$q_table} WHERE quiz_id = %d ORDER BY question_order ASC, question_id ASC",
+					$tutor_quiz_id
+				)
+			);
+
+			if ( is_array( $tutor_questions ) ) {
+				$letters = array( 'A', 'B', 'C', 'D' );
+				foreach ( $tutor_questions as $tq ) {
+					$answers = $wpdb->get_results(
+						$wpdb->prepare(
+							"SELECT * FROM {$a_table} WHERE belongs_question_id = %d ORDER BY answer_order ASC, answer_id ASC LIMIT 4",
+							(int) $tq->question_id
+						)
+					);
+					if ( empty( $answers ) || ! is_array( $answers ) ) {
+						continue;
+					}
+
+					$opts    = array( 'A' => '', 'B' => '', 'C' => '', 'D' => '' );
+					$correct = 'A';
+					$i       = 0;
+					foreach ( $answers as $ans ) {
+						if ( $i >= 4 ) {
+							break;
+						}
+						$letter          = $letters[ $i ];
+						$opts[ $letter ] = wp_strip_all_tags( (string) ( $ans->answer_title ?? '' ) );
+						if ( ! empty( $ans->is_correct ) ) {
+							$correct = $letter;
+						}
+						++$i;
+					}
+					if ( '' === trim( $opts['A'] ) || '' === trim( $opts['B'] ) ) {
+						continue;
+					}
+
+					$stem = wp_strip_all_tags( (string) ( $tq->question_title ?? '' ) );
+					if ( ! empty( $tq->question_description ) ) {
+						$desc_txt = trim( wp_strip_all_tags( (string) $tq->question_description ) );
+						if ( '' !== $desc_txt ) {
+							$stem = trim( $stem . "\n" . $desc_txt );
+						}
+					}
+					if ( '' === trim( $stem ) ) {
+						continue;
+					}
+
+					$new_qid = IAQ_Question_Bank::save_question(
+						array(
+							'question_text'  => $stem,
+							'option_a'       => $opts['A'],
+							'option_b'       => $opts['B'],
+							'option_c'       => '' !== trim( $opts['C'] ) ? $opts['C'] : '—',
+							'option_d'       => '' !== trim( $opts['D'] ) ? $opts['D'] : '—',
+							'correct_option' => $correct,
+							'explanation'    => wp_kses_post( (string) ( $tq->answer_explanation ?? '' ) ),
+							'marks'          => ! empty( $tq->question_mark ) ? (float) $tq->question_mark : 1.0,
+							'negative_marks' => 0.25,
+							'status'         => 'active',
+						)
+					);
+					if ( ! is_wp_error( $new_qid ) && $new_qid > 0 ) {
+						$assigned_qids[] = (int) $new_qid;
+					}
+				}
+			}
+		}
+
+		if ( ! empty( $assigned_qids ) ) {
+			IAQ_Quiz_Builder::assign_questions_to_quiz( (int) $iaq_quiz_id, $assigned_qids );
+		}
+
+		$import_map[ $tutor_quiz_id ] = (int) $iaq_quiz_id;
+		update_option( 'iaq_tutor_quiz_import_map', $import_map, false );
+
+		return array(
+			'iaq_quiz_id'        => (int) $iaq_quiz_id,
+			'already_imported'   => false,
+			'questions_imported' => count( $assigned_qids ),
+		);
+	}
 }

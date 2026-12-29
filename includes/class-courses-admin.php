@@ -274,6 +274,26 @@ class IAQ_Courses_Admin {
 			exit;
 		}
 
+		// 2E. Read-Only 1-Click Import Single Quiz from Tutor LMS -> Practice Set / Mock Test / PYQ.
+		if ( isset( $_POST['iaq_import_tutor_quiz'] ) && isset( $_POST['tutor_quiz_id'] ) ) {
+			check_admin_referer( 'iaq_import_tutor_quiz_nonce' );
+			$tqid        = absint( $_POST['tutor_quiz_id'] );
+			$target_type = isset( $_POST['target_type'] ) ? sanitize_key( $_POST['target_type'] ) : 'practice';
+			$exam_year   = isset( $_POST['exam_year'] ) ? absint( $_POST['exam_year'] ) : 0;
+			$res         = IAQ_Courses::import_quiz_from_tutor_lms( $tqid, $target_type, $exam_year );
+			if ( ! is_wp_error( $res ) && ! empty( $res['iaq_quiz_id'] ) ) {
+				wp_safe_redirect(
+					admin_url(
+						'admin.php?page=iaq-quizzes&action=manage_questions&id=' . absint( $res['iaq_quiz_id'] ) .
+						'&tutor_q_imported=' . absint( $res['questions_imported'] )
+					)
+				);
+				exit;
+			}
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-import-tutor-lms&tab=quizzes&err=import_failed' ) );
+			exit;
+		}
+
 		// 3. Save Semester.
 		if ( isset( $_POST['iaq_save_course_semester'] ) ) {
 			check_admin_referer( 'iaq_course_curriculum_nonce' );
@@ -573,26 +593,86 @@ class IAQ_Courses_Admin {
 	 * Lets admins pick only real courses one by one (skipping Practice Set courses).
 	 */
 	public static function render_import_tutor_lms_page() {
-		$tutor_courses = class_exists( 'IAQ_Courses' ) ? IAQ_Courses::get_tutor_lms_courses() : array();
+		$active_tab    = ( isset( $_GET['tab'] ) && 'quizzes' === $_GET['tab'] ) ? 'quizzes' : 'courses';
+		$tutor_courses = ( 'courses' === $active_tab && class_exists( 'IAQ_Courses' ) ) ? IAQ_Courses::get_tutor_lms_courses() : array();
+		$tutor_quizzes = ( 'quizzes' === $active_tab && class_exists( 'IAQ_Courses' ) ) ? IAQ_Courses::get_tutor_lms_quizzes() : array();
 		?>
-		<div class="wrap iaq-admin-wrap" style="max-width:1100px;">
-			<div style="background:linear-gradient(135deg,#08783f,#065f31);color:#fff;padding:20px 24px;border-radius:14px;margin:16px 0 20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+		<div class="wrap iaq-admin-wrap" style="max-width:1180px;">
+			<div style="background:linear-gradient(135deg,#08783f,#065f31);color:#fff;padding:20px 24px;border-radius:14px;margin:16px 0 18px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
 				<div>
-					<h1 style="margin:0 0 6px;color:#fff;font-size:22px;font-weight:800;"><?php esc_html_e( 'Import Courses from Tutor LMS', 'indianagri-quiz-engine' ); ?></h1>
-					<p style="margin:0;color:#d1fae5;font-size:13.5px;"><?php esc_html_e( 'Safe & read-only: pick the courses you want one by one (skip Practice Set courses). Nothing in Tutor LMS is modified or deleted.', 'indianagri-quiz-engine' ); ?></p>
+					<h1 style="margin:0 0 6px;color:#fff;font-size:22px;font-weight:800;"><?php esc_html_e( 'Import from Tutor LMS (Read-Only)', 'indianagri-quiz-engine' ); ?></h1>
+					<p style="margin:0;color:#d1fae5;font-size:13.5px;"><?php esc_html_e( 'Pick Courses or Quizzes (Practice Sets / Mock Tests / PYQ) one by one. Nothing in Tutor LMS is modified or deleted.', 'indianagri-quiz-engine' ); ?></p>
 				</div>
 				<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-courses' ) ); ?>" class="button" style="background:#fff;color:#065f31;border:0;font-weight:700;padding:6px 14px;height:auto;">&larr; <?php esc_html_e( 'All IAQ Courses', 'indianagri-quiz-engine' ); ?></a>
 			</div>
 
+			<!-- Tabs: Courses | Quizzes (Practice Sets / Mock Tests / PYQ) -->
+			<div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap;">
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-import-tutor-lms' ) ); ?>" class="button <?php echo 'courses' === $active_tab ? 'button-primary' : ''; ?>" style="<?php echo 'courses' === $active_tab ? 'background:#08783f;border-color:#065f31;' : ''; ?>font-weight:700;padding:4px 16px;">&#128218; <?php esc_html_e( 'Courses', 'indianagri-quiz-engine' ); ?></a>
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-import-tutor-lms&tab=quizzes' ) ); ?>" class="button <?php echo 'quizzes' === $active_tab ? 'button-primary' : ''; ?>" style="<?php echo 'quizzes' === $active_tab ? 'background:#08783f;border-color:#065f31;' : ''; ?>font-weight:700;padding:4px 16px;">&#10067; <?php esc_html_e( 'Quizzes (Practice Sets / Mock Tests / PYQ)', 'indianagri-quiz-engine' ); ?></a>
+			</div>
+
 			<?php if ( isset( $_GET['err'] ) ) : ?>
-				<div class="notice notice-error"><p><?php esc_html_e( 'Could not import the selected Tutor LMS course. Please try again.', 'indianagri-quiz-engine' ); ?></p></div>
+				<div class="notice notice-error"><p><?php esc_html_e( 'Could not import the selected Tutor LMS item. Please try again.', 'indianagri-quiz-engine' ); ?></p></div>
 			<?php endif; ?>
 
 			<div style="margin-bottom:14px;">
-				<input type="search" id="iaq-tutor-search" placeholder="<?php esc_attr_e( 'Search Tutor LMS courses (filter out practice sets)...', 'indianagri-quiz-engine' ); ?>" style="width:100%;max-width:420px;padding:9px 14px;border-radius:10px;border:1px solid #cbd5e1;font-size:13.5px;">
+				<input type="search" id="iaq-tutor-search" placeholder="<?php esc_attr_e( 'Search by title...', 'indianagri-quiz-engine' ); ?>" style="width:100%;max-width:420px;padding:9px 14px;border-radius:10px;border:1px solid #cbd5e1;font-size:13.5px;">
 			</div>
 
-			<?php if ( empty( $tutor_courses ) ) : ?>
+			<?php if ( 'quizzes' === $active_tab ) : ?>
+				<?php if ( empty( $tutor_quizzes ) ) : ?>
+					<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:32px;text-align:center;color:#475569;">
+						<p style="font-size:14px;margin:0;"><?php esc_html_e( 'No Tutor LMS quizzes were found on this WordPress site (post type: tutor_quiz).', 'indianagri-quiz-engine' ); ?></p>
+					</div>
+				<?php else : ?>
+					<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+						<table class="widefat striped" id="iaq-tutor-table" style="border:0;">
+							<thead>
+								<tr>
+									<th style="padding:12px 16px;font-weight:700;"><?php esc_html_e( 'Tutor LMS Quiz Title', 'indianagri-quiz-engine' ); ?></th>
+									<th style="padding:12px 10px;font-weight:700;width:85px;"><?php esc_html_e( 'MCQs', 'indianagri-quiz-engine' ); ?></th>
+									<th style="padding:12px 16px;font-weight:700;width:390px;text-align:right;"><?php esc_html_e( 'Import As', 'indianagri-quiz-engine' ); ?></th>
+								</tr>
+							</thead>
+							<tbody>
+								<?php foreach ( $tutor_quizzes as $tq ) : ?>
+									<tr data-title="<?php echo esc_attr( strtolower( $tq['title'] . ' ' . $tq['parent_label'] ) ); ?>">
+										<td style="padding:12px 16px;">
+											<div style="font-weight:600;color:#0f172a;"><?php echo esc_html( $tq['title'] ); ?></div>
+											<?php if ( ! empty( $tq['parent_label'] ) ) : ?>
+												<div style="font-size:11.5px;color:#64748b;margin-top:2px;"><?php echo esc_html( $tq['parent_label'] ); ?></div>
+											<?php endif; ?>
+										</td>
+										<td style="padding:12px 10px;font-weight:600;"><?php echo esc_html( (int) $tq['questions_count'] ); ?></td>
+										<td style="padding:12px 16px;text-align:right;">
+											<?php if ( ! empty( $tq['imported_iaq_id'] ) ) : ?>
+												<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-quizzes&action=manage_questions&id=' . absint( $tq['imported_iaq_id'] ) ) ); ?>" class="button" style="border-color:#08783f;color:#08783f;font-weight:600;">
+													&#10003; <?php esc_html_e( 'Imported — Open', 'indianagri-quiz-engine' ); ?> &rarr;
+												</a>
+											<?php else : ?>
+												<form method="post" action="" style="display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;margin:0;">
+													<?php wp_nonce_field( 'iaq_import_tutor_quiz_nonce' ); ?>
+													<input type="hidden" name="tutor_quiz_id" value="<?php echo esc_attr( $tq['tutor_quiz_id'] ); ?>">
+													<select name="target_type" style="font-size:12px;height:30px;">
+														<option value="practice"><?php esc_html_e( 'Practice Set', 'indianagri-quiz-engine' ); ?></option>
+														<option value="mock"><?php esc_html_e( 'Mock Test', 'indianagri-quiz-engine' ); ?></option>
+														<option value="previous_year"><?php esc_html_e( 'PYQ Paper', 'indianagri-quiz-engine' ); ?></option>
+													</select>
+													<input type="number" name="exam_year" placeholder="Year" min="1995" max="2035" style="width:68px;font-size:12px;height:30px;" title="<?php esc_attr_e( 'Optional exam year (for PYQ)', 'indianagri-quiz-engine' ); ?>">
+													<button type="submit" name="iaq_import_tutor_quiz" class="button button-primary" style="background:#08783f;border-color:#065f31;font-weight:700;height:30px;">
+														&#8681; <?php esc_html_e( 'Import Quiz', 'indianagri-quiz-engine' ); ?>
+													</button>
+												</form>
+											<?php endif; ?>
+										</td>
+									</tr>
+								<?php endforeach; ?>
+							</tbody>
+						</table>
+					</div>
+				<?php endif; ?>
+			<?php elseif ( empty( $tutor_courses ) ) : ?>
 				<div style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:32px;text-align:center;color:#475569;">
 					<p style="font-size:14px;margin:0;"><?php esc_html_e( 'No Tutor LMS courses were found on this WordPress site (post type: courses).', 'indianagri-quiz-engine' ); ?></p>
 				</div>
@@ -639,20 +719,20 @@ class IAQ_Courses_Admin {
 						</tbody>
 					</table>
 				</div>
-				<script>
-				(function(){
-					var inp = document.getElementById('iaq-tutor-search');
-					if (!inp) return;
-					inp.addEventListener('input', function(){
-						var q = (inp.value || '').toLowerCase().trim();
-						document.querySelectorAll('#iaq-tutor-table tbody tr').forEach(function(tr){
-							var t = tr.getAttribute('data-title') || '';
-							tr.style.display = (!q || t.indexOf(q) !== -1) ? '' : 'none';
-						});
-					});
-				})();
-				</script>
 			<?php endif; ?>
+			<script>
+			(function(){
+				var inp = document.getElementById('iaq-tutor-search');
+				if (!inp) return;
+				inp.addEventListener('input', function(){
+					var q = (inp.value || '').toLowerCase().trim();
+					document.querySelectorAll('#iaq-tutor-table tbody tr').forEach(function(tr){
+						var t = tr.getAttribute('data-title') || '';
+						tr.style.display = (!q || t.indexOf(q) !== -1) ? '' : 'none';
+					});
+				});
+			})();
+			</script>
 		</div>
 		<?php
 	}
