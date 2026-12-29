@@ -171,47 +171,100 @@ elseif ( 'course' === $view && ! empty( $course ) ) :
 		<span><?php echo esc_html( $course->title ); ?></span>
 	</div>
 
-	<div class="iaq-crs-ov-header">
-		<div class="iaq-crs-pills" style="margin-bottom:6px;">
-			<?php if ( ! empty( $course->category ) ) : ?>
-				<span class="iaq-crs-badge iaq-crs-badge-green"><?php echo esc_html( $course->category ); ?></span>
-			<?php endif; ?>
-			<?php if ( ! empty( $course->code ) ) : ?>
-				<span class="iaq-crs-badge iaq-crs-badge-slate"><?php echo esc_html( $course->code ); ?></span>
-			<?php endif; ?>
-		</div>
-		<h1 class="iaq-crs-ov-title"><?php echo esc_html( $course->title ); ?></h1>
-		<div class="iaq-crs-ov-meta-line">
-			<span><?php echo 'free' === $course->access_type ? esc_html__( 'Free Open Course', 'indianagri-quiz-engine' ) : esc_html__( 'Membership Course', 'indianagri-quiz-engine' ); ?></span>
-			<?php if ( ! empty( $course->instructor ) ) : ?>
-				<span>&bull; <?php echo esc_html( $course->instructor ); ?></span>
-			<?php endif; ?>
-		</div>
-	</div>
+	<section class="iaq-crs-ov-hero-card">
+		<div class="iaq-crs-ov-hero-left">
+			<div class="iaq-crs-pills" style="margin-bottom:10px;">
+				<?php if ( ! empty( $course->category ) ) : ?>
+					<span class="iaq-crs-badge iaq-crs-badge-green"><?php echo esc_html( $course->category ); ?></span>
+				<?php endif; ?>
+				<?php if ( ! empty( $course->code ) ) : ?>
+					<span class="iaq-crs-badge iaq-crs-badge-slate"><?php echo esc_html( $course->code ); ?></span>
+				<?php endif; ?>
+				<span class="iaq-crs-badge iaq-crs-badge-outline"><?php echo 'free' === $course->access_type ? esc_html__( 'Free Access', 'indianagri-quiz-engine' ) : esc_html__( 'Membership Course', 'indianagri-quiz-engine' ); ?></span>
+			</div>
 
-	<div class="iaq-crs-ov-grid">
-		<!-- Left Main Column (Hero Thumbnail, Tabs, About, Course Content Accordions) -->
-		<div class="iaq-crs-ov-main">
+			<h1 class="iaq-crs-ov-title"><?php echo esc_html( $course->title ); ?></h1>
+
+			<div class="iaq-crs-ov-meta-line">
+				<?php if ( ! empty( $course->instructor ) ) : ?>
+					<span class="iaq-crs-ov-by-inline">
+						<span class="iaq-crs-ov-by-dot"><?php echo esc_html( strtoupper( substr( $course->instructor, 0, 1 ) ) ); ?></span>
+						<span><?php printf( esc_html__( 'By %s', 'indianagri-quiz-engine' ), esc_html( $course->instructor ) ); ?></span>
+					</span>
+				<?php endif; ?>
+				<?php if ( ! empty( $course->duration ) ) : ?>
+					<span>&bull; <?php echo esc_html( $course->duration ); ?></span>
+				<?php endif; ?>
+			</div>
+
+			<div class="iaq-crs-ov-stats-row">
+				<div class="iaq-crs-ov-stat-pill">
+					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+					<strong><?php echo esc_html( $subjects_count ); ?></strong>
+					<span><?php echo 1 === $subjects_count ? esc_html__( 'Subject', 'indianagri-quiz-engine' ) : esc_html__( 'Subjects', 'indianagri-quiz-engine' ); ?></span>
+				</div>
+				<div class="iaq-crs-ov-stat-pill">
+					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+					<strong><?php echo esc_html( $total_topics ); ?></strong>
+					<span><?php echo 1 === $total_topics ? esc_html__( 'Chapter', 'indianagri-quiz-engine' ) : esc_html__( 'Chapters', 'indianagri-quiz-engine' ); ?></span>
+				</div>
+				<div class="iaq-crs-ov-stat-pill">
+					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+					<strong><?php echo esc_html( $prog_pct ); ?>%</strong>
+					<span><?php esc_html_e( 'Done', 'indianagri-quiz-engine' ); ?></span>
+				</div>
+			</div>
+
+			<div class="iaq-crs-ov-hero-actions">
+				<?php if ( $resume_topic_id > 0 ) : ?>
+					<a href="<?php echo esc_url( IAQ_Courses::get_url( 'topic', array( 'course_id' => $course->id, 'topic_id' => $resume_topic_id ) ) ); ?>" class="iaq-crs-btn iaq-crs-btn-primary iaq-crs-ov-cta-btn">
+						<?php echo $last_topic_id > 0 ? esc_html__( 'Continue Learning', 'indianagri-quiz-engine' ) : esc_html__( 'Start Learning', 'indianagri-quiz-engine' ); ?> &rarr;
+					</a>
+				<?php endif; ?>
+				<a href="#iaq-crs-content-section" class="iaq-crs-btn iaq-crs-btn-outline iaq-crs-ov-sec-btn">
+					<?php esc_html_e( 'View Syllabus', 'indianagri-quiz-engine' ); ?>
+				</a>
+			</div>
+		</div>
+
+		<div class="iaq-crs-ov-hero-right">
 			<div class="iaq-crs-ov-hero-img">
 				<?php if ( ! empty( $course->thumbnail_url ) ) : ?>
 					<img src="<?php echo esc_url( $course->thumbnail_url ); ?>" alt="<?php echo esc_attr( $course->title ); ?>">
 				<?php else : ?>
-					<svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="#08783f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+					<svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#08783f" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
 				<?php endif; ?>
 			</div>
+		</div>
+	</section>
 
+	<div class="iaq-crs-ov-grid">
+		<!-- Left Main Column (Tabs, About, Course Content Accordions) -->
+		<div class="iaq-crs-ov-main">
 			<div class="iaq-crs-ov-tabs">
-				<button type="button" class="iaq-crs-ov-tab is-active" data-target="#iaq-crs-about-section"><?php esc_html_e( 'Course Info', 'indianagri-quiz-engine' ); ?></button>
-				<button type="button" class="iaq-crs-ov-tab" data-target="#iaq-crs-content-section"><?php esc_html_e( 'Course Content', 'indianagri-quiz-engine' ); ?></button>
+				<button type="button" class="iaq-crs-ov-tab is-active" data-target="#iaq-crs-about-section">
+					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+					<?php esc_html_e( 'Course Info', 'indianagri-quiz-engine' ); ?>
+				</button>
+				<button type="button" class="iaq-crs-ov-tab" data-target="#iaq-crs-content-section">
+					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+					<?php esc_html_e( 'Course Content', 'indianagri-quiz-engine' ); ?>
+					<span class="iaq-crs-ov-tab-count"><?php echo esc_html( $total_topics ); ?></span>
+				</button>
 			</div>
 
 			<?php if ( ! empty( $course->description ) || ! empty( $objectives ) ) : ?>
-				<div class="iaq-crs-about-box" id="iaq-crs-about-section">
+				<div class="iaq-crs-about-box iaq-crs-ov-card" id="iaq-crs-about-section">
 					<?php if ( ! empty( $course->description ) ) :
 						$desc_plain = wp_strip_all_tags( $course->description );
-						$is_long    = strlen( $desc_plain ) > 240;
+						$is_long    = strlen( $desc_plain ) > 1400;
 					?>
-						<h3 style="margin:0 0 10px;font-size:16px;font-weight:700;color:#0f172a;"><?php esc_html_e( 'About Course', 'indianagri-quiz-engine' ); ?></h3>
+						<div class="iaq-crs-ov-section-head">
+							<span class="iaq-crs-ov-section-icon">
+								<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+							</span>
+							<h3><?php esc_html_e( 'About This Course', 'indianagri-quiz-engine' ); ?></h3>
+						</div>
 						<div class="iaq-crs-sub iaq-crs-about-clamp <?php echo $is_long ? 'is-clamped' : ''; ?>">
 							<?php echo wp_kses_post( wpautop( $course->description ) ); ?>
 						</div>
@@ -221,11 +274,14 @@ elseif ( 'course' === $view && ! empty( $course ) ) :
 					<?php endif; ?>
 
 					<?php if ( ! empty( $objectives ) ) : ?>
-						<div class="iaq-crs-exam-points-box" style="margin-top:16px;margin-bottom:0;">
-							<strong style="color:#08783f;display:block;margin-bottom:6px;font-size:13.5px;"><?php esc_html_e( 'What You Will Learn', 'indianagri-quiz-engine' ); ?></strong>
-							<ul style="margin:0;padding-left:18px;font-size:13.5px;color:#1e293b;">
+						<div class="iaq-crs-exam-points-box iaq-crs-ov-learn-box">
+							<strong class="iaq-crs-ov-learn-title"><?php esc_html_e( 'What You Will Learn', 'indianagri-quiz-engine' ); ?></strong>
+							<ul class="iaq-crs-ov-learn-list">
 								<?php foreach ( $objectives as $obj ) : ?>
-									<li><?php echo esc_html( $obj ); ?></li>
+									<li>
+										<span class="iaq-crs-ov-learn-check">&#10003;</span>
+										<span><?php echo esc_html( $obj ); ?></span>
+									</li>
 								<?php endforeach; ?>
 							</ul>
 						</div>
@@ -233,10 +289,16 @@ elseif ( 'course' === $view && ! empty( $course ) ) :
 				</div>
 			<?php endif; ?>
 
-			<div id="iaq-crs-content-section">
+			<div id="iaq-crs-content-section" class="iaq-crs-content-wrap">
 				<div class="iaq-crs-content-toolbar">
-					<h3 style="margin:0;font-size:16px;font-weight:700;color:#0f172a;"><?php esc_html_e( 'Course Content', 'indianagri-quiz-engine' ); ?></h3>
-					<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;flex:1;justify-content:flex-end;">
+					<div class="iaq-crs-ov-section-head" style="margin-bottom:0;">
+						<span class="iaq-crs-ov-section-icon">
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+						</span>
+						<h3><?php esc_html_e( 'Course Content', 'indianagri-quiz-engine' ); ?></h3>
+						<span class="iaq-crs-badge iaq-crs-badge-green" style="margin-left:4px;"><?php printf( esc_html__( '%1$d Subjects &bull; %2$d Chapters', 'indianagri-quiz-engine' ), $subjects_count, $total_topics ); ?></span>
+					</div>
+					<div class="iaq-crs-content-tools">
 						<input type="search" id="iaq-crs-overview-search" class="iaq-crs-lesson-search" placeholder="<?php esc_attr_e( 'Search chapters or topics...', 'indianagri-quiz-engine' ); ?>">
 						<button type="button" class="iaq-crs-btn iaq-crs-btn-outline iaq-crs-btn-sm iaq-crs-ov-expand-all"><?php esc_html_e( 'Expand All', 'indianagri-quiz-engine' ); ?></button>
 					</div>
@@ -260,36 +322,50 @@ elseif ( 'course' === $view && ! empty( $course ) ) :
 							<?php else : ?>
 								<?php foreach ( $sem->subjects as $s_idx => $subj ) :
 									$has_explicit_units = count( $subj->units ) > 1 || ( 1 === count( $subj->units ) && 'Chapters & Lessons' !== $subj->units[0]->title );
+									$subj_total         = (int) $subj->total_topics;
+									$subj_done          = (int) $subj->completed_count;
+									$subj_pct           = $subj_total > 0 ? (int) round( ( $subj_done / $subj_total ) * 100 ) : 0;
 								?>
 									<div class="iaq-crs-acc-card <?php echo $s_idx > 0 ? 'is-collapsed' : ''; ?>">
 										<div class="iaq-crs-acc-head">
-											<span class="iaq-crs-acc-title"><?php echo esc_html( $subj->title ); ?></span>
+											<span class="iaq-crs-acc-left">
+												<span class="iaq-crs-acc-idx"><?php echo esc_html( sprintf( '%02d', $s_idx + 1 ) ); ?></span>
+												<span class="iaq-crs-acc-title"><?php echo esc_html( $subj->title ); ?></span>
+											</span>
 											<span class="iaq-crs-acc-right">
-												<span><?php printf( esc_html__( '%1$d/%2$d', 'indianagri-quiz-engine' ), (int) $subj->completed_count, (int) $subj->total_topics ); ?></span>
-												<?php if ( (int) $subj->total_topics > 0 && (int) $subj->completed_count >= (int) $subj->total_topics ) : ?>
+												<span class="iaq-crs-acc-mini-prog" aria-hidden="true">
+													<span class="iaq-crs-acc-mini-fill" style="width:<?php echo esc_attr( $subj_pct ); ?>%;"></span>
+												</span>
+												<span class="iaq-crs-acc-count"><?php printf( esc_html__( '%1$d/%2$d', 'indianagri-quiz-engine' ), $subj_done, $subj_total ); ?></span>
+												<?php if ( $subj_total > 0 && $subj_done >= $subj_total ) : ?>
 													<span class="iaq-crs-badge iaq-crs-badge-green">&#10003;</span>
 												<?php endif; ?>
-												<span class="iaq-crs-acc-chevron">&#9662;</span>
+												<span class="iaq-crs-acc-chevron" aria-hidden="true">
+													<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+												</span>
 											</span>
 										</div>
 										<div class="iaq-crs-acc-body">
+											<?php $chap_num = 0; ?>
 											<?php foreach ( $subj->units as $unit ) : ?>
 												<?php if ( $has_explicit_units ) : ?>
 													<div class="iaq-crs-acc-unit-lbl"><?php echo esc_html( $unit->title ); ?></div>
 												<?php endif; ?>
 												<?php foreach ( $unit->topics as $tp ) :
+													$chap_num++;
 													$tp_url       = IAQ_Courses::get_url( 'topic', array( 'course_id' => $course->id, 'topic_id' => $tp->id ) );
 													$tp_access    = IAQ_Courses::check_course_access( $user_id, $course, $tp );
 													$is_quiz_only = ! empty( $tp->quizzes ) && empty( $tp->study_notes );
 												?>
 													<a href="<?php echo esc_url( $tp_url ); ?>" class="iaq-crs-acc-row">
 														<span class="iaq-crs-acc-row-left">
+															<span class="iaq-crs-acc-num"><?php echo esc_html( sprintf( '%02d', $chap_num ) ); ?></span>
 															<?php if ( $is_quiz_only ) : ?>
-																<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;color:#08783f;"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+																<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;color:#08783f;"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
 															<?php else : ?>
-																<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;color:#64748b;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+																<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;color:#64748b;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
 															<?php endif; ?>
-															<span><?php echo esc_html( $tp->title ); ?></span>
+															<span class="iaq-crs-acc-row-title"><?php echo esc_html( $tp->title ); ?></span>
 														</span>
 														<span class="iaq-crs-acc-row-right">
 															<?php if ( ! empty( $tp->youtube_url ) || ! empty( $tp->video_url ) ) : ?>
@@ -305,9 +381,11 @@ elseif ( 'course' === $view && ! empty( $course ) ) :
 																<span class="iaq-crs-badge iaq-crs-badge-slate"><?php printf( esc_html__( '%d MCQ', 'indianagri-quiz-engine' ), count( $tp->quizzes ) ); ?></span>
 															<?php endif; ?>
 															<?php if ( ! empty( $tp->is_completed ) ) : ?>
-																<span style="color:#08783f;font-weight:700;" title="<?php esc_attr_e( 'Completed', 'indianagri-quiz-engine' ); ?>">&#10003;</span>
+																<span class="iaq-crs-acc-done-dot" title="<?php esc_attr_e( 'Completed', 'indianagri-quiz-engine' ); ?>">&#10003;</span>
 															<?php elseif ( empty( $tp_access['allowed'] ) ) : ?>
 																<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+															<?php else : ?>
+																<span class="iaq-crs-acc-arrow" aria-hidden="true">&rarr;</span>
 															<?php endif; ?>
 														</span>
 													</a>
@@ -325,46 +403,58 @@ elseif ( 'course' === $view && ! empty( $course ) ) :
 
 		<!-- Right Sticky Sidebar (Course Progress Card + Metadata + Instructor Box) -->
 		<aside class="iaq-crs-ov-sidebar">
-			<div class="iaq-crs-ov-box">
-				<h3 style="margin:0 0 12px;font-size:15px;font-weight:700;color:#0f172a;"><?php esc_html_e( 'Course Progress', 'indianagri-quiz-engine' ); ?></h3>
-				<div style="display:flex;justify-content:space-between;font-size:12.5px;color:#475569;margin-bottom:6px;font-weight:600;">
-					<span><?php echo esc_html( $done_topics . '/' . $total_topics ); ?></span>
-					<span><?php echo esc_html( $prog_pct ); ?>% <?php esc_html_e( 'Complete', 'indianagri-quiz-engine' ); ?></span>
+			<div class="iaq-crs-ov-box iaq-crs-ov-prog-card">
+				<div class="iaq-crs-ov-prog-top">
+					<div>
+						<div class="iaq-crs-ov-prog-label"><?php esc_html_e( 'Course Progress', 'indianagri-quiz-engine' ); ?></div>
+						<div class="iaq-crs-ov-prog-sub"><?php printf( esc_html__( '%1$d of %2$d chapters', 'indianagri-quiz-engine' ), $done_topics, $total_topics ); ?></div>
+					</div>
+					<div class="iaq-crs-ov-prog-pct"><?php echo esc_html( $prog_pct ); ?>%</div>
 				</div>
-				<div class="iaq-crs-progress-bar" style="margin-bottom:16px;">
+				<div class="iaq-crs-progress-bar iaq-crs-ov-prog-bar">
 					<div class="iaq-crs-progress-fill" style="width:<?php echo esc_attr( $prog_pct ); ?>%;"></div>
 				</div>
 
 				<?php if ( $resume_topic_id > 0 ) : ?>
-					<a href="<?php echo esc_url( IAQ_Courses::get_url( 'topic', array( 'course_id' => $course->id, 'topic_id' => $resume_topic_id ) ) ); ?>" class="iaq-crs-btn iaq-crs-btn-primary" style="width:100%;">
-						<?php echo $last_topic_id > 0 ? esc_html__( 'Continue Learning', 'indianagri-quiz-engine' ) : esc_html__( 'Start Learning', 'indianagri-quiz-engine' ); ?>
+					<a href="<?php echo esc_url( IAQ_Courses::get_url( 'topic', array( 'course_id' => $course->id, 'topic_id' => $resume_topic_id ) ) ); ?>" class="iaq-crs-btn iaq-crs-btn-primary" style="width:100%;justify-content:center;">
+						<?php echo $last_topic_id > 0 ? esc_html__( 'Continue Learning', 'indianagri-quiz-engine' ) : esc_html__( 'Start Learning', 'indianagri-quiz-engine' ); ?> &rarr;
 					</a>
 				<?php endif; ?>
 
 				<ul class="iaq-crs-ov-meta-list">
 					<?php if ( ! empty( $course->category ) ) : ?>
 						<li>
-							<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#08783f" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+							<span class="iaq-crs-ov-meta-ico">
+								<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+							</span>
 							<span><?php echo esc_html( $course->category ); ?></span>
 						</li>
 					<?php endif; ?>
 					<li>
-						<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#08783f" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-						<span><?php printf( esc_html__( '%1$d Subjects • %2$d Lessons', 'indianagri-quiz-engine' ), $subjects_count, $total_topics ); ?></span>
+						<span class="iaq-crs-ov-meta-ico">
+							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+						</span>
+						<span><?php printf( esc_html__( '%1$d Subjects &bull; %2$d Lessons', 'indianagri-quiz-engine' ), $subjects_count, $total_topics ); ?></span>
 					</li>
 					<?php if ( ! empty( $course->duration ) ) : ?>
 						<li>
-							<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#08783f" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+							<span class="iaq-crs-ov-meta-ico">
+								<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+							</span>
 							<span><?php echo esc_html( $course->duration ); ?></span>
 						</li>
 					<?php endif; ?>
 					<li>
-						<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#08783f" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+						<span class="iaq-crs-ov-meta-ico">
+							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+						</span>
 						<span><?php echo 'free' === $course->access_type ? esc_html__( 'Free Open Access', 'indianagri-quiz-engine' ) : esc_html__( 'Membership Included (1D/2D)', 'indianagri-quiz-engine' ); ?></span>
 					</li>
 					<?php if ( null !== ( $stats['mcq_accuracy'] ?? null ) ) : ?>
 						<li>
-							<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#08783f" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+							<span class="iaq-crs-ov-meta-ico">
+								<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+							</span>
 							<span><?php printf( esc_html__( 'MCQ Accuracy: %s%%', 'indianagri-quiz-engine' ), esc_html( $stats['mcq_accuracy'] ) ); ?></span>
 						</li>
 					<?php endif; ?>
@@ -372,15 +462,15 @@ elseif ( 'course' === $view && ! empty( $course ) ) :
 			</div>
 
 			<?php if ( ! empty( $course->instructor ) ) : ?>
-				<div class="iaq-crs-ov-box" style="padding:16px 20px;">
-					<div style="font-size:11.5px;color:#64748b;margin-bottom:8px;"><?php esc_html_e( 'A course by', 'indianagri-quiz-engine' ); ?></div>
-					<div style="display:flex;align-items:center;gap:10px;">
-						<span style="width:34px;height:34px;border-radius:50%;background:#ecfdf5;color:#08783f;display:inline-flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;">
+				<div class="iaq-crs-ov-box iaq-crs-ov-instructor-card">
+					<div class="iaq-crs-ov-instructor-lbl"><?php esc_html_e( 'A course by', 'indianagri-quiz-engine' ); ?></div>
+					<div class="iaq-crs-ov-instructor-row">
+						<span class="iaq-crs-ov-instructor-avatar">
 							<?php echo esc_html( strtoupper( substr( $course->instructor, 0, 1 ) ) ); ?>
 						</span>
 						<div>
-							<strong style="font-size:13.5px;color:#0f172a;display:block;"><?php echo esc_html( $course->instructor ); ?></strong>
-							<span style="font-size:11.5px;color:#64748b;"><?php esc_html_e( 'IndianAgriExam Portal', 'indianagri-quiz-engine' ); ?></span>
+							<strong class="iaq-crs-ov-instructor-name"><?php echo esc_html( $course->instructor ); ?></strong>
+							<span class="iaq-crs-ov-instructor-sub"><?php esc_html_e( 'IndianAgriExam Portal', 'indianagri-quiz-engine' ); ?></span>
 						</div>
 					</div>
 				</div>
