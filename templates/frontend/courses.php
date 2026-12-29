@@ -834,9 +834,9 @@ elseif ( 'topic' === $view && ! empty( $course ) && ! empty( $topic ) ) :
 						$topic_hi   = method_exists( 'IAQ_Courses', 'get_topic_hindi_content' ) ? IAQ_Courses::get_topic_hindi_content( (int) $topic->id ) : array( 'study_notes_hi' => '', 'exam_points_hi' => '' );
 						$has_hi     = ( '' !== trim( $topic_hi['study_notes_hi'] ) || '' !== trim( $topic_hi['exam_points_hi'] ) );
 						?>
-						<!-- Reading Progress Bar -->
-						<div class="iaq-crs-read-progress-track" aria-hidden="true">
-							<div class="iaq-crs-read-progress-fill" id="iaq-crs-read-progress"></div>
+						<!-- Reading Progress Bar (inline styles prevent stale-CSS hiding) -->
+						<div class="iaq-crs-read-progress-track" id="iaq-crs-read-progress-track" aria-hidden="true" style="position:fixed;top:0;left:0;right:0;z-index:2147483000;width:100%;height:4px;background:rgba(15,23,42,0.14);pointer-events:none;margin:0;display:block;">
+							<div class="iaq-crs-read-progress-fill" id="iaq-crs-read-progress" style="width:3%;height:100%;background:linear-gradient(90deg,#08783f 0%,#16a34a 55%,#4ade80 100%);transition:width 0.08s linear;box-shadow:0 1px 8px rgba(34,197,94,0.6);display:block;"></div>
 						</div>
 
 						<?php if ( $has_hi ) : ?>
@@ -904,25 +904,32 @@ elseif ( 'topic' === $view && ! empty( $course ) && ! empty( $topic ) ) :
 						<script>
 						(function(){
 							var bar = document.getElementById('iaq-crs-read-progress');
-							var track = bar ? bar.parentElement : null;
+							var track = document.getElementById('iaq-crs-read-progress-track') || (bar ? bar.parentElement : null);
 							if (track && track.parentElement !== document.body) {
 								document.body.appendChild(track);
 							}
-							if (bar) {
+							if (bar && track) {
 								var articleEl = document.getElementById('iaq-crs-lesson-overview');
+								var positionTrack = function() {
+									var ab = document.getElementById('wpadminbar');
+									var topPx = (ab && window.getComputedStyle(ab).position === 'fixed') ? Math.round(ab.getBoundingClientRect().height) : 0;
+									track.style.top = topPx + 'px';
+								};
 								var updateBar = function() {
-									var pct = 0;
+									positionTrack();
+									var pct = 3;
 									if (articleEl) {
 										var rect = articleEl.getBoundingClientRect();
 										var total = Math.max(1, articleEl.offsetHeight - window.innerHeight * 0.55);
 										var scrolled = Math.max(0, -rect.top + 80);
-										pct = Math.min(100, Math.max(0, Math.round((scrolled / total) * 100)));
+										pct = Math.min(100, Math.max(3, Math.round((scrolled / total) * 100)));
 									} else {
 										var h = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-										pct = Math.min(100, Math.max(0, Math.round((window.scrollY / h) * 100)));
+										pct = Math.min(100, Math.max(3, Math.round((window.scrollY / h) * 100)));
 									}
 									bar.style.width = pct + '%';
 								};
+								document.addEventListener('scroll', updateBar, true);
 								window.addEventListener('scroll', updateBar, { passive: true });
 								window.addEventListener('resize', updateBar, { passive: true });
 								updateBar();
