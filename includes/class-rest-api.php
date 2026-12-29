@@ -3650,10 +3650,10 @@ class IAQ_Rest_Api {
 			self::record_mobile_install_ping( $install_id, $client_version, 'android', $uid );
 		}
 
-		$latest_version = get_option( 'iaq_app_latest_version', '1.2.5' );
+		$latest_version = get_option( 'iaq_app_latest_version', '1.2.6' );
 		$min_version    = get_option( 'iaq_app_min_version', '1.0.0' );
 		$force_update   = (bool) get_option( 'iaq_app_force_update', 0 );
-		$update_title   = get_option( 'iaq_app_update_title', __( 'IndianAgriExam v1.2.5 Update Available!', 'indianagri-quiz-engine' ) );
+		$update_title   = get_option( 'iaq_app_update_title', __( 'IndianAgriExam v1.2.6 Update Available!', 'indianagri-quiz-engine' ) );
 		$update_message = get_option( 'iaq_app_update_message', __( 'Update now for the redesigned Home Dashboard, Study / Light / Dark Display Mode, updated logo, and live website content sync.', 'indianagri-quiz-engine' ) );
 		$release_notes  = get_option( 'iaq_app_release_notes', "• Redesigned Home Dashboard with Greeting Hero & Continue Learning\n• Study (Warm Sepia), Light & Dark Display Modes\n• Updated Official Indianagriexam.com Logo\n• Live website content sync with zero dummy Mock Tests, PYQs or Exam sets" );
 		$default_update_url = 'https://github.com/veerta777/IndianAgri-Quiz-Engine-/releases/latest/download/IndianAgriExam.apk';
@@ -3963,6 +3963,9 @@ class IAQ_Rest_Api {
 		$diagrams    = ! empty( $topic->diagram_urls ) ? json_decode( $topic->diagram_urls, true ) : array();
 		$raw_notes   = isset( $topic->study_notes ) ? (string) $topic->study_notes : '';
 		$raw_points  = isset( $topic->exam_points ) ? (string) $topic->exam_points : '';
+		$hi_content  = method_exists( 'IAQ_Courses', 'get_topic_hindi_content' ) ? IAQ_Courses::get_topic_hindi_content( $topic_id ) : array( 'study_notes_hi' => '', 'exam_points_hi' => '' );
+		$raw_notes_hi  = $hi_content['study_notes_hi'];
+		$raw_points_hi = $hi_content['exam_points_hi'];
 		$video_src   = ! empty( $topic->video_url ) ? (string) $topic->video_url : ( ! empty( $topic->youtube_url ) ? (string) $topic->youtube_url : '' );
 		$to_plain    = function( $html ) {
 			return trim( html_entity_decode( wp_strip_all_tags( str_ireplace( array( '</p>', '</div>', '</li>', '<br>', '<br/>', '<br />', '</h1>', '</h2>', '</h3>', '</h4>' ), "\n", (string) $html ) ), ENT_QUOTES, 'UTF-8' ) );
@@ -3975,17 +3978,23 @@ class IAQ_Rest_Api {
 				'course'        => $course,
 				'stats'         => isset( $curriculum['stats'] ) ? $curriculum['stats'] : array(),
 				'topic'         => array(
-					'id'                => (int) $topic->id,
-					'course_id'         => (int) $topic->course_id,
-					'semester_id'       => (int) $topic->semester_id,
-					'subject_id'        => (int) $topic->subject_id,
-					'unit_id'           => (int) $topic->unit_id,
-					'title'             => $topic->title,
-					'summary'           => $to_plain( $raw_points ),
-					'notes_html'        => $raw_notes,
-					'notes_plain'       => $to_plain( $raw_notes ),
-					'exam_points_plain' => $to_plain( $raw_points ),
-					'video_url'         => $video_src,
+					'id'                   => (int) $topic->id,
+					'course_id'            => (int) $topic->course_id,
+					'semester_id'          => (int) $topic->semester_id,
+					'subject_id'           => (int) $topic->subject_id,
+					'unit_id'              => (int) $topic->unit_id,
+					'title'                => $topic->title,
+					'summary'              => $to_plain( $raw_points ),
+					'notes_html'           => $raw_notes,
+					'notes_plain'          => $to_plain( $raw_notes ),
+					'exam_points_plain'    => $to_plain( $raw_points ),
+					'has_hindi'            => ( '' !== trim( $raw_notes_hi ) || '' !== trim( $raw_points_hi ) ),
+					'notes_hi_html'        => $raw_notes_hi,
+					'notes_hi_plain'       => $to_plain( $raw_notes_hi ),
+					'exam_points_hi_plain' => $to_plain( $raw_points_hi ),
+					'content_blocks'       => method_exists( 'IAQ_Courses', 'parse_lesson_blocks' ) ? IAQ_Courses::parse_lesson_blocks( $raw_notes ) : array(),
+					'content_blocks_hi'    => ( '' !== trim( $raw_notes_hi ) && method_exists( 'IAQ_Courses', 'parse_lesson_blocks' ) ) ? IAQ_Courses::parse_lesson_blocks( $raw_notes_hi ) : array(),
+					'video_url'            => $video_src,
 					'video_embed_url'   => ! empty( $video_src ) ? IAQ_Courses::get_youtube_embed_url( $video_src ) : '',
 					'pdf_url'           => isset( $topic->pdf_url ) ? $topic->pdf_url : '',
 					'diagrams_list'     => is_array( $diagrams ) ? $diagrams : array(),

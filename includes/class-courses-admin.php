@@ -353,6 +353,20 @@ class IAQ_Courses_Admin {
 			exit;
 		}
 
+		// 10B. Duplicate Topic / Lesson.
+		if ( isset( $_GET['iaq_course_action'] ) && 'duplicate_topic' === $_GET['iaq_course_action'] && isset( $_GET['topic_id'] ) ) {
+			$tid = absint( $_GET['topic_id'] );
+			$cid = absint( $_GET['course_id'] ?? 0 );
+			check_admin_referer( 'iaq_duplicate_topic_' . $tid );
+			$new_tid = IAQ_Courses::duplicate_topic( $tid );
+			if ( ! is_wp_error( $new_tid ) && $new_tid > 0 ) {
+				wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid . '&action=edit_topic&topic_id=' . absint( $new_tid ) . '&msg=topic_saved' ) );
+				exit;
+			}
+			wp_safe_redirect( admin_url( 'admin.php?page=iaq-course-curriculum&course_id=' . $cid ) );
+			exit;
+		}
+
 		// 11. Link existing Quiz / Topic Test to Topic.
 		if ( isset( $_POST['iaq_link_topic_quiz'] ) ) {
 			check_admin_referer( 'iaq_topic_mcq_nonce' );

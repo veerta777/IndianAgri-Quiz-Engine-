@@ -1258,3 +1258,90 @@ html[data-iaq-display-mode="dark"] .iaq-crs-acc-unit-lbl {
 html[data-iaq-display-mode="dark"] .iaq-crs-acc-row:hover {
     background-color: #273549 !important;
 }
+
+/* ============================================================================
+   DIGITAL TEXTBOOK BLOCKS, LANGUAGE TABS & READING PROGRESS BAR
+   ============================================================================ */
+.iaq-crs-read-progress-track {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    width: 100%;
+    height: 4px;
+    background: #e2e8f0;
+    border-radius: 999px;
+    overflow: hidden;
+    margin-bottom: 14px;
+}
+.iaq-crs-read-progress-fill {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, #08783f, #22c55e);
+    transition: width 0.15s ease;
+}
+.iaq-crs-lang-tabs {
+    display: inline-flex;
+    gap: 6px;
+    padding: 4px;
+    border-radius: 999px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    margin-bottom: 14px;
+}
+.iaq-crs-lang-btn {
+    border: 0;
+    background: transparent;
+    color: #334155;
+    font-weight: 600;
+    font-size: 13px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+}
+.iaq-crs-lang-btn.is-active {
+    background: #08783f;
+    color: #ffffff;
+}
+.iaq-crs-notes-body .iaq-blk {
+    margin: 16px 0;
+    padding: 15px 18px;
+    border-radius: 12px;
+    border-left: 4px solid #08783f;
+    background: #f0fdf4;
+    line-height: 1.72;
+}
+.iaq-crs-notes-body .iaq-blk-title {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 12.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.45px;
+}
+.iaq-crs-notes-body .iaq-blk-definition { border-left-color: #08783f; background: #f0fdf4; }
+.iaq-crs-notes-body .iaq-blk-definition .iaq-blk-title { color: #065f46; }
+.iaq-crs-notes-body .iaq-blk-concept { border-left-color: #0284c7; background: #f0f9ff; }
+.iaq-crs-notes-body .iaq-blk-concept .iaq-blk-title { color: #075985; }
+.iaq-crs-notes-body .iaq-blk-exam { border-left-color: #d97706; background: #fffbeb; }
+.iaq-crs-notes-body .iaq-blk-exam .iaq-blk-title { color: #92400e; }
+.iaq-crs-notes-body .iaq-blk-example { border-left-color: #7c3aed; background: #f5f3ff; }
+.iaq-crs-notes-body .iaq-blk-example .iaq-blk-title { color: #5b21b6; }
+.iaq-crs-notes-body .iaq-blk-revision { border-left-color: #0d9488; background: #f0fdfa; }
+.iaq-crs-notes-body .iaq-blk-revision .iaq-blk-title { color: #115e59; }
+.iaq-crs-notes-body .iaq-blk-summary { border-left-color: #15803d; background: #ecfdf5; border: 1px solid #bbf7d0; border-left-width: 4px; }
+.iaq-crs-notes-body .iaq-blk-summary .iaq-blk-title { color: #14532d; }
+html[data-iaq-display-mode="study"] .iaq-crs-notes-body .iaq-blk {
+    color: #292524 !important;
+}
+html[data-iaq-display-mode="dark"] .iaq-crs-notes-body .iaq-blk {
+    background: #16253b !important;
+    color: #f1f5f9 !important;
+    border-color: #334155;
+}
+html[data-iaq-display-mode="dark"] .iaq-crs-lang-tabs {
+    background: #0f172a;
+    border-color: #334155;
+}
+html[data-iaq-display-mode="dark"] .iaq-crs-lang-btn:not(.is-active) {
+    color: #cbd5e1;
+}

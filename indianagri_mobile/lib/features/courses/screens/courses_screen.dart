@@ -703,6 +703,7 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
   String? _error;
   bool _accessDenied = false;
   String _accessReason = '';
+  String _selectedLang = 'en';
   Map<String, dynamic> _topic = {};
 
   @override
@@ -835,8 +836,24 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
       );
     }
 
-    final summary = (_topic['exam_points_plain'] ?? _topic['summary'] ?? '').toString().trim();
-    final notesPlain = (_topic['notes_plain'] ?? '').toString().trim();
+    final hasHindi = SafeParse.toBool(_topic['has_hindi']);
+    final useHindi = hasHindi && _selectedLang == 'hi';
+    final summary = (useHindi
+            ? (_topic['exam_points_hi_plain'] ?? '')
+            : (_topic['exam_points_plain'] ?? _topic['summary'] ?? ''))
+        .toString()
+        .trim();
+    final notesPlain = (useHindi
+            ? (_topic['notes_hi_plain'] ?? '')
+            : (_topic['notes_plain'] ?? ''))
+        .toString()
+        .trim();
+    final rawBlocks = (useHindi
+            ? (_topic['content_blocks_hi'] as List<dynamic>? ?? const [])
+            : (_topic['content_blocks'] as List<dynamic>? ?? const []))
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
     final videoUrl = (_topic['video_url'] ?? '').toString().trim();
     final pdfUrl = (_topic['pdf_url'] ?? '').toString().trim();
     final rawDiagrams = (_topic['diagrams_list'] as List<dynamic>? ?? const []);
@@ -857,6 +874,23 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (hasHindi)
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: AppColors.surfaceOf(context),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: AppColors.borderOf(context)),
+            ),
+            child: Row(
+              children: [
+                _langTabButton('en', 'English'),
+                _langTabButton('hi', 'हिन्दी'),
+              ],
+            ),
+          ),
+
         if (summary.isNotEmpty)
           Container(
             margin: const EdgeInsets.only(bottom: 14),
@@ -893,7 +927,9 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
           const SizedBox(height: 16),
         ],
 
-        if (notesPlain.isNotEmpty)
+        if (rawBlocks.isNotEmpty)
+          ...rawBlocks.map(_buildTextbookBlock)
+        else if (notesPlain.isNotEmpty)
           Container(
             margin: const EdgeInsets.only(bottom: 16),
             padding: const EdgeInsets.all(16),
@@ -956,6 +992,115 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
           }),
         ],
       ],
+    );
+  }
+
+  Widget _langTabButton(String code, String label) {
+    final active = _selectedLang == code;
+    return Expanded(
+      child: InkWell(
+        onTap: () => setState(() => _selectedLang = code),
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          decoration: BoxDecoration(
+            color: active ? AppColors.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: active ? Colors.white : AppColors.textPrimaryOf(context),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTextbookBlock(Map<String, dynamic> blk) {
+    final type = (blk['type'] ?? 'text').toString().toLowerCase();
+    final label = (blk['label'] ?? '').toString().trim();
+    final body = (blk['body'] ?? '').toString().trim();
+    if (body.isEmpty && label.isEmpty) return const SizedBox.shrink();
+
+    if (type == 'text') {
+      return Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(15),
+        decoration: AppStyles.glassCardDecoration(context),
+        child: SelectableText(
+          body,
+          style: TextStyle(fontSize: 14.5, height: 1.7, color: AppColors.textPrimaryOf(context)),
+        ),
+      );
+    }
+
+    final isDark = AppColors.isDark(context);
+    Color accent;
+    Color bg;
+    switch (type) {
+      case 'definition':
+        accent = const Color(0xFF08783F);
+        bg = isDark ? const Color(0xFF132A22) : const Color(0xFFF0FDF4);
+        break;
+      case 'concept':
+        accent = const Color(0xFF0284C7);
+        bg = isDark ? const Color(0xFF0F2537) : const Color(0xFFF0F9FF);
+        break;
+      case 'exam':
+        accent = const Color(0xFFD97706);
+        bg = isDark ? const Color(0xFF2B2112) : const Color(0xFFFFFBEB);
+        break;
+      case 'example':
+        accent = const Color(0xFF7C3AED);
+        bg = isDark ? const Color(0xFF211A36) : const Color(0xFFF5F3FF);
+        break;
+      case 'revision':
+        accent = const Color(0xFF0D9488);
+        bg = isDark ? const Color(0xFF102A28) : const Color(0xFFF0FDFA);
+        break;
+      case 'summary':
+        accent = const Color(0xFF15803D);
+        bg = isDark ? const Color(0xFF132A22) : const Color(0xFFECFDF5);
+        break;
+      default:
+        accent = AppColors.primary;
+        bg = AppColors.surfaceOf(context);
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(14, 13, 14, 13),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(12),
+        border: Border(
+          left: BorderSide(color: accent, width: 4),
+          top: BorderSide(color: accent.withOpacity(0.18)),
+          right: BorderSide(color: accent.withOpacity(0.18)),
+          bottom: BorderSide(color: accent.withOpacity(0.18)),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (label.isNotEmpty) ...[
+            Text(
+              label.toUpperCase(),
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: accent, letterSpacing: 0.45),
+            ),
+            const SizedBox(height: 6),
+          ],
+          SelectableText(
+            body,
+            style: TextStyle(fontSize: 14.5, height: 1.68, color: AppColors.textPrimaryOf(context)),
+          ),
+        ],
+      ),
     );
   }
 }

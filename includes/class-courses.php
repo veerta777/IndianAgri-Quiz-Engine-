@@ -747,6 +747,7 @@ class IAQ_Courses {
 			if ( ! empty( $fields['quiz_id'] ) ) {
 				self::link_quiz_to_topic( $course_id, $id, $fields['quiz_id'], 'practice' );
 			}
+			self::save_topic_hindi_content( $id, $data );
 			return $id;
 		}
 
@@ -758,8 +759,189 @@ class IAQ_Courses {
 		if ( $new_id > 0 && ! empty( $fields['quiz_id'] ) ) {
 			self::link_quiz_to_topic( $course_id, $new_id, $fields['quiz_id'], 'practice' );
 		}
+		if ( $new_id > 0 ) {
+			self::save_topic_hindi_content( $new_id, $data );
+		}
 
 		return $new_id;
+	}
+
+	/**
+	 * Persist optional Hindi lesson notes & exam points without altering existing DB schema.
+	 *
+	 * @param int   $topic_id Topic ID.
+	 * @param array $data     Submitted form data.
+	 */
+	public static function save_topic_hindi_content( $topic_id, array $data ) {
+		$topic_id = absint( $topic_id );
+		if ( ! $topic_id ) {
+			return;
+		}
+		if ( ! isset( $data['study_notes_hi'] ) && ! isset( $data['exam_points_hi'] ) ) {
+			return;
+		}
+		$existing = self::get_topic_hindi_content( $topic_id );
+		$hi_notes = isset( $data['study_notes_hi'] )
+			? wp_kses_post( wp_unslash( $data['study_notes_hi'] ) )
+			: $existing['study_notes_hi'];
+		$hi_pts   = isset( $data['exam_points_hi'] )
+			? wp_kses_post( wp_unslash( $data['exam_points_hi'] ) )
+			: $existing['exam_points_hi'];
+
+		if ( '' === trim( $hi_notes ) && '' === trim( $hi_pts ) ) {
+			delete_option( 'iaq_course_topic_hi_' . $topic_id );
+		} else {
+			update_option(
+				'iaq_course_topic_hi_' . $topic_id,
+				array(
+					'study_notes_hi' => $hi_notes,
+					'exam_points_hi' => $hi_pts,
+				),
+				false
+			);
+		}
+	}
+
+	/**
+	 * Fetch optional Hindi content for a lesson.
+	 *
+	 * @param int $topic_id Topic ID.
+	 * @return array
+	 */
+	public static function get_topic_hindi_content( $topic_id ) {
+		$topic_id = absint( $topic_id );
+		$raw      = $topic_id > 0 ? get_option( 'iaq_course_topic_hi_' . $topic_id, array() ) : array();
+		return array(
+			'study_notes_hi' => ( is_array( $raw ) && ! empty( $raw['study_notes_hi'] ) ) ? (string) $raw['study_notes_hi'] : '',
+			'exam_points_hi' => ( is_array( $raw ) && ! empty( $raw['exam_points_hi'] ) ) ? (string) $raw['exam_points_hi'] : '',
+		);
+	}
+
+	/**
+	 * Duplicate a lesson (English + Hindi notes, diagrams, media, and linked quizzes).
+	 *
+	 * @param int $topic_id Original Topic ID.
+	 * @return int|WP_Error New Topic ID or error.
+	 */
+	public static function duplicate_topic( $topic_id ) {
+		$topic_id = absint( $topic_id );
+		$orig     = self::get_topic( $topic_id );
+		if ( ! $orig ) {
+			return new WP_Error( 'not_found', __( 'Lesson not found.', 'indianagri-quiz-engine' ) );
+		}
+
+		$hi = self::get_topic_hindi_content( $topic_id );
+		$new_id = self::save_topic(
+			array(
+				'course_id'         => (int) $orig->course_id,
+				'semester_id'       => (int) $orig->semester_id,
+				'subject_id'        => (int) $orig->subject_id,
+				'unit_id'           => (int) $orig->unit_id,
+				'title'             => $orig->title . ' ' . __( '(Copy)', 'indianagri-quiz-engine' ),
+				'study_notes'       => (string) ( $orig->study_notes ?? '' ),
+				'exam_points'       => (string) ( $orig->exam_points ?? '' ),
+				'study_notes_hi'    => $hi['study_notes_hi'],
+				'exam_points_hi'    => $hi['exam_points_hi'],
+				'pdf_url'           => (string) ( $orig->pdf_url ?? '' ),
+				'video_url'         => (string) ( $orig->video_url ?? '' ),
+				'youtube_url'       => (string) ( $orig->youtube_url ?? '' ),
+				'diagram_urls'      => ! empty( $orig->diagram_urls ) ? json_decode( (string) $orig->diagram_urls, true ) : array(),
+				'is_free_preview'   => ! empty( $orig->is_free_preview ) ? 1 : 0,
+				'estimated_minutes' => max( 1, (int) ( $orig->estimated_minutes ?? 15 ) ),
+				'status'            => 'draft',
+			)
+		);
+
+		if ( ! is_wp_error( $new_id ) && $new_id > 0 ) {
+			$quizzes = self::get_topic_quizzes( $topic_id );
+			if ( is_array( $quizzes ) ) {
+				foreach ( $quizzes as $qz ) {
+					$qid = (int) ( $qz->quiz_id ?? $qz->id ?? 0 );
+					if ( $qid > 0 ) {
+						self::link_quiz_to_topic(
+							(int) $orig->course_id,
+							$new_id,
+							$qid,
+							! empty( $qz->item_role ) ? (string) $qz->item_role : 'practice',
+							! empty( $qz->title_override ) ? (string) $qz->title_override : ''
+						);
+					}
+				}
+			}
+		}
+
+		return $new_id;
+	}
+
+	/**
+	 * Parse rich lesson HTML into ordered structured textbook blocks shared between
+	 * the WordPress frontend and the Flutter mobile app.
+	 *
+	 * @param string $html Lesson HTML content.
+	 * @return array List of blocks: [ 'type' => string, 'label' => string, 'body' => string ].
+	 */
+	public static function parse_lesson_blocks( $html ) {
+		$html = trim( (string) $html );
+		if ( '' === $html ) {
+			return array();
+		}
+
+		$to_plain = function( $s ) {
+			$s = str_ireplace( array( '</p>', '</div>', '</li>', '<br>', '<br/>', '<br />', '</h1>', '</h2>', '</h3>', '</h4>', '</tr>' ), "\n", (string) $s );
+			$s = html_entity_decode( wp_strip_all_tags( $s ), ENT_QUOTES, 'UTF-8' );
+			$s = preg_replace( "/\n{3,}/", "\n\n", $s );
+			return trim( (string) $s );
+		};
+
+		$blocks  = array();
+		$pattern = '/<div\s+class="[^"]*iaq-blk\s+iaq-blk-([a-z]+)[^"]*"[^>]*>(.*?)<\/div>/is';
+		$offset  = 0;
+
+		if ( preg_match_all( $pattern, $html, $matches, PREG_OFFSET_CAPTURE ) ) {
+			foreach ( $matches[0] as $idx => $full_match ) {
+				$pos = (int) $full_match[1];
+				if ( $pos > $offset ) {
+					$before = $to_plain( substr( $html, $offset, $pos - $offset ) );
+					if ( '' !== $before ) {
+						$blocks[] = array(
+							'type'  => 'text',
+							'label' => '',
+							'body'  => $before,
+						);
+					}
+				}
+
+				$type  = strtolower( (string) $matches[1][ $idx ][0] );
+				$inner = (string) $matches[2][ $idx ][0];
+				$label = ucfirst( $type );
+				if ( preg_match( '/<strong[^>]*class="[^"]*iaq-blk-title[^"]*"[^>]*>(.*?)<\/strong>/is', $inner, $lm ) ) {
+					$label = trim( wp_strip_all_tags( html_entity_decode( $lm[1], ENT_QUOTES, 'UTF-8' ) ) );
+					$inner = str_replace( $lm[0], '', $inner );
+				}
+				$body = $to_plain( $inner );
+				if ( '' !== $body || '' !== $label ) {
+					$blocks[] = array(
+						'type'  => $type,
+						'label' => $label,
+						'body'  => $body,
+					);
+				}
+				$offset = $pos + strlen( (string) $full_match[0] );
+			}
+		}
+
+		if ( $offset < strlen( $html ) ) {
+			$after = $to_plain( substr( $html, $offset ) );
+			if ( '' !== $after ) {
+				$blocks[] = array(
+					'type'  => 'text',
+					'label' => '',
+					'body'  => $after,
+				);
+			}
+		}
+
+		return $blocks;
 	}
 
 	/**
@@ -774,6 +956,7 @@ class IAQ_Courses {
 		if ( ! $topic_id ) {
 			return false;
 		}
+		delete_option( 'iaq_course_topic_hi_' . $topic_id );
 		$wpdb->delete( IAQ_Database::get_table_name( 'course_progress' ), array( 'topic_id' => $topic_id ), array( '%d' ) );
 		$wpdb->delete( IAQ_Database::get_table_name( 'course_topic_quizzes' ), array( 'topic_id' => $topic_id ), array( '%d' ) );
 		return (bool) $wpdb->delete( IAQ_Database::get_table_name( 'course_topics' ), array( 'id' => $topic_id ), array( '%d' ) );

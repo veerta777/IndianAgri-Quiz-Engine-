@@ -584,9 +584,31 @@ elseif ( 'topic' === $view && ! empty( $course ) && ! empty( $topic ) ) :
 							</div>
 						<?php endif; ?>
 
+						<?php
+						$topic_hi   = method_exists( 'IAQ_Courses', 'get_topic_hindi_content' ) ? IAQ_Courses::get_topic_hindi_content( (int) $topic->id ) : array( 'study_notes_hi' => '', 'exam_points_hi' => '' );
+						$has_hi     = ( '' !== trim( $topic_hi['study_notes_hi'] ) || '' !== trim( $topic_hi['exam_points_hi'] ) );
+						?>
+						<!-- Reading Progress Bar -->
+						<div class="iaq-crs-read-progress-track" aria-hidden="true">
+							<div class="iaq-crs-read-progress-fill" id="iaq-crs-read-progress"></div>
+						</div>
+
+						<?php if ( $has_hi ) : ?>
+							<div class="iaq-crs-lang-tabs" role="tablist" aria-label="<?php esc_attr_e( 'Lesson Language', 'indianagri-quiz-engine' ); ?>">
+								<button type="button" class="iaq-crs-lang-btn is-active" data-crs-lang="en">&#127468;&#127463; <?php esc_html_e( 'English', 'indianagri-quiz-engine' ); ?></button>
+								<button type="button" class="iaq-crs-lang-btn" data-crs-lang="hi">&#127470;&#127475; <?php esc_html_e( 'हिन्दी', 'indianagri-quiz-engine' ); ?></button>
+							</div>
+						<?php endif; ?>
+
 						<?php if ( ! empty( $topic->study_notes ) ) : ?>
-							<div class="iaq-crs-notes-body">
+							<div class="iaq-crs-notes-body iaq-crs-lang-pane" data-crs-pane="en">
 								<?php echo wp_kses_post( wpautop( $topic->study_notes ) ); ?>
+							</div>
+						<?php endif; ?>
+
+						<?php if ( $has_hi && ! empty( $topic_hi['study_notes_hi'] ) ) : ?>
+							<div class="iaq-crs-notes-body iaq-crs-lang-pane" data-crs-pane="hi" style="display:none;">
+								<?php echo wp_kses_post( wpautop( $topic_hi['study_notes_hi'] ) ); ?>
 							</div>
 						<?php endif; ?>
 
@@ -604,13 +626,46 @@ elseif ( 'topic' === $view && ! empty( $course ) && ! empty( $topic ) ) :
 						<?php endif; ?>
 
 						<?php if ( ! empty( $topic->exam_points ) ) : ?>
-							<div class="iaq-crs-exam-points-box">
+							<div class="iaq-crs-exam-points-box iaq-crs-lang-pane" data-crs-pane="en">
 								<strong style="color:#08783f;display:block;margin-bottom:6px;"><?php esc_html_e( 'Important Examination Points', 'indianagri-quiz-engine' ); ?></strong>
 								<div class="iaq-crs-notes-body" style="font-size:14px;">
 									<?php echo wp_kses_post( wpautop( $topic->exam_points ) ); ?>
 								</div>
 							</div>
 						<?php endif; ?>
+
+						<?php if ( $has_hi && ! empty( $topic_hi['exam_points_hi'] ) ) : ?>
+							<div class="iaq-crs-exam-points-box iaq-crs-lang-pane" data-crs-pane="hi" style="display:none;">
+								<strong style="color:#08783f;display:block;margin-bottom:6px;"><?php esc_html_e( 'महत्वपूर्ण परीक्षा बिंदु', 'indianagri-quiz-engine' ); ?></strong>
+								<div class="iaq-crs-notes-body" style="font-size:14px;">
+									<?php echo wp_kses_post( wpautop( $topic_hi['exam_points_hi'] ) ); ?>
+								</div>
+							</div>
+						<?php endif; ?>
+
+						<script>
+						(function(){
+							var bar = document.getElementById('iaq-crs-read-progress');
+							if (bar) {
+								var updateBar = function() {
+									var h = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+									var pct = Math.min(100, Math.max(0, Math.round((window.scrollY / h) * 100)));
+									bar.style.width = pct + '%';
+								};
+								window.addEventListener('scroll', updateBar, { passive: true });
+								updateBar();
+							}
+							document.querySelectorAll('.iaq-crs-lang-btn').forEach(function(btn){
+								btn.addEventListener('click', function(){
+									var lang = btn.getAttribute('data-crs-lang') || 'en';
+									document.querySelectorAll('.iaq-crs-lang-btn').forEach(function(b){ b.classList.toggle('is-active', b === btn); });
+									document.querySelectorAll('.iaq-crs-lang-pane').forEach(function(p){
+										p.style.display = (p.getAttribute('data-crs-pane') === lang) ? '' : 'none';
+									});
+								});
+							});
+						})();
+						</script>
 
 						<?php if ( ! empty( $topic->pdf_url ) ) : ?>
 							<div class="iaq-crs-pdf-card">
