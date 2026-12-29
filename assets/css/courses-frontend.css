@@ -2751,6 +2751,13 @@ html[data-iaq-display-mode="dark"] .iaq-crs-fb-login-note {
     opacity: 0.88;
 }
 
+.iaq-crs-toc-list li.is-sub-2 {
+    list-style: none;
+    padding-left: 22px;
+    font-size: 12px;
+    opacity: 0.8;
+}
+
 .iaq-crs-toc-list a {
     color: inherit;
     text-decoration: none;

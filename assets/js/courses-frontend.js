@@ -352,16 +352,87 @@
         bar.style.width = pct + '%';
     }
 
-    function iaqBuildChapterToc() {
+    function iaqStripHeadingPrefix(text) {
+        return (text || '')
+            .replace(/^\s*(?:chapter|अध्याय)\s*\d+\s*[:\-–—.]\s*/i, '')
+            .replace(/^\s*\d+(?:\.\d+)*\.?\s+/, '')
+            .trim();
+    }
+
+    function iaqIsChapterTitleHeading(rawText, cleanTitle) {
+        var t = (rawText || '').trim();
+        if (!t) return false;
+        if (/^(?:chapter|अध्याय)\s*\d+\s*[:\-–—.]/i.test(t)) return true;
+        var normH = iaqStripHeadingPrefix(t).toLowerCase().replace(/\s+/g, ' ');
+        var normT = (cleanTitle || '').toLowerCase().replace(/\s+/g, ' ').trim();
+        return Boolean(normT && normH === normT);
+    }
+
+    function iaqNumberAndBuildToc() {
+        var titleEl = document.getElementById('iaq-crs-chapter-title');
+        var chapNum = titleEl ? (parseInt(titleEl.getAttribute('data-chapter-num'), 10) || 1) : 1;
+        var cleanTitle = titleEl ? (titleEl.getAttribute('data-clean-title') || '') : '';
+
+        // Synchronize hierarchical numbering across all language panes (EN & HI).
+        var allPanes = document.querySelectorAll('.iaq-crs-notes-body');
+        for (var p = 0; p < allPanes.length; p++) {
+            var pane = allPanes[p];
+            // Skip nested notes bodies inside exam-points boxes.
+            if (pane.closest && pane.closest('.iaq-crs-exam-points-box')) {
+                continue;
+            }
+            var h2Count = 0;
+            var h3Count = 0;
+            var h4Count = 0;
+            var hs = pane.querySelectorAll('h2, h3, h4');
+            for (var k = 0; k < hs.length; k++) {
+                var h = hs[k];
+                var orig = h.getAttribute('data-iaq-orig-text');
+                if (orig === null) {
+                    orig = (h.textContent || '').trim();
+                    h.setAttribute('data-iaq-orig-text', orig);
+                }
+                if (h.tagName === 'H2' && iaqIsChapterTitleHeading(orig, cleanTitle) && k === 0) {
+                    // Do not duplicate the chapter title inside content or TOC.
+                    h.setAttribute('data-iaq-is-chap-title', '1');
+                    h.style.display = 'none';
+                    continue;
+                }
+                var label = iaqStripHeadingPrefix(orig);
+                if (!label) continue;
+                var num = '';
+                if (h.tagName === 'H2') {
+                    h2Count++;
+                    h3Count = 0;
+                    h4Count = 0;
+                    num = chapNum + '.' + h2Count;
+                } else if (h.tagName === 'H3') {
+                    if (h2Count === 0) h2Count = 1;
+                    h3Count++;
+                    h4Count = 0;
+                    num = chapNum + '.' + h2Count + '.' + h3Count;
+                } else if (h.tagName === 'H4') {
+                    if (h2Count === 0) h2Count = 1;
+                    if (h3Count === 0) h3Count = 1;
+                    h4Count++;
+                    num = chapNum + '.' + h2Count + '.' + h3Count + '.' + h4Count;
+                }
+                h.setAttribute('data-iaq-sec-num', num);
+                h.textContent = num + ' ' + label;
+            }
+        }
+
+        // Rebuild Table of Contents from the active language pane (excluding chapter title).
         var toc = document.getElementById('iaq-crs-toc');
         var list = document.getElementById('iaq-crs-toc-list');
         var cnt = document.getElementById('iaq-crs-toc-count');
         if (!toc || !list) return;
-        var panes = document.querySelectorAll('.iaq-crs-notes-body.iaq-crs-lang-pane');
+
+        var langPanes = document.querySelectorAll('.iaq-crs-notes-body.iaq-crs-lang-pane');
         var activePane = null;
-        for (var i = 0; i < panes.length; i++) {
-            if (panes[i].style.display !== 'none') {
-                activePane = panes[i];
+        for (var i = 0; i < langPanes.length; i++) {
+            if (langPanes[i].style.display !== 'none') {
+                activePane = langPanes[i];
                 break;
             }
         }
@@ -372,18 +443,28 @@
             toc.style.display = 'none';
             return;
         }
-        var headings = activePane.querySelectorAll('h2, h3');
-        if (headings.length < 2) {
+        var headings = activePane.querySelectorAll('h2, h3, h4');
+        var tocItems = [];
+        for (var j = 0; j < headings.length; j++) {
+            if (headings[j].getAttribute('data-iaq-is-chap-title') === '1') {
+                continue;
+            }
+            if ((headings[j].textContent || '').trim()) {
+                tocItems.push(headings[j]);
+            }
+        }
+        if (tocItems.length < 2) {
             toc.style.display = 'none';
             return;
         }
         list.innerHTML = '';
-        for (var j = 0; j < headings.length; j++) {
+        for (var m = 0; m < tocItems.length; m++) {
             (function (h, idx) {
-                var id = h.id || ('iaq-sec-' + idx);
+                var id = h.id || ('iaq-sec-' + chapNum + '-' + idx);
                 h.id = id;
                 var li = document.createElement('li');
-                li.className = (h.tagName === 'H3') ? 'is-sub' : '';
+                if (h.tagName === 'H3') li.className = 'is-sub';
+                else if (h.tagName === 'H4') li.className = 'is-sub-2';
                 var a = document.createElement('a');
                 a.href = '#' + id;
                 a.textContent = (h.textContent || '').trim();
@@ -393,10 +474,14 @@
                 });
                 li.appendChild(a);
                 list.appendChild(li);
-            })(headings[j], j);
+            })(tocItems[m], m);
         }
-        if (cnt) cnt.textContent = headings.length + ' sections';
+        if (cnt) cnt.textContent = tocItems.length + ' sections';
         toc.style.display = '';
+    }
+
+    function iaqBuildChapterToc() {
+        iaqNumberAndBuildToc();
     }
 
     // Delegated English / Hindi chapter switcher (reliable regardless of inline script order).

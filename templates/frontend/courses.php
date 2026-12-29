@@ -389,6 +389,7 @@ elseif ( 'course' === $view && ! empty( $course ) ) :
 												<?php endif; ?>
 												<?php foreach ( $unit->topics as $tp ) :
 													$chap_num++;
+													$tp_clean_t   = preg_replace( '/^\s*(?:chapter|अध्याय)\s*\d+\s*[:\-–—.]\s*/iu', '', $tp->title );
 													$tp_url       = IAQ_Courses::get_url( 'topic', array( 'course_id' => $course->id, 'topic_id' => $tp->id ) );
 													$tp_access    = IAQ_Courses::check_course_access( $user_id, $course, $tp );
 													$is_quiz_only = ! empty( $tp->quizzes ) && empty( $tp->study_notes );
@@ -401,7 +402,7 @@ elseif ( 'course' === $view && ! empty( $course ) ) :
 															<?php else : ?>
 																<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;color:#64748b;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
 															<?php endif; ?>
-															<span class="iaq-crs-acc-row-title"><?php echo esc_html( $tp->title ); ?></span>
+															<span class="iaq-crs-acc-row-title"><?php echo esc_html( $tp_clean_t ); ?></span>
 														</span>
 														<span class="iaq-crs-acc-row-right">
 															<?php if ( ! empty( $tp->youtube_url ) || ! empty( $tp->video_url ) ) : ?>
@@ -602,22 +603,27 @@ elseif ( 'course' === $view && ! empty( $course ) ) :
 elseif ( 'topic' === $view && ! empty( $course ) && ! empty( $topic ) ) :
 	$stats         = isset( $curriculum['stats'] ) ? $curriculum['stats'] : array();
 	$semesters     = isset( $curriculum['semesters'] ) ? $curriculum['semesters'] : array();
-	$flat_topics      = array();
-	$cur_topic_obj    = $topic;
+	$flat_topics       = array();
+	$cur_topic_obj     = $topic;
 	$active_subj_title = '';
+	$active_chap_num   = 1;
 	foreach ( $semesters as $sm ) {
 		foreach ( $sm->subjects as $sb ) {
+			$subj_seq = 0;
 			foreach ( $sb->units as $un ) {
 				foreach ( $un->topics as $ut ) {
+					$subj_seq++;
 					$flat_topics[] = $ut;
 					if ( (int) $ut->id === (int) $topic->id ) {
 						$cur_topic_obj     = $ut;
 						$active_subj_title = $sb->title;
+						$active_chap_num   = $subj_seq;
 					}
 				}
 			}
 		}
 	}
+	$clean_topic_title = preg_replace( '/^\s*(?:chapter|अध्याय)\s*\d+\s*[:\-–—.]\s*/iu', '', $topic->title );
 	$prev_topic_id = 0;
 	$next_topic_id = 0;
 	for ( $i = 0; $i < count( $flat_topics ); $i++ ) {
@@ -736,15 +742,18 @@ elseif ( 'topic' === $view && ! empty( $course ) && ! empty( $topic ) ) :
 								<span style="font-size:11.5px;color:#64748b;flex-shrink:0;"><?php echo esc_html( (int) $sb->completed_count . '/' . (int) $sb->total_topics ); ?> &#9662;</span>
 							</div>
 							<div class="iaq-crs-side-subj-list">
+								<?php $side_chap_num = 0; ?>
 								<?php foreach ( $sb->units as $un ) : ?>
 									<?php foreach ( $un->topics as $st ) :
+										$side_chap_num++;
+										$st_clean_t = preg_replace( '/^\s*(?:chapter|अध्याय)\s*\d+\s*[:\-–—.]\s*/iu', '', $st->title );
 										$active_cls = ( (int) $st->id === (int) $topic->id ) ? ' is-active' : '';
 										$st_url     = IAQ_Courses::get_url( 'topic', array( 'course_id' => $course->id, 'topic_id' => $st->id ) );
 									?>
-										<a href="<?php echo esc_url( $st_url ); ?>" class="iaq-crs-side-topic<?php echo esc_attr( $active_cls ); ?>" data-topic-id="<?php echo esc_attr( $st->id ); ?>">
+										<a href="<?php echo esc_url( $st_url ); ?>" class="iaq-crs-side-topic<?php echo esc_attr( $active_cls ); ?>" data-topic-id="<?php echo esc_attr( $st->id ); ?>" data-chapter-num="<?php echo esc_attr( $side_chap_num ); ?>">
 											<span style="display:flex;align-items:center;gap:8px;min-width:0;">
-												<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="flex-shrink:0;opacity:0.75;"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-												<span><?php echo esc_html( $st->title ); ?></span>
+												<span class="iaq-crs-side-num" style="font-size:11.5px;font-weight:700;opacity:0.75;min-width:18px;flex-shrink:0;"><?php echo esc_html( $side_chap_num ); ?>.</span>
+												<span><?php echo esc_html( $st_clean_t ); ?></span>
 											</span>
 											<span class="iaq-crs-side-check" style="flex-shrink:0;font-weight:700;color:<?php echo ! empty( $st->is_completed ) ? '#08783f' : '#cbd5e1'; ?>;">
 												<?php echo ! empty( $st->is_completed ) ? '&#10003;' : '&#9675;'; ?>
@@ -807,7 +816,9 @@ elseif ( 'topic' === $view && ! empty( $course ) && ! empty( $topic ) ) :
 						<?php if ( ! empty( $active_subj_title ) ) : ?>
 							<div style="font-size:12px;font-weight:600;color:#64748b;margin-bottom:4px;"><?php echo esc_html( $active_subj_title ); ?></div>
 						<?php endif; ?>
-						<h1 style="margin:0 0 6px;font-size:21px;font-weight:700;color:#08783f;"><?php echo esc_html( $topic->title ); ?></h1>
+						<h1 id="iaq-crs-chapter-title" data-chapter-num="<?php echo esc_attr( $active_chap_num ); ?>" data-clean-title="<?php echo esc_attr( $clean_topic_title ); ?>" style="margin:0 0 6px;font-size:21px;font-weight:700;color:#08783f;">
+							<?php printf( esc_html__( 'Chapter %1$d: %2$s', 'indianagri-quiz-engine' ), (int) $active_chap_num, esc_html( $clean_topic_title ) ); ?>
+						</h1>
 						<div style="font-size:12px;color:#64748b;margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
 							<span><?php printf( esc_html__( 'Estimated Study Time: %d mins', 'indianagri-quiz-engine' ), (int) $topic->estimated_minutes ); ?></span>
 							<?php if ( ! empty( $cur_topic_obj->quizzes ) ) : ?>
