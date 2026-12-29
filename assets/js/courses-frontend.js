@@ -26,12 +26,27 @@
         }
     });
 
-    // About Course "+ Show More / - Show Less" toggle.
-    $(document).on('click', '.iaq-crs-show-more-btn', function () {
-        var $box = $(this).siblings('.iaq-crs-about-clamp');
-        var isClamped = $box.hasClass('is-clamped');
-        $box.toggleClass('is-clamped');
-        $(this).text(isClamped ? '− Show Less' : '+ Show More');
+    // About Course "Read Full Overview / Show Less" toggle.
+    $(document).on('click', '.iaq-crs-show-more-btn', function (e) {
+        e.preventDefault();
+        var $btn = $(this);
+        var $box = $btn.closest('.iaq-crs-about-box').find('.iaq-crs-about-clamp').first();
+        if (!$box.length) {
+            $box = $btn.siblings('.iaq-crs-about-clamp').first();
+        }
+        if (!$box.length) {
+            return;
+        }
+        var wasClamped = $box.hasClass('is-clamped');
+        $box.toggleClass('is-clamped', !wasClamped);
+        $btn.toggleClass('is-expanded', wasClamped);
+        $btn.attr('aria-expanded', wasClamped ? 'true' : 'false');
+        var $label = $btn.find('.iaq-crs-sm-label');
+        if ($label.length) {
+            $label.text(wasClamped ? 'Show Less' : 'Read Full Overview');
+        } else {
+            $btn.text(wasClamped ? '− Show Less' : 'Read Full Overview');
+        }
     });
 
     // Course Catalog Category Pills filter.
