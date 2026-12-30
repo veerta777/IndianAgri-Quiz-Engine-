@@ -40,6 +40,40 @@ class CourseHtmlRenderer extends StatelessWidget {
   static final RegExp _headingMatchRe = RegExp(r'<(h[2-4])\b[^>]*>([\s\S]*?)</\1>', caseSensitive: false);
   static final RegExp _leadingBrRe = RegExp(r'^(<br\s*/?>\s*)+', caseSensitive: false);
   static final RegExp _trailingBrRe = RegExp(r'(\s*<br\s*/?>)+$', caseSensitive: false);
+  static final RegExp _styleAttrRe = RegExp(r'''style\s*=\s*["']([^"']*)["']''', caseSensitive: false);
+  static final RegExp _hexColorRe = RegExp(r'#([0-9a-fA-F]{3,8})\b');
+  static final RegExp _bgStyleRe = RegExp(r'background(?:-color)?\s*:\s*([^;]+)', caseSensitive: false);
+  static final RegExp _borderLeftRe = RegExp(r'border-left(?:-color)?\s*:\s*([^;]+)', caseSensitive: false);
+  static final RegExp _borderAllRe = RegExp(r'(?:^|;)\s*border\s*:\s*([^;]+)', caseSensitive: false);
+  static final RegExp _textColorStyleRe = RegExp(r'(?:^|;)\s*color\s*:\s*([^;]+)', caseSensitive: false);
+  static final RegExp _fontWeightBoldRe = RegExp(r'font-weight\s*:\s*(bold|[6-9]\d\d)', caseSensitive: false);
+
+  static Color? _parseCssColor(String? value) {
+    if (value == null || value.isEmpty) return null;
+    final lower = value.toLowerCase().trim();
+    if (lower == 'transparent' || lower == 'none' || lower == 'inherit') return null;
+    final m = _hexColorRe.firstMatch(lower);
+    if (m != null) {
+      var hex = m.group(1)!;
+      if (hex.length == 3) {
+        hex = hex.split('').map((c) => '$c$c').join();
+      }
+      if (hex.length == 6) {
+        final v = int.tryParse('FF$hex', radix: 16);
+        if (v != null) return Color(v);
+      } else if (hex.length == 8) {
+        final v = int.tryParse(hex, radix: 16);
+        if (v != null) return Color(v);
+      }
+    }
+    if (lower.contains('white')) return Colors.white;
+    return null;
+  }
+
+  static bool _isDarkColor(Color c) {
+    return c.computeLuminance() < 0.35;
+  }
+
   static final RegExp _openTagRe = RegExp(r'^<(/?)([a-zA-Z0-9]+)\b([^>]*)>', caseSensitive: false);
   static final RegExp _classAttrRe = RegExp(r'''class\s*=\s*["']([^"']*)["']''', caseSensitive: false);
   static final RegExp _iaqBlkRe = RegExp(r'iaq-blk-([a-z0-9_-]+)', caseSensitive: false);
@@ -193,7 +227,43 @@ class CourseHtmlRenderer extends StatelessWidget {
       _parsedNodesCache[cacheKey] = parsed;
       return parsed;
     })();
-    final widgets = <Widget>[];
+    final renderedItems = <Widget>[];
+    final currentSectionWidgets = <Widget>[];
+    bool insideSection = false;
+    final isDark = AppColors.isDark(context);
+    final isStudy = AppColors.isStudy(context);
+
+    void flushSectionCard() {
+      if (currentSectionWidgets.isEmpty) return;
+      if (!insideSection || compactMode) {
+        renderedItems.addAll(currentSectionWidgets);
+      } else {
+        renderedItems.add(Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF131D2B) : (isStudy ? const Color(0xFFFFFCF3) : Colors.white),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isDark ? Colors.white.withOpacity(0.09) : (isStudy ? const Color(0xFFE6DEC6) : const Color(0xFFE2E8F0)),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(isDark ? 0.22 : 0.045),
+                blurRadius: 10,
+                offset: const Offset(0, 3),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: List<Widget>.from(currentSectionWidgets),
+          ),
+        ));
+      }
+      currentSectionWidgets.clear();
+      insideSection = false;
+    }
 
     int h2 = 0, h3 = 0, h4 = 0;
     bool firstHeadingChecked = false;
@@ -234,19 +304,26 @@ class CourseHtmlRenderer extends StatelessWidget {
             label = chapterNumber != null ? '$chapterNumber.$h2.$h3.$h4 $stripped' : '$h2.$h3.$h4 $stripped';
           }
         }
-        widgets.add(_buildHeading(context, node.level, label));
-      } else if (node.kind == _NodeKind.iaqBlock) {
-        widgets.add(_buildIaqBlock(context, node.blockType, node.innerHtml));
+        if (node.level <= 2 && !compactMode) {
+          flushSectionCard();
+          insideSection = true;
+        }
+        currentSectionWidgets.add(_buildHeading(context, node.level, label, inCard: insideSection && node.level <= 2));
       } else if (node.kind == _NodeKind.heroDiv) {
-        widgets.add(_buildHeroBannerDiv(context, node.innerHtml));
+        flushSectionCard();
+        renderedItems.add(_buildHeroBannerDiv(context, node.innerHtml));
+      } else if (node.kind == _NodeKind.iaqBlock) {
+        currentSectionWidgets.add(_buildIaqBlock(context, node.blockType, node.innerHtml));
+      } else if (node.kind == _NodeKind.styledBox) {
+        currentSectionWidgets.add(_buildStyledBox(context, node.styleAttrs, node.innerHtml));
       } else if (node.kind == _NodeKind.table) {
-        widgets.add(_buildTable(context, node.innerHtml, isFlowchart: false));
+        currentSectionWidgets.add(_buildTable(context, node.innerHtml, isFlowchart: false));
       } else if (node.kind == _NodeKind.list) {
-        widgets.add(_buildList(context, node.innerHtml, ordered: node.ordered));
+        currentSectionWidgets.add(_buildList(context, node.innerHtml, ordered: node.ordered));
       } else if (node.kind == _NodeKind.figure) {
-        widgets.add(_buildFigure(context, node.innerHtml));
+        currentSectionWidgets.add(_buildFigure(context, node.innerHtml));
       } else if (node.kind == _NodeKind.hr) {
-        widgets.add(Padding(
+        currentSectionWidgets.add(Padding(
           padding: const EdgeInsets.symmetric(vertical: 10),
           child: Divider(color: AppColors.borderOf(context), height: 1),
         ));
@@ -254,19 +331,20 @@ class CourseHtmlRenderer extends StatelessWidget {
         final plain = toPlainText(node.innerHtml);
         if (plain.isEmpty && !node.innerHtml.contains('<img')) continue;
         if (node.innerHtml.contains('<img')) {
-          widgets.add(_buildFigure(context, node.innerHtml));
+          currentSectionWidgets.add(_buildFigure(context, node.innerHtml));
         } else {
-          widgets.add(Padding(
-            padding: EdgeInsets.only(bottom: compactMode ? 8 : 11),
+          currentSectionWidgets.add(Padding(
+            padding: EdgeInsets.only(bottom: compactMode ? 8 : 9),
             child: _buildRichText(context, node.innerHtml, fontSize: baseFontSize),
           ));
         }
       }
     }
+    flushSectionCard();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: widgets,
+      children: renderedItems,
     );
   }
 
@@ -364,12 +442,24 @@ class CourseHtmlRenderer extends StatelessWidget {
             kind: _NodeKind.iaqBlock,
             innerHtml: inner,
             blockType: blkMatch.group(1)!.toLowerCase(),
+            styleAttrs: attrs,
           ));
-        } else if (attrs.toLowerCase().contains('linear-gradient') || attrs.toLowerCase().contains('#08783f')) {
-          result.add(_HtmlNode(kind: _NodeKind.heroDiv, innerHtml: inner));
         } else {
-          // Recursively unwrap plain wrapper divs
-          result.addAll(_parseTopLevelBlocks(inner));
+          final styleStr = _styleAttrRe.firstMatch(attrs)?.group(1) ?? '';
+          final styleLower = styleStr.toLowerCase();
+          final hasHeroGradient = styleLower.contains('linear-gradient') &&
+              (styleLower.contains('#08783f') || styleLower.contains('#065f') || styleLower.contains('#0b5e') || styleLower.contains('#047857'));
+          final hasBoxStyle = styleLower.contains('background') ||
+              styleLower.contains('border-left') ||
+              (styleLower.contains('border:') && styleLower.contains('border-radius'));
+          if (hasHeroGradient) {
+            result.add(_HtmlNode(kind: _NodeKind.heroDiv, innerHtml: inner, styleAttrs: styleStr));
+          } else if (hasBoxStyle) {
+            result.add(_HtmlNode(kind: _NodeKind.styledBox, innerHtml: inner, styleAttrs: styleStr));
+          } else {
+            // Recursively unwrap plain wrapper divs
+            result.addAll(_parseTopLevelBlocks(inner));
+          }
         }
       } else if (tagName == 'table') {
         result.add(_HtmlNode(kind: _NodeKind.table, innerHtml: inner));
@@ -414,42 +504,128 @@ class CourseHtmlRenderer extends StatelessWidget {
     return (src.substring(start), src.length);
   }
 
-  Widget _buildHeading(BuildContext context, int level, String text) {
+  Widget _buildHeading(BuildContext context, int level, String text, {bool inCard = false}) {
     final isDark = AppColors.isDark(context);
     final isStudy = AppColors.isStudy(context);
     final color = isDark
         ? const Color(0xFF86EFAC)
         : (isStudy
             ? (level <= 2 ? const Color(0xFF0B5E34) : const Color(0xFF14532D))
-            : AppColors.textPrimaryOf(context));
-    final size = level <= 2 ? (compactMode ? 16.0 : 18.0) : (level == 3 ? 15.5 : 14.5);
+            : (level <= 2 ? const Color(0xFF0F172A) : const Color(0xFF1E293B)));
+    final size = level <= 2 ? (compactMode ? 15.8 : 17.5) : (level == 3 ? 15.0 : 14.2);
 
     return Padding(
-      padding: EdgeInsets.only(top: level <= 2 ? (compactMode ? 12 : 20) : 14, bottom: 8),
+      padding: EdgeInsets.only(top: inCard ? 0 : (level <= 2 ? (compactMode ? 10 : 16) : 12), bottom: inCard ? 10 : 7),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
             text,
             style: TextStyle(
               fontSize: size,
-              fontWeight: level <= 2 ? FontWeight.w800 : FontWeight.w700,
+              fontWeight: FontWeight.w800,
               color: color,
-              height: 1.32,
+              height: 1.3,
+              letterSpacing: -0.1,
             ),
           ),
           if (level <= 2 && !compactMode) ...[
-            const SizedBox(height: 5),
+            const SizedBox(height: 8),
             Container(
-              height: 2,
-              width: 44,
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF22C55E) : AppColors.primary,
-                borderRadius: BorderRadius.circular(2),
-              ),
+              height: inCard ? 1.2 : 2,
+              width: inCard ? double.infinity : 44,
+              color: isDark
+                  ? const Color(0xFF22C55E).withOpacity(0.35)
+                  : (isStudy ? const Color(0xFFD9D1BA) : const Color(0xFFE2E8F0)),
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  /// Renders inline-styled `<div>` callout boxes (matching the website's
+  /// mint Definition boxes, amber Negative Effects boxes, sky-blue Exam boxes,
+  /// and crisp nested sub-cards) with automatic Study & Dark mode adaptation.
+  Widget _buildStyledBox(BuildContext context, String styleStr, String innerHtml) {
+    final isDark = AppColors.isDark(context);
+    final isStudy = AppColors.isStudy(context);
+
+    final rawBg = _parseCssColor(_bgStyleRe.firstMatch(styleStr)?.group(1));
+    final rawLeft = _parseCssColor(_borderLeftRe.firstMatch(styleStr)?.group(1));
+    final rawAll = _parseCssColor(_borderAllRe.firstMatch(styleStr)?.group(1));
+
+    final Color? accent = rawLeft;
+    Color bg;
+    if (rawBg != null) {
+      if (isDark) {
+        bg = rawBg.computeLuminance() > 0.6 ? Color.alphaBlend((accent ?? const Color(0xFF08783F)).withOpacity(0.14), const Color(0xFF1A2535)) : rawBg;
+      } else if (isStudy && rawBg == Colors.white) {
+        bg = const Color(0xFFFDF8EA);
+      } else {
+        bg = rawBg;
+      }
+    } else {
+      bg = isDark ? const Color(0xFF1A2535) : (isStudy ? const Color(0xFFFDF8EA) : const Color(0xFFF8FAFC));
+    }
+
+    final borderCol = isDark
+        ? Colors.white.withOpacity(0.10)
+        : (rawAll ?? (accent != null ? accent.withOpacity(0.20) : const Color(0xFFE2E8F0)));
+
+    final innerNodes = _parseTopLevelBlocks(innerHtml);
+    if (innerNodes.isEmpty) return const SizedBox.shrink();
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 11),
+      padding: const EdgeInsets.fromLTRB(13, 11, 13, 9),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border(
+          left: BorderSide(color: accent ?? borderCol, width: accent != null ? 3.8 : 1.0),
+          top: BorderSide(color: borderCol, width: 0.9),
+          right: BorderSide(color: borderCol, width: 0.9),
+          bottom: BorderSide(color: borderCol, width: 0.9),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: innerNodes.map((n) {
+          if (n.kind == _NodeKind.heading) {
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                toPlainText(n.innerHtml),
+                style: TextStyle(
+                  fontSize: n.level <= 3 ? 14.2 : 13.4,
+                  fontWeight: FontWeight.w800,
+                  color: isDark ? const Color(0xFF86EFAC) : (accent ?? AppColors.textPrimaryOf(context)),
+                  height: 1.32,
+                ),
+              ),
+            );
+          }
+          if (n.kind == _NodeKind.styledBox) {
+            return _buildStyledBox(context, n.styleAttrs, n.innerHtml);
+          }
+          if (n.kind == _NodeKind.iaqBlock) {
+            return _buildIaqBlock(context, n.blockType, n.innerHtml);
+          }
+          if (n.kind == _NodeKind.table) {
+            return _buildTable(context, n.innerHtml, isFlowchart: false);
+          }
+          if (n.kind == _NodeKind.list) {
+            return _buildList(context, n.innerHtml, ordered: n.ordered);
+          }
+          if (n.kind == _NodeKind.figure) {
+            return _buildFigure(context, n.innerHtml);
+          }
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: _buildRichText(context, n.innerHtml, fontSize: baseFontSize - 0.35),
+          );
+        }).toList(),
       ),
     );
   }
@@ -567,6 +743,12 @@ class CourseHtmlRenderer extends StatelessWidget {
             const SizedBox(height: 8),
           ],
           ...innerNodes.map((n) {
+            if (n.kind == _NodeKind.styledBox) {
+              return _buildStyledBox(context, n.styleAttrs, n.innerHtml);
+            }
+            if (n.kind == _NodeKind.iaqBlock) {
+              return _buildIaqBlock(context, n.blockType, n.innerHtml);
+            }
             if (n.kind == _NodeKind.table) {
               return _buildTable(context, n.innerHtml, isFlowchart: blockType == 'flowchart');
             }
@@ -770,7 +952,12 @@ class CourseHtmlRenderer extends StatelessWidget {
     if (parsedRows.isEmpty || maxCols == 0) return const SizedBox.shrink();
 
     final isDark = AppColors.isDark(context);
-    final headerBg = isDark ? const Color(0xFF133326) : const Color(0xFFEDF8F2);
+    final hasDarkHeaderStyle = tableHtml.toLowerCase().contains('#08783f') ||
+        tableHtml.toLowerCase().contains('#065f') ||
+        tableHtml.toLowerCase().contains('#0b5e');
+    final headerBg = hasDarkHeaderStyle
+        ? const Color(0xFF08783F)
+        : (isDark ? const Color(0xFF133326) : const Color(0xFFEDF8F2));
     final borderColor = isDark ? Colors.white12 : const Color(0xFFDDE5E0);
     final zebraBg = isDark ? Colors.white.withOpacity(0.03) : const Color(0xFFFAFAFA);
 
@@ -815,6 +1002,7 @@ class CourseHtmlRenderer extends StatelessWidget {
                                 cell.html,
                                 fontSize: 12.6,
                                 boldDefault: isHeaderRow,
+                                overrideColor: (isHeaderRow && hasDarkHeaderStyle) ? Colors.white : null,
                               ),
                       );
                     }),
@@ -1027,25 +1215,28 @@ class CourseHtmlRenderer extends StatelessWidget {
     required double fontSize,
     bool boldDefault = false,
     bool italicDefault = false,
+    Color? overrideColor,
   }) {
-    final textColor = AppColors.textPrimaryOf(context);
-    final linkColor = AppColors.isDark(context) ? const Color(0xFF4ADE80) : AppColors.primary;
+    final textColor = overrideColor ?? AppColors.textPrimaryOf(context);
+    final isDark = AppColors.isDark(context);
+    final linkColor = isDark ? const Color(0xFF4ADE80) : AppColors.primary;
     final spans = _parseInlineSpans(
       inlineHtml,
       TextStyle(
         fontSize: fontSize,
-        height: 1.62,
+        height: 1.58,
         color: textColor,
         fontWeight: boldDefault ? FontWeight.w700 : FontWeight.w400,
         fontStyle: italicDefault ? FontStyle.italic : FontStyle.normal,
       ),
       linkColor,
+      isDark: isDark,
     );
     if (spans.isEmpty) return const SizedBox.shrink();
     return SelectableText.rich(TextSpan(children: spans));
   }
 
-  List<InlineSpan> _parseInlineSpans(String html, TextStyle baseStyle, Color linkColor) {
+  List<InlineSpan> _parseInlineSpans(String html, TextStyle baseStyle, Color linkColor, {bool isDark = false}) {
     final spans = <InlineSpan>[];
     final tokenRe = _inlineTokenRe;
     int pos = 0;
@@ -1109,6 +1300,15 @@ class CourseHtmlRenderer extends StatelessWidget {
         } else if (tag == 'a') {
           final hm = _hrefAttrRe.firstMatch(attrs);
           activeHref = hm?.group(1);
+        } else if (tag == 'span') {
+          final styleStr = _styleAttrRe.firstMatch(attrs)?.group(1) ?? '';
+          final c = _parseCssColor(_textColorStyleRe.firstMatch(styleStr)?.group(1));
+          if (c != null && !(isDark && _isDarkColor(c))) {
+            next = next.copyWith(color: c);
+          }
+          if (_fontWeightBoldRe.hasMatch(styleStr)) {
+            next = next.copyWith(fontWeight: FontWeight.w700);
+          }
         }
         styleStack.add(next);
       }
@@ -1134,7 +1334,7 @@ class CourseTocItem {
   });
 }
 
-enum _NodeKind { heading, paragraph, iaqBlock, heroDiv, table, list, figure, hr }
+enum _NodeKind { heading, paragraph, iaqBlock, styledBox, heroDiv, table, list, figure, hr }
 
 class _HtmlNode {
   final _NodeKind kind;
@@ -1142,6 +1342,7 @@ class _HtmlNode {
   final int level;
   final String blockType;
   final bool ordered;
+  final String styleAttrs;
 
   const _HtmlNode({
     required this.kind,
@@ -1149,6 +1350,7 @@ class _HtmlNode {
     this.level = 2,
     this.blockType = '',
     this.ordered = false,
+    this.styleAttrs = '',
   });
 }
 
