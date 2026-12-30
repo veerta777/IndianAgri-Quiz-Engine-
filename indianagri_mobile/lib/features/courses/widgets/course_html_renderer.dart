@@ -26,17 +26,49 @@ class CourseHtmlRenderer extends StatelessWidget {
     this.compactMode = false,
   });
 
+  static final RegExp _commentRe = RegExp(r'<!--[\s\S]*?-->');
+  static final RegExp _scriptStyleRe = RegExp(r'<(script|style)[^>]*>[\s\S]*?</\1>', caseSensitive: false);
+  static final RegExp _blockBreakRe = RegExp(r'<(br|/p|/div|/li|/tr|/h[1-6])\b[^>]*>', caseSensitive: false);
+  static final RegExp _anyTagRe = RegExp(r'<[^>]+>');
+  static final RegExp _trailSpaceNlRe = RegExp(r'[ \t]+\n');
+  static final RegExp _multiNlRe = RegExp(r'\n{3,}');
+  static final RegExp _multiSpaceRe = RegExp(r'[ \t]{2,}');
+  static final RegExp _numEntityRe = RegExp(r'&#(\d+);');
+  static final RegExp _hexEntityRe = RegExp(r'&#x([0-9a-fA-F]+);');
+  static final RegExp _prefixChapterRe = RegExp(r'^(chapter|अध्याय)\s*\d+\s*[:\.\-–—]\s*', caseSensitive: false);
+  static final RegExp _prefixNumRe = RegExp(r'^\d+(\.\d+)*\s*[\.\):\-–—]?\s+');
+  static final RegExp _headingMatchRe = RegExp(r'<(h[2-4])\b[^>]*>([\s\S]*?)</\1>', caseSensitive: false);
+  static final RegExp _leadingBrRe = RegExp(r'^(<br\s*/?>\s*)+', caseSensitive: false);
+  static final RegExp _trailingBrRe = RegExp(r'(\s*<br\s*/?>)+$', caseSensitive: false);
+  static final RegExp _openTagRe = RegExp(r'^<(/?)([a-zA-Z0-9]+)\b([^>]*)>', caseSensitive: false);
+  static final RegExp _classAttrRe = RegExp(r'''class\s*=\s*["']([^"']*)["']''', caseSensitive: false);
+  static final RegExp _iaqBlkRe = RegExp(r'iaq-blk-([a-z0-9_-]+)', caseSensitive: false);
+  static final RegExp _heroLineBreakRe = RegExp(r'<(br|/div|/p|/h[1-6])\b[^>]*>', caseSensitive: false);
+  static final RegExp _titleMatchRe = RegExp(r'''<(div|p|span|h[3-5])[^>]*class\s*=\s*["'][^"']*iaq-blk-title[^"']*["'][^>]*>([\s\S]*?)</\1>''', caseSensitive: false);
+  static final RegExp _trRe = RegExp(r'<tr\b[^>]*>([\s\S]*?)</tr>', caseSensitive: false);
+  static final RegExp _cellRe = RegExp(r'<(th|td)\b[^>]*>([\s\S]*?)</\1>', caseSensitive: false);
+  static final RegExp _nestedListRe = RegExp(r'<(ul|ol)\b', caseSensitive: false);
+  static final RegExp _liOpenRe = RegExp(r'<li\b[^>]*>', caseSensitive: false);
+  static final RegExp _imgSrcRe = RegExp(r'''<img\b[^>]*src\s*=\s*["']([^"']+)["'][^>]*>''', caseSensitive: false);
+  static final RegExp _figCapRe = RegExp(r'<figcaption\b[^>]*>([\s\S]*?)</figcaption>', caseSensitive: false);
+  static final RegExp _inlineTokenRe = RegExp(r'<(/?)(strong|b|em|i|u|s|del|mark|code|sub|sup|small|a|br|span)\b([^>]*)>', caseSensitive: false);
+  static final RegExp _hrefAttrRe = RegExp(r'''href\s*=\s*["']([^"']+)["']''', caseSensitive: false);
+
+  static final Map<String, RegExp> _openTagCache = {};
+  static final Map<String, RegExp> _closeTagCache = {};
+  static final Map<int, List<_HtmlNode>> _parsedNodesCache = {};
+
   /// Returns clean plain text stripped of HTML comments, tags, and entities.
   static String toPlainText(String raw) {
     if (raw.isEmpty) return '';
-    var s = raw.replaceAll(RegExp(r'<!--[\s\S]*?-->'), ' ');
-    s = s.replaceAll(RegExp(r'<(script|style)[^>]*>[\s\S]*?</\1>', caseSensitive: false), ' ');
-    s = s.replaceAll(RegExp(r'<(br|/p|/div|/li|/tr|/h[1-6])\b[^>]*>', caseSensitive: false), '\n');
-    s = s.replaceAll(RegExp(r'<[^>]+>'), ' ');
+    var s = raw.replaceAll(_commentRe, ' ');
+    s = s.replaceAll(_scriptStyleRe, ' ');
+    s = s.replaceAll(_blockBreakRe, '\n');
+    s = s.replaceAll(_anyTagRe, ' ');
     s = decodeEntities(s);
-    s = s.replaceAll(RegExp(r'[ \t]+\n'), '\n');
-    s = s.replaceAll(RegExp(r'\n{3,}'), '\n\n');
-    s = s.replaceAll(RegExp(r'[ \t]{2,}'), ' ');
+    s = s.replaceAll(_trailSpaceNlRe, '\n');
+    s = s.replaceAll(_multiNlRe, '\n\n');
+    s = s.replaceAll(_multiSpaceRe, ' ');
     return s.trim();
   }
 
@@ -73,11 +105,11 @@ class CourseHtmlRenderer extends StatelessWidget {
         .replaceAll('&copy;', '©')
         .replaceAll('&reg;', '®')
         .replaceAll('&hellip;', '…');
-    s = s.replaceAllMapped(RegExp(r'&#(\d+);'), (m) {
+    s = s.replaceAllMapped(_numEntityRe, (m) {
       final code = int.tryParse(m.group(1) ?? '');
       return code != null ? String.fromCharCode(code) : m.group(0)!;
     });
-    s = s.replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) {
+    s = s.replaceAllMapped(_hexEntityRe, (m) {
       final code = int.tryParse(m.group(1) ?? '', radix: 16);
       return code != null ? String.fromCharCode(code) : m.group(0)!;
     });
@@ -87,8 +119,8 @@ class CourseHtmlRenderer extends StatelessWidget {
   /// Strips leading `Chapter X:`, `अध्याय X:`, or numeric prefixes like `2.1 `.
   static String stripHeadingPrefix(String text) {
     var t = text.trim();
-    t = t.replaceFirst(RegExp(r'^(chapter|अध्याय)\s*\d+\s*[:\.\-–—]\s*', caseSensitive: false), '');
-    t = t.replaceFirst(RegExp(r'^\d+(\.\d+)*\s*[\.\):\-–—]?\s+'), '');
+    t = t.replaceFirst(_prefixChapterRe, '');
+    t = t.replaceFirst(_prefixNumRe, '');
     return t.trim();
   }
 
@@ -100,7 +132,7 @@ class CourseHtmlRenderer extends StatelessWidget {
   }) {
     final cleaned = _sanitizeHtml(rawHtml);
     final items = <CourseTocItem>[];
-    final matches = RegExp(r'<(h[2-4])\b[^>]*>([\s\S]*?)</\1>', caseSensitive: false).allMatches(cleaned);
+    final matches = _headingMatchRe.allMatches(cleaned);
     int h2 = 0, h3 = 0, h4 = 0;
     final cleanChapterTitle = (chapterTitle ?? '').trim().toLowerCase();
     bool firstHeadingSkipped = false;
@@ -144,8 +176,8 @@ class CourseHtmlRenderer extends StatelessWidget {
   }
 
   static String _sanitizeHtml(String raw) {
-    var s = raw.replaceAll(RegExp(r'<!--[\s\S]*?-->'), '');
-    s = s.replaceAll(RegExp(r'<(script|style)[^>]*>[\s\S]*?</\1>', caseSensitive: false), '');
+    var s = raw.replaceAll(_commentRe, '');
+    s = s.replaceAll(_scriptStyleRe, '');
     return s.trim();
   }
 
@@ -154,7 +186,13 @@ class CourseHtmlRenderer extends StatelessWidget {
     final cleaned = _sanitizeHtml(html);
     if (cleaned.isEmpty) return const SizedBox.shrink();
 
-    final nodes = _parseTopLevelBlocks(cleaned);
+    final cacheKey = cleaned.hashCode;
+    final nodes = _parsedNodesCache[cacheKey] ?? (() {
+      final parsed = _parseTopLevelBlocks(cleaned);
+      if (_parsedNodesCache.length > 24) _parsedNodesCache.clear();
+      _parsedNodesCache[cacheKey] = parsed;
+      return parsed;
+    })();
     final widgets = <Widget>[];
 
     int h2 = 0, h3 = 0, h4 = 0;
@@ -252,8 +290,8 @@ class CourseHtmlRenderer extends StatelessWidget {
       inlineBuf.clear();
       if (raw.isEmpty) return;
       // Strip stray leading/trailing <br> tags
-      var cleaned = raw.replaceFirst(RegExp(r'^(<br\s*/?>\s*)+', caseSensitive: false), '');
-      cleaned = cleaned.replaceFirst(RegExp(r'(\s*<br\s*/?>)+$', caseSensitive: false), '');
+      var cleaned = raw.replaceFirst(_leadingBrRe, '');
+      cleaned = cleaned.replaceFirst(_trailingBrRe, '');
       if (cleaned.trim().isNotEmpty && toPlainText(cleaned).isNotEmpty) {
         result.add(_HtmlNode(kind: _NodeKind.paragraph, innerHtml: cleaned.trim()));
       }
@@ -270,7 +308,7 @@ class CourseHtmlRenderer extends StatelessWidget {
       }
 
       // Match opening or closing tag
-      final tagMatch = RegExp(r'^<(/?)([a-zA-Z0-9]+)\b([^>]*)>', caseSensitive: false).firstMatch(src.substring(i));
+      final tagMatch = _openTagRe.firstMatch(src.substring(i));
       if (tagMatch == null) {
         inlineBuf.write(src[i]);
         i++;
@@ -318,9 +356,9 @@ class CourseHtmlRenderer extends StatelessWidget {
         final lvl = int.tryParse(tagName.substring(1)) ?? 2;
         result.add(_HtmlNode(kind: _NodeKind.heading, innerHtml: inner, level: lvl));
       } else if (tagName == 'div' || tagName == 'section' || tagName == 'article') {
-        final classMatch = RegExp(r'''class\s*=\s*["']([^"']*)["']''', caseSensitive: false).firstMatch(attrs);
+        final classMatch = _classAttrRe.firstMatch(attrs);
         final classes = classMatch?.group(1) ?? '';
-        final blkMatch = RegExp(r'iaq-blk-([a-z0-9_-]+)', caseSensitive: false).firstMatch(classes);
+        final blkMatch = _iaqBlkRe.firstMatch(classes);
         if (blkMatch != null) {
           result.add(_HtmlNode(
             kind: _NodeKind.iaqBlock,
@@ -351,8 +389,8 @@ class CourseHtmlRenderer extends StatelessWidget {
 
   /// Finds matching closing tag taking nesting into account.
   (String, int) _findMatchingCloseTag(String src, int start, String tagName) {
-    final openRe = RegExp('<$tagName\\b[^>]*>', caseSensitive: false);
-    final closeRe = RegExp('</$tagName\\s*>', caseSensitive: false);
+    final openRe = _openTagCache.putIfAbsent(tagName, () => RegExp('<$tagName\\b[^>]*>', caseSensitive: false));
+    final closeRe = _closeTagCache.putIfAbsent(tagName, () => RegExp('</$tagName\\s*>', caseSensitive: false));
     int depth = 1;
     int pos = start;
     while (pos < src.length) {
@@ -418,7 +456,7 @@ class CourseHtmlRenderer extends StatelessWidget {
 
   Widget _buildHeroBannerDiv(BuildContext context, String innerHtml) {
     final lines = innerHtml
-        .replaceAll(RegExp(r'<(br|/div|/p|/h[1-6])\b[^>]*>', caseSensitive: false), '\n')
+        .replaceAll(_heroLineBreakRe, '\n')
         .split('\n')
         .map((l) => toPlainText(l))
         .where((l) => l.isNotEmpty)
@@ -488,7 +526,7 @@ class CourseHtmlRenderer extends StatelessWidget {
   }
 
   Widget _buildIaqBlock(BuildContext context, String blockType, String innerHtml) {
-    final titleMatch = RegExp(r'''<(div|p|span|h[3-5])[^>]*class\s*=\s*["'][^"']*iaq-blk-title[^"']*["'][^>]*>([\s\S]*?)</\1>''', caseSensitive: false).firstMatch(innerHtml);
+    final titleMatch = _titleMatchRe.firstMatch(innerHtml);
     final title = titleMatch != null ? toPlainText(titleMatch.group(2) ?? '') : '';
     final bodyHtml = titleMatch != null ? innerHtml.replaceFirst(titleMatch.group(0)!, '').trim() : innerHtml.trim();
 
@@ -654,13 +692,13 @@ class CourseHtmlRenderer extends StatelessWidget {
   }
 
   Widget _buildTable(BuildContext context, String tableHtml, {required bool isFlowchart}) {
-    final rows = RegExp(r'<tr\b[^>]*>([\s\S]*?)</tr>', caseSensitive: false).allMatches(tableHtml).toList();
+    final rows = _trRe.allMatches(tableHtml).toList();
     if (rows.isEmpty) return const SizedBox.shrink();
 
     if (isFlowchart) {
       final steps = <String>[];
       for (final r in rows) {
-        final cells = RegExp(r'<t[hd]\b[^>]*>([\s\S]*?)</t[hd]>', caseSensitive: false).allMatches(r.group(1) ?? '');
+        final cells = _cellRe.allMatches(r.group(1) ?? '');
         for (final c in cells) {
           final txt = toPlainText(c.group(1) ?? '');
           if (txt.isEmpty || txt == '→' || txt == '->' || txt == '↺') continue;
@@ -716,7 +754,7 @@ class CourseHtmlRenderer extends StatelessWidget {
     int maxCols = 0;
     for (final r in rows) {
       final rowInner = r.group(1) ?? '';
-      final cellMatches = RegExp(r'<(th|td)\b[^>]*>([\s\S]*?)</\1>', caseSensitive: false).allMatches(rowInner);
+      final cellMatches = _cellRe.allMatches(rowInner);
       final cells = <_TableCellData>[];
       for (final cm in cellMatches) {
         cells.add(_TableCellData(
@@ -819,7 +857,7 @@ class CourseHtmlRenderer extends StatelessWidget {
           final marker = ordered ? '${idx + 1}.' : '•';
 
           // Separate nested ul/ol if present
-          final nestedUlIdx = liHtml.indexOf(RegExp(r'<(ul|ol)\b', caseSensitive: false));
+          final nestedUlIdx = liHtml.indexOf(_nestedListRe);
           final mainHtml = nestedUlIdx == -1 ? liHtml : liHtml.substring(0, nestedUlIdx);
           final nestedHtml = nestedUlIdx == -1 ? '' : liHtml.substring(nestedUlIdx);
 
@@ -873,7 +911,7 @@ class CourseHtmlRenderer extends StatelessWidget {
     final out = <String>[];
     int pos = 0;
     while (pos < src.length) {
-      final m = RegExp(r'<li\b[^>]*>', caseSensitive: false).firstMatch(src.substring(pos));
+      final m = _liOpenRe.firstMatch(src.substring(pos));
       if (m == null) break;
       final openEnd = pos + m.end;
       final res = _findMatchingCloseTag(src, openEnd, 'li');
@@ -884,9 +922,9 @@ class CourseHtmlRenderer extends StatelessWidget {
   }
 
   Widget _buildFigure(BuildContext context, String htmlFrag) {
-    final imgMatch = RegExp(r'''<img\b[^>]*src\s*=\s*["']([^"']+)["'][^>]*>''', caseSensitive: false).firstMatch(htmlFrag);
+    final imgMatch = _imgSrcRe.firstMatch(htmlFrag);
     final url = imgMatch?.group(1)?.trim() ?? '';
-    final capMatch = RegExp(r'<figcaption\b[^>]*>([\s\S]*?)</figcaption>', caseSensitive: false).firstMatch(htmlFrag);
+    final capMatch = _figCapRe.firstMatch(htmlFrag);
     final caption = capMatch != null ? toPlainText(capMatch.group(1) ?? '') : '';
 
     if (!url.startsWith('http')) return const SizedBox.shrink();
@@ -911,6 +949,7 @@ class CourseHtmlRenderer extends StatelessWidget {
               child: Image.network(
                 url,
                 fit: BoxFit.contain,
+                cacheWidth: 1080,
                 errorBuilder: (_, __, ___) => const Padding(
                   padding: EdgeInsets.all(20),
                   child: Icon(Icons.broken_image_outlined, size: 32, color: Colors.grey),
@@ -1008,14 +1047,14 @@ class CourseHtmlRenderer extends StatelessWidget {
 
   List<InlineSpan> _parseInlineSpans(String html, TextStyle baseStyle, Color linkColor) {
     final spans = <InlineSpan>[];
-    final tokenRe = RegExp(r'<(/?)(strong|b|em|i|u|s|del|mark|code|sub|sup|small|a|br|span)\b([^>]*)>', caseSensitive: false);
+    final tokenRe = _inlineTokenRe;
     int pos = 0;
     final styleStack = <TextStyle>[baseStyle];
     String? activeHref;
 
     void pushText(String raw) {
       if (raw.isEmpty) return;
-      final decoded = decodeEntities(raw.replaceAll(RegExp(r'<[^>]+>'), ''));
+      final decoded = decodeEntities(raw.replaceAll(_anyTagRe, ''));
       if (decoded.isEmpty) return;
       final current = styleStack.last;
       if (activeHref != null && activeHref!.startsWith('http')) {
@@ -1068,7 +1107,7 @@ class CourseHtmlRenderer extends StatelessWidget {
         } else if (tag == 'sub' || tag == 'sup') {
           next = next.copyWith(fontSize: (next.fontSize ?? 14) * 0.78);
         } else if (tag == 'a') {
-          final hm = RegExp(r'''href\s*=\s*["']([^"']+)["']''', caseSensitive: false).firstMatch(attrs);
+          final hm = _hrefAttrRe.firstMatch(attrs);
           activeHref = hm?.group(1);
         }
         styleStack.add(next);

@@ -30,7 +30,7 @@ class _CoursesScreenState extends State<CoursesScreen> with WidgetsBindingObserv
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _fetchCourses(forceRefresh: true);
+    _fetchCourses(forceRefresh: false);
   }
 
   @override
@@ -43,17 +43,27 @@ class _CoursesScreenState extends State<CoursesScreen> with WidgetsBindingObserv
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
-      _fetchCourses(forceRefresh: true);
+      _fetchCourses(forceRefresh: false, silent: true);
     }
   }
 
-  Future<void> _fetchCourses({bool forceRefresh = false}) async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+  Future<void> _fetchCourses({bool forceRefresh = false, bool silent = false}) async {
+    final cached = !forceRefresh ? ApiClient.getCached(ApiEndpoints.courses) : null;
+    if (cached is List<dynamic> && cached.isNotEmpty) {
+      setState(() {
+        _courses = cached;
+        _isLoading = false;
+        _error = null;
+      });
+    } else if (!silent) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
     try {
       final res = await ApiClient.get(ApiEndpoints.courses, forceRefresh: forceRefresh);
+      if (!mounted) return;
       if (res is List<dynamic>) {
         setState(() {
           _courses = res;
@@ -66,10 +76,13 @@ class _CoursesScreenState extends State<CoursesScreen> with WidgetsBindingObserv
         _isLoading = false;
       });
     } catch (e) {
-      setState(() {
-        _error = e.toString();
-        _isLoading = false;
-      });
+      if (!mounted) return;
+      if (_courses.isEmpty) {
+        setState(() {
+          _error = e.toString();
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -305,7 +318,7 @@ class _CoursesScreenState extends State<CoursesScreen> with WidgetsBindingObserv
                 builder: (_) => CourseDetailScreen(courseId: id, title: title),
               ),
             );
-            if (mounted) _fetchCourses(forceRefresh: true);
+            if (mounted) _fetchCourses(forceRefresh: false, silent: true);
           },
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -318,6 +331,7 @@ class _CoursesScreenState extends State<CoursesScreen> with WidgetsBindingObserv
                     child: Image.network(
                       thumbUrl,
                       width: double.infinity,
+                      cacheWidth: 960,
                       fit: BoxFit.cover,
                       errorBuilder: (_, __, ___) => Container(
                         color: AppColors.primarySubtle,
@@ -418,7 +432,7 @@ class _CoursesScreenState extends State<CoursesScreen> with WidgetsBindingObserv
                               builder: (_) => CourseDetailScreen(courseId: id, title: title),
                             ),
                           );
-                          if (mounted) _fetchCourses(forceRefresh: true);
+                          if (mounted) _fetchCourses(forceRefresh: false, silent: true);
                         },
                         icon: Icon(lastTopic > 0 ? Icons.play_arrow_rounded : Icons.menu_book_rounded, size: 17, color: Colors.white),
                         label: Text(
@@ -499,48 +513,64 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     super.dispose();
   }
 
-  Future<void> _fetchDetails() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
-    try {
-      final res = await ApiClient.get(ApiEndpoints.courseDetails(widget.courseId), forceRefresh: true);
-      if (res is Map<String, dynamic>) {
-        final courseMap = res['course'] is Map ? Map<String, dynamic>.from(res['course'] as Map) : null;
-        final currMap = res['curriculum'] is Map ? Map<String, dynamic>.from(res['curriculum'] as Map) : <String, dynamic>{};
-        final desc = (courseMap?['description'] ?? '').toString().trim();
-
-        // Expand first subject by default
-        final sems = (currMap['semesters'] as List<dynamic>? ?? const []).whereType<Map>().toList();
-        final initExpanded = <String>{};
-        if (sems.isNotEmpty) {
-          final firstSubjs = (sems.first['subjects'] as List<dynamic>? ?? const []).whereType<Map>().toList();
-          if (firstSubjs.isNotEmpty) {
-            initExpanded.add('${firstSubjs.first['id'] ?? '0-0'}');
-          }
-        }
-
-        setState(() {
-          _course = courseMap;
-          _access = res['access'] is Map ? Map<String, dynamic>.from(res['access'] as Map) : {};
-          _curriculum = currMap;
-          if (_expandedSubjects.isEmpty) _expandedSubjects.addAll(initExpanded);
-          _activeTab = desc.isNotEmpty ? 0 : 1;
-          _isLoading = false;
-        });
-        return;
-      }
+  Future<void> _fetchDetails({bool forceRefresh = false, bool silent = false}) async {
+    final url = ApiEndpoints.courseDetails(widget.courseId);
+    final cached = !forceRefresh ? ApiClient.getCached(url) : null;
+    if (cached is Map<String, dynamic>) {
+      _applyDetailsResponse(cached);
+    } else if (!silent) {
       setState(() {
-        _error = 'Invalid course response.';
-        _isLoading = false;
-      });
-    } catch (e) {
-      setState(() {
-        _error = e.toString();
-        _isLoading = false;
+        _isLoading = true;
+        _error = null;
       });
     }
+    try {
+      final res = await ApiClient.get(url, forceRefresh: forceRefresh);
+      if (!mounted) return;
+      if (res is Map<String, dynamic>) {
+        _applyDetailsResponse(res);
+        return;
+      }
+      if (_course == null) {
+        setState(() {
+          _error = 'Invalid course response.';
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (!mounted) return;
+      if (_course == null) {
+        setState(() {
+          _error = e.toString();
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  void _applyDetailsResponse(Map<String, dynamic> res) {
+    final courseMap = res['course'] is Map ? Map<String, dynamic>.from(res['course'] as Map) : null;
+    final currMap = res['curriculum'] is Map ? Map<String, dynamic>.from(res['curriculum'] as Map) : <String, dynamic>{};
+    final desc = (courseMap?['description'] ?? '').toString().trim();
+
+    // Expand first subject by default
+    final sems = (currMap['semesters'] as List<dynamic>? ?? const []).whereType<Map>().toList();
+    final initExpanded = <String>{};
+    if (sems.isNotEmpty) {
+      final firstSubjs = (sems.first['subjects'] as List<dynamic>? ?? const []).whereType<Map>().toList();
+      if (firstSubjs.isNotEmpty) {
+        initExpanded.add('${firstSubjs.first['id'] ?? '0-0'}');
+      }
+    }
+
+    setState(() {
+      _course = courseMap;
+      _access = res['access'] is Map ? Map<String, dynamic>.from(res['access'] as Map) : {};
+      _curriculum = currMap;
+      if (_expandedSubjects.isEmpty) _expandedSubjects.addAll(initExpanded);
+      if (_isLoading) _activeTab = desc.isNotEmpty ? 0 : 1;
+      _isLoading = false;
+    });
   }
 
   List<_ChapterRef> _buildOrderedChapters(List<Map<String, dynamic>> semesters) {
@@ -587,7 +617,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
         ),
       ),
     );
-    if (mounted) _fetchDetails();
+    if (mounted) _fetchDetails(forceRefresh: false, silent: true);
   }
 
   @override
@@ -630,7 +660,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     );
 
     return RefreshIndicator(
-      onRefresh: _fetchDetails,
+      onRefresh: () => _fetchDetails(forceRefresh: true),
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
@@ -723,6 +753,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                 child: Image.network(
                   thumbUrl,
                   width: double.infinity,
+                  cacheWidth: 960,
                   fit: BoxFit.cover,
                   errorBuilder: (_, __, ___) => const SizedBox.shrink(),
                 ),
@@ -1290,7 +1321,7 @@ class CourseTopicReaderScreen extends StatefulWidget {
 
 class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
   final ScrollController _scrollController = ScrollController();
-  double _readProgress = 0.03;
+  final ValueNotifier<double> _readProgress = ValueNotifier<double>(0.03);
 
   bool _isLoading = true;
   bool _togglingComplete = false;
@@ -1300,6 +1331,9 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
   String _accessReason = '';
   String _selectedLang = 'en';
   Map<String, dynamic> _topic = {};
+
+  String _cachedTocKey = '';
+  List<CourseTocItem> _cachedToc = const [];
 
   @override
   void initState() {
@@ -1312,6 +1346,7 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
   void dispose() {
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    _readProgress.dispose();
     super.dispose();
   }
 
@@ -1319,39 +1354,67 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
     if (!_scrollController.hasClients) return;
     final max = _scrollController.position.maxScrollExtent;
     final next = max <= 0 ? 1.0 : (_scrollController.offset / max).clamp(0.03, 1.0);
-    if ((next - _readProgress).abs() > 0.01) {
-      setState(() => _readProgress = next);
+    if ((next - _readProgress.value).abs() > 0.008) {
+      _readProgress.value = next; // Updates ONLY the thin progress bar (zero full-page rebuilds!)
     }
   }
 
-  Future<void> _fetchTopic() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-      _readProgress = 0.03;
-    });
+  Future<void> _fetchTopic({bool forceRefresh = false}) async {
+    final url = ApiEndpoints.courseTopic(widget.topicId);
+    final cached = !forceRefresh ? ApiClient.getCached(url) : null;
+    if (cached is Map<String, dynamic>) {
+      _applyTopicResponse(cached);
+    } else {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+        _readProgress.value = 0.03;
+      });
+    }
     try {
-      final res = await ApiClient.get(ApiEndpoints.courseTopic(widget.topicId), forceRefresh: true);
+      final res = await ApiClient.get(url, forceRefresh: forceRefresh);
+      if (!mounted) return;
       if (res is Map<String, dynamic>) {
-        final denied = SafeParse.toBool(res['access_denied']);
-        final access = res['access'] is Map ? Map<String, dynamic>.from(res['access'] as Map) : {};
-        setState(() {
-          _accessDenied = denied;
-          _accessReason = (access['reason'] ?? 'Membership required to view this chapter.').toString();
-          _topic = res['topic'] is Map ? Map<String, dynamic>.from(res['topic'] as Map) : {};
-          _isLoading = false;
-        });
+        _applyTopicResponse(res);
+        _prefetchNextChapter();
         return;
       }
-      setState(() {
-        _error = 'Could not load chapter.';
-        _isLoading = false;
-      });
+      if (_topic.isEmpty) {
+        setState(() {
+          _error = 'Could not load chapter.';
+          _isLoading = false;
+        });
+      }
     } catch (e) {
-      setState(() {
-        _error = e.toString();
-        _isLoading = false;
-      });
+      if (!mounted) return;
+      if (_topic.isEmpty) {
+        setState(() {
+          _error = e.toString();
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  void _applyTopicResponse(Map<String, dynamic> res) {
+    final denied = SafeParse.toBool(res['access_denied']);
+    final access = res['access'] is Map ? Map<String, dynamic>.from(res['access'] as Map) : {};
+    setState(() {
+      _accessDenied = denied;
+      _accessReason = (access['reason'] ?? 'Membership required to view this chapter.').toString();
+      _topic = res['topic'] is Map ? Map<String, dynamic>.from(res['topic'] as Map) : {};
+      _cachedTocKey = '';
+      _isLoading = false;
+    });
+  }
+
+  void _prefetchNextChapter() {
+    final curIdx = widget.orderedChapters.indexWhere((c) => c.id == widget.topicId);
+    if (curIdx >= 0 && curIdx < widget.orderedChapters.length - 1) {
+      final nextCh = widget.orderedChapters[curIdx + 1];
+      if (!nextCh.isLocked && ApiClient.getCached(ApiEndpoints.courseTopic(nextCh.id)) == null) {
+        ApiClient.get(ApiEndpoints.courseTopic(nextCh.id)).catchError((_) => null);
+      }
     }
   }
 
@@ -1418,11 +1481,14 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
         title: Text(displayTitle, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(3.5),
-          child: LinearProgressIndicator(
-            value: _readProgress,
-            minHeight: 3.5,
-            backgroundColor: AppColors.primary.withOpacity(0.14),
-            valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+          child: ValueListenableBuilder<double>(
+            valueListenable: _readProgress,
+            builder: (_, val, __) => LinearProgressIndicator(
+              value: val,
+              minHeight: 3.5,
+              backgroundColor: AppColors.primary.withOpacity(0.14),
+              valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+            ),
           ),
         ),
       ),
@@ -1535,9 +1601,14 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
         .toList();
     final quizzes = (_topic['quizzes'] as List<dynamic>? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
 
-    final tocItems = notesHtml.isNotEmpty
-        ? CourseHtmlRenderer.extractToc(notesHtml, chapterNumber: widget.chapterNumber, chapterTitle: cleanTitle)
-        : const <CourseTocItem>[];
+    final tocCacheKey = '${_selectedLang}_${notesHtml.hashCode}';
+    if (_cachedTocKey != tocCacheKey) {
+      _cachedTocKey = tocCacheKey;
+      _cachedToc = notesHtml.isNotEmpty
+          ? CourseHtmlRenderer.extractToc(notesHtml, chapterNumber: widget.chapterNumber, chapterTitle: cleanTitle)
+          : const <CourseTocItem>[];
+    }
+    final tocItems = _cachedToc;
 
     final isDark = AppColors.isDark(context);
     final isStudy = AppColors.isStudy(context);
@@ -1686,12 +1757,14 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
 
         // Full Rich Digital Textbook Content
         if (notesHtml.isNotEmpty)
-          CourseHtmlRenderer(
-            html: notesHtml,
-            chapterNumber: widget.chapterNumber,
-            chapterTitle: cleanTitle,
-            autoNumberHeadings: true,
-            baseFontSize: 14.8,
+          RepaintBoundary(
+            child: CourseHtmlRenderer(
+              html: notesHtml,
+              chapterNumber: widget.chapterNumber,
+              chapterTitle: cleanTitle,
+              autoNumberHeadings: true,
+              baseFontSize: 14.8,
+            ),
           )
         else if (notesPlain.isNotEmpty)
           Container(

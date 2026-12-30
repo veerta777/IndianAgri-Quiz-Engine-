@@ -58,16 +58,46 @@ class ApiClient {
     return uri.replace(queryParameters: updatedParams).toString();
   }
 
-  /// Automatic TTL determination for cacheable endpoints.
-  /// Catalog, dashboard, mock, PYQ, and version endpoints stay live (null TTL)
-  /// so website updates and APK releases reflect immediately; in-memory copies
-  /// are kept solely for offline fallback on network failure.
+  /// Instant read of any in-memory cached response (used for stale-while-revalidate UIs).
+  static dynamic getCached(String url, {bool allowExpired = true}) {
+    final item = _cache[url];
+    if (item == null) return null;
+    if (!allowExpired && item.isExpired) return null;
+    return item.data;
+  }
+
+  /// Automatic TTL determination for cacheable catalog & course endpoints.
+  /// Auth, quiz submit, dashboard summary, and app version remain strictly live (null TTL).
   static Duration? _defaultTtlForUrl(String url) {
+    final lower = url.toLowerCase();
+    if (lower.contains('/auth/') ||
+        lower.contains('/submit') ||
+        lower.contains('/start') ||
+        lower.contains('/version') ||
+        lower.contains('dashboard/summary') ||
+        lower.contains('/subscriptions') ||
+        lower.contains('/payments')) {
+      return null;
+    }
+    if (lower.contains('/courses/topics/')) {
+      return const Duration(minutes: 3);
+    }
+    if (lower.contains('/courses')) {
+      return const Duration(seconds: 90);
+    }
+    if (lower.contains('practice-sets') ||
+        lower.contains('mock-tests') ||
+        lower.contains('/pyq') ||
+        lower.contains('/examinations') ||
+        lower.contains('/categories') ||
+        lower.contains('/subjects')) {
+      return const Duration(seconds: 60);
+    }
     return null;
   }
 
   /// Build request headers with Bearer token authentication and device telemetry.
-  static Future<Map<String, String>> _getHeaders({bool isJson = true}) async {
+  static Future<Map<String, String>> _getHeaders({bool isJson = true, bool noCache = true}) async {
     final installId = await SecureStorage.getOrCreateInstallId();
     const appVer = AppUpdateService.currentAppVersion;
     final headers = <String, String>{
@@ -76,9 +106,11 @@ class ApiClient {
       'X-IAQ-Install-Id': installId,
       'X-IAQ-App-Version': appVer,
       'X-IAQ-Platform': Platform.isIOS ? 'ios' : 'android',
-      'Cache-Control': 'no-cache, no-store, must-revalidate',
-      'Pragma': 'no-cache',
     };
+    if (noCache) {
+      headers['Cache-Control'] = 'no-cache, no-store, must-revalidate';
+      headers['Pragma'] = 'no-cache';
+    }
     if (isJson) {
       headers['Content-Type'] = 'application/json; charset=UTF-8';
     }
@@ -129,7 +161,7 @@ class ApiClient {
         : url;
 
     try {
-      final headers = await _getHeaders();
+      final headers = await _getHeaders(noCache: effectiveTtl == null);
       final response = await _httpClient
           .get(Uri.parse(requestUrl), headers: headers)
           .timeout(timeoutDuration);
@@ -192,6 +224,9 @@ class ApiClient {
       // Invalidate relevant cache on mutations
       if (url.contains('/submit') || url.contains('/save-answer')) {
         clearCache(prefix: 'dashboard/summary');
+      }
+      if (url.contains('/courses/topics/') && url.contains('/complete')) {
+        clearCache(prefix: '/courses');
       }
 
       return _processResponse(response);
