@@ -8,6 +8,7 @@ import '../../../core/utils/safe_parse.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../quiz_cbt/screens/quiz_instructions_screen.dart';
 import '../../subscriptions/screens/subscription_plans_screen.dart';
+import '../widgets/course_chapter_webview.dart';
 import '../widgets/course_html_renderer.dart';
 
 /// Live Course Catalog screen synced directly with WordPress IAQ Courses.
@@ -1600,6 +1601,42 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
         .where((d) => (d['url'] ?? '').startsWith('http'))
         .toList();
     final quizzes = (_topic['quizzes'] as List<dynamic>? ?? const []).whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+
+    // Use the hybrid WebView powered by the exact plugin stylesheet (`courses-frontend.css`)
+    // for 100% pixel-identical website rendering of all textbook blocks, tables, flowcharts,
+    // inline styles, diagrams, and Study/Light/Dark modes.
+    if (notesHtml.isNotEmpty) {
+      return CourseChapterWebView(
+        notesHtml: notesHtml,
+        chapterTitle: cleanTitle,
+        chapterNumber: widget.chapterNumber,
+        subjectTitle: widget.subjectTitle,
+        estimatedMinutes: SafeParse.toInt(_topic['estimated_minutes']),
+        selectedLang: _selectedLang,
+        hasHindi: hasHindi,
+        videoUrl: videoUrl,
+        pdfUrl: pdfUrl,
+        fallbackExamPoints: summary,
+        diagrams: diagrams,
+        quizzes: quizzes,
+        onScrollProgress: (val) {
+          if ((val - _readProgress.value).abs() > 0.008) {
+            _readProgress.value = val;
+          }
+        },
+        onSwitchLang: (code) {
+          if (_selectedLang != code) {
+            setState(() {
+              _selectedLang = code;
+              _readProgress.value = 0.03;
+            });
+          }
+        },
+        onStartQuiz: (qId) {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => QuizInstructionsScreen(quizId: qId)));
+        },
+      );
+    }
 
     final tocCacheKey = '${_selectedLang}_${notesHtml.hashCode}';
     if (_cachedTocKey != tocCacheKey) {
