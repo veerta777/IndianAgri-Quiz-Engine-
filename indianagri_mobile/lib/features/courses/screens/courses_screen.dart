@@ -1466,6 +1466,247 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
     }
   }
 
+  void _showChapterSwitcherSheet() {
+    final chapters = widget.orderedChapters;
+    if (chapters.isEmpty) return;
+
+    final completedCount = chapters.where((c) => c.id == widget.topicId ? SafeParse.toBool(_topic['is_completed']) : c.isCompleted).length;
+    final totalCount = chapters.length;
+    String searchQuery = '';
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            final isDark = AppColors.isDark(ctx);
+            final q = searchQuery.trim().toLowerCase();
+
+            // Group chapters by subject preserving exact order
+            final grouped = <String, List<_ChapterRef>>{};
+            for (final ch in chapters) {
+              final subj = ch.subjectTitle.trim().isEmpty ? 'Chapters' : ch.subjectTitle.trim();
+              final match = q.isEmpty ||
+                  ch.title.toLowerCase().contains(q) ||
+                  subj.toLowerCase().contains(q) ||
+                  '${ch.number}'.contains(q);
+              if (match) {
+                grouped.putIfAbsent(subj, () => <_ChapterRef>[]).add(ch);
+              }
+            }
+
+            final rows = <Widget>[];
+            grouped.forEach((subj, list) {
+              rows.add(Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+                child: Text(
+                  subj.toUpperCase(),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.55,
+                    color: isDark ? const Color(0xFF4ADE80) : AppColors.primaryDark,
+                  ),
+                ),
+              ));
+              for (final ch in list) {
+                final isCurrent = ch.id == widget.topicId;
+                final isDone = isCurrent ? SafeParse.toBool(_topic['is_completed']) : ch.isCompleted;
+                rows.add(Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: isCurrent
+                        ? (isDark ? const Color(0xFF132A22) : const Color(0xFFECFDF5))
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(11),
+                    border: isCurrent
+                        ? Border.all(color: AppColors.primary.withOpacity(0.55), width: 1.1)
+                        : null,
+                  ),
+                  child: ListTile(
+                    dense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                    leading: Container(
+                      width: 28,
+                      height: 28,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: isCurrent
+                            ? AppColors.primary
+                            : (isDone
+                                ? AppColors.correctGreen.withOpacity(0.14)
+                                : (ch.isLocked ? AppColors.warningAmberBg : AppColors.canvasOf(ctx))),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: isCurrent
+                              ? AppColors.primary
+                              : (isDone ? AppColors.correctGreen : AppColors.borderOf(ctx)),
+                        ),
+                      ),
+                      child: isDone && !isCurrent
+                          ? const Icon(Icons.check_rounded, size: 16, color: AppColors.correctGreen)
+                          : Text(
+                              ch.number.toString().padLeft(2, '0'),
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: isCurrent ? Colors.white : AppColors.textSecondaryOf(ctx),
+                              ),
+                            ),
+                    ),
+                    title: Text(
+                      ch.title,
+                      style: TextStyle(
+                        fontSize: 13.2,
+                        fontWeight: isCurrent ? FontWeight.w800 : FontWeight.w600,
+                        color: isCurrent
+                            ? (isDark ? const Color(0xFF86EFAC) : AppColors.primaryDark)
+                            : AppColors.textPrimaryOf(ctx),
+                        height: 1.3,
+                      ),
+                    ),
+                    trailing: isCurrent
+                        ? Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                            decoration: BoxDecoration(
+                              color: AppColors.primary,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Text(
+                              'Reading',
+                              style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+                            ),
+                          )
+                        : Icon(
+                            ch.isLocked ? Icons.lock_outline_rounded : Icons.chevron_right_rounded,
+                            size: 18,
+                            color: ch.isLocked ? AppColors.warningAmber : AppColors.textSecondaryOf(ctx),
+                          ),
+                    onTap: () {
+                      Navigator.pop(sheetCtx);
+                      if (!isCurrent) {
+                        _navigateToSibling(ch);
+                      }
+                    },
+                  ),
+                ));
+              }
+            });
+
+            return DraggableScrollableSheet(
+              initialChildSize: 0.72,
+              minChildSize: 0.45,
+              maxChildSize: 0.92,
+              expand: false,
+              builder: (_, scrollCtrl) {
+                return Container(
+                  decoration: BoxDecoration(
+                    color: AppColors.surfaceOf(ctx),
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.22),
+                        blurRadius: 18,
+                        offset: const Offset(0, -4),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 10),
+                      Container(
+                        width: 42,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.borderOf(ctx),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 10, 8),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.menu_book_rounded, size: 19, color: AppColors.primary),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'All Chapters',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.textPrimaryOf(ctx),
+                                    ),
+                                  ),
+                                  Text(
+                                    '$completedCount / $totalCount completed',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textSecondaryOf(ctx),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () => Navigator.pop(sheetCtx),
+                              icon: const Icon(Icons.close_rounded, size: 22),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: AppColors.canvasOf(ctx),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.borderOf(ctx)),
+                          ),
+                          child: TextField(
+                            onChanged: (v) => setSheetState(() => searchQuery = v),
+                            decoration: InputDecoration(
+                              hintText: 'Search chapter or subject...',
+                              hintStyle: const TextStyle(fontSize: 12.8),
+                              prefixIcon: const Icon(Icons.search_rounded, size: 18, color: AppColors.primary),
+                              border: InputBorder.none,
+                              isDense: true,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Divider(height: 1, color: AppColors.borderOf(ctx)),
+                      Expanded(
+                        child: rows.isEmpty
+                            ? Center(
+                                child: Text(
+                                  'No matching chapters found.',
+                                  style: TextStyle(fontSize: 13, color: AppColors.textSecondaryOf(ctx)),
+                                ),
+                              )
+                            : ListView(
+                                controller: scrollCtrl,
+                                padding: const EdgeInsets.only(bottom: 24),
+                                children: rows,
+                              ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cleanTitle = CourseHtmlRenderer.stripHeadingPrefix((_topic['title'] ?? widget.title).toString());
@@ -1480,6 +1721,14 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
       backgroundColor: AppColors.canvasOf(context),
       appBar: AppBar(
         title: Text(displayTitle, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+        actions: [
+          if (widget.orderedChapters.isNotEmpty)
+            IconButton(
+              tooltip: 'All Chapters',
+              onPressed: _showChapterSwitcherSheet,
+              icon: const Icon(Icons.format_list_bulleted_rounded, size: 22),
+            ),
+        ],
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(3.5),
           child: ValueListenableBuilder<double>(
