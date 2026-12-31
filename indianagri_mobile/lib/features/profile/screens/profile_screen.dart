@@ -566,7 +566,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
                     ),
-                    Divider(height: 1, color: borderColor, indent: 16, endIndent: 16),
+                    Divider(height: 1, color: isDark ? borderClr : _dividerColor),
                     InkWell(
                       onTap: () => Navigator.push(
                         context,
