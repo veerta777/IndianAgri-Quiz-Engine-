@@ -37,6 +37,7 @@ $streak_qualifying         = isset( $settings['streak_qualifying_activity'] ) ? 
 
 // Mobile Application Updates & Version Control
 $app_latest_version        = isset( $settings['app_latest_version'] ) ? $settings['app_latest_version'] : get_option( 'iaq_app_latest_version', '1.2.0' );
+$whatsapp_support_number   = isset( $settings['whatsapp_support_number'] ) ? $settings['whatsapp_support_number'] : get_option( 'iaq_whatsapp_support_number', '' );
 $app_min_version           = isset( $settings['app_min_version'] ) ? $settings['app_min_version'] : get_option( 'iaq_app_min_version', '1.0.0' );
 $app_force_update          = isset( $settings['app_force_update'] ) ? (int) $settings['app_force_update'] : (int) get_option( 'iaq_app_force_update', 0 );
 $app_update_title          = isset( $settings['app_update_title'] ) ? $settings['app_update_title'] : get_option( 'iaq_app_update_title', __( 'IndianAgriExam v1.2.0 Update Available!', 'indianagri-quiz-engine' ) );
@@ -314,6 +315,12 @@ $wc_razorpay_detected      = is_array( $wc_razorpay_settings ) && ! empty( $wc_r
 				<div class="iaq-form-group" style="margin-top:16px;">
 					<label for="iaq-app-update-title"><strong><?php esc_html_e( 'Update Headline / Title', 'indianagri-quiz-engine' ); ?></strong></label>
 					<input type="text" name="app_update_title" id="iaq-app-update-title" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $app_update_title ); ?>" placeholder="Exciting New Update Available!">
+				</div>
+
+				<div class="iaq-form-group" style="margin-top:16px;">
+					<label for="iaq-whatsapp-support"><strong><?php esc_html_e( 'Official WhatsApp Support Number', 'indianagri-quiz-engine' ); ?></strong></label>
+					<input type="text" name="whatsapp_support_number" id="iaq-whatsapp-support" class="iaq-input iaq-full-width" value="<?php echo esc_attr( $whatsapp_support_number ); ?>" placeholder="919876543210">
+					<span class="iaq-card-help"><?php esc_html_e( 'Include country code without + or spaces (e.g., 919876543210). Leave blank to hide the "Chat on WhatsApp" button in the mobile app.', 'indianagri-quiz-engine' ); ?></span>
 				</div>
 
 				<div class="iaq-form-group" style="margin-top:16px;">

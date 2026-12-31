@@ -24,6 +24,33 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   static const Color _creamCanvas = Color(0xFFFAF9F0);
   static const Color _cardBorder = Color(0xFFE7EAE0);
+  String _whatsappNumber = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSupportInfo();
+  }
+
+  Future<void> _loadSupportInfo() async {
+    final info = await AppUpdateService.checkForUpdate(forceRefresh: false);
+    if (mounted && info != null && info.whatsappSupportNumber.isNotEmpty) {
+      setState(() => _whatsappNumber = info.whatsappSupportNumber);
+    }
+  }
+
+  Future<void> _openWhatsAppSupport(AuthProvider auth) async {
+    if (_whatsappNumber.isEmpty) return;
+    final user = auth.user;
+    final name = (user?['display_name'] ?? user?['username'] ?? 'Student').toString().trim();
+    final email = (user?['email'] ?? '').toString().trim();
+    final uid = (user?['id'] ?? '').toString().trim();
+    final msg = 'Hi IndianAgriExam Team! I am $name${uid.isNotEmpty ? ' (ID: #$uid)' : ''}${email.isNotEmpty ? ', email: $email' : ''}. I need help with ';
+    final uri = Uri.parse('https://wa.me/$_whatsappNumber?text=${Uri.encodeComponent(msg)}');
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
   static const Color _dividerColor = Color(0xFFECEFE6);
   static const Color _forestGreen = Color(0xFF08783F);
   static const Color _forestGreenDark = Color(0xFF055A2E);
@@ -593,6 +620,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
                     ),
+                    if (_whatsappNumber.isNotEmpty) ...[
+                      Divider(height: 1, color: isDark ? borderClr : _dividerColor),
+                      InkWell(
+                        onTap: () => _openWhatsAppSupport(auth),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.support_agent_rounded, color: Color(0xFF16A34A), size: 21),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Text(
+                                  'Chat on WhatsApp',
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                    color: isDark ? const Color(0xFF4ADE80) : const Color(0xFF15803D),
+                                  ),
+                                ),
+                              ),
+                              Icon(Icons.open_in_new_rounded, color: textSecondary, size: 18),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

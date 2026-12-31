@@ -559,6 +559,7 @@ class IAQ_Admin {
 				'streak_qualifying_activity'     => ! empty( $_POST['streak_qualifying_activity'] ) ? sanitize_key( $_POST['streak_qualifying_activity'] ) : 'quiz_completed',
 				// Mobile Application Update & Version Settings
 				'app_latest_version'             => ! empty( $_POST['app_latest_version'] ) ? sanitize_text_field( wp_unslash( $_POST['app_latest_version'] ) ) : '1.1.0',
+			'whatsapp_support_number'        => isset( $_POST['whatsapp_support_number'] ) ? preg_replace( '/[^0-9]/', '', wp_unslash( $_POST['whatsapp_support_number'] ) ) : '',
 				'app_min_version'                => ! empty( $_POST['app_min_version'] ) ? sanitize_text_field( wp_unslash( $_POST['app_min_version'] ) ) : '1.0.0',
 				'app_force_update'               => ! empty( $_POST['app_force_update'] ) ? 1 : 0,
 				'app_update_title'               => ! empty( $_POST['app_update_title'] ) ? sanitize_text_field( wp_unslash( $_POST['app_update_title'] ) ) : __( 'Exciting New Update Available!', 'indianagri-quiz-engine' ),
@@ -590,6 +591,7 @@ class IAQ_Admin {
 			update_option( 'iaq_enable_study_streaks', $settings['enable_study_streaks'] );
 			// Update individual options for fast REST query
 			update_option( 'iaq_app_latest_version', $settings['app_latest_version'] );
+		update_option( 'iaq_whatsapp_support_number', $settings['whatsapp_support_number'] );
 			update_option( 'iaq_app_min_version', $settings['app_min_version'] );
 			update_option( 'iaq_app_force_update', $settings['app_force_update'] );
 			update_option( 'iaq_app_update_title', $settings['app_update_title'] );
