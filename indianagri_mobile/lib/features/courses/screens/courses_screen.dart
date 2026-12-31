@@ -500,7 +500,23 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   bool _expandAll = false;
   String _chapterSearch = '';
   final TextEditingController _searchCtrl = TextEditingController();
+  final GlobalKey _syllabusTabKey = GlobalKey();
   final Set<String> _expandedSubjects = {};
+
+  void _jumpToSyllabus() {
+    setState(() => _activeTab = 1);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _syllabusTabKey.currentContext;
+      if (ctx != null) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: const Duration(milliseconds: 380),
+          curve: Curves.easeOutCubic,
+          alignment: 0.04,
+        );
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -690,6 +706,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
 
           // Pill Tabs: Course Info | Course Content
           Container(
+            key: _syllabusTabKey,
             margin: const EdgeInsets.only(bottom: 14),
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
@@ -834,7 +851,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                     ),
                     const SizedBox(width: 8),
                     OutlinedButton(
-                      onPressed: () => setState(() => _activeTab = 1),
+                      onPressed: _jumpToSyllabus,
                       style: OutlinedButton.styleFrom(
                         side: const BorderSide(color: Colors.white54),
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
