@@ -24,6 +24,7 @@ class CourseChapterWebView extends StatefulWidget {
   final String fallbackExamPoints;
   final List<Map<String, String>> diagrams;
   final List<Map<String, dynamic>> quizzes;
+  final double fontScale;
   final ValueChanged<double>? onScrollProgress;
   final ValueChanged<int>? onStartQuiz;
   final ValueChanged<String>? onSwitchLang;
@@ -42,6 +43,7 @@ class CourseChapterWebView extends StatefulWidget {
     this.fallbackExamPoints = '',
     this.diagrams = const [],
     this.quizzes = const [],
+    this.fontScale = 1.0,
     this.onScrollProgress,
     this.onStartQuiz,
     this.onSwitchLang,
@@ -56,7 +58,9 @@ class _CourseChapterWebViewState extends State<CourseChapterWebView> {
 
   WebViewController? _controller;
   bool _ready = false;
-  String _lastHtmlSignature = '';
+  String _lastContentSignature = '';
+  String _lastMode = '';
+  double _lastFontScale = 1.0;
 
   @override
   void initState() {
@@ -68,9 +72,14 @@ class _CourseChapterWebViewState extends State<CourseChapterWebView> {
   void didUpdateWidget(covariant CourseChapterWebView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_controller == null) return;
-    final sig = _computeSignature(context);
-    if (sig != _lastHtmlSignature) {
+    final contentSig = _computeContentSignature();
+    final mode = _displayModeOf(context);
+    if (contentSig != _lastContentSignature) {
       _loadCurrentHtml();
+    } else if (mode != _lastMode || (widget.fontScale - _lastFontScale).abs() > 0.001) {
+      _lastMode = mode;
+      _lastFontScale = widget.fontScale;
+      _applyLiveDisplay(mode, widget.fontScale);
     }
   }
 
@@ -80,8 +89,14 @@ class _CourseChapterWebViewState extends State<CourseChapterWebView> {
     return 'light';
   }
 
-  String _computeSignature(BuildContext ctx) {
-    return '${_displayModeOf(ctx)}|${widget.selectedLang}|${widget.chapterNumber}|${widget.chapterTitle}|${widget.notesHtml.hashCode}|${widget.quizzes.length}|${widget.diagrams.length}';
+  String _computeContentSignature() {
+    return '${widget.selectedLang}|${widget.chapterNumber}|${widget.chapterTitle}|${widget.notesHtml.hashCode}|${widget.quizzes.length}|${widget.diagrams.length}';
+  }
+
+  void _applyLiveDisplay(String mode, double scale) {
+    if (_controller == null) return;
+    final fontPx = (15.0 * scale.clamp(0.85, 1.35)).toStringAsFixed(1);
+    _controller!.runJavaScript("window.__iaqApplyDisplay && window.__iaqApplyDisplay('$mode', $fontPx);");
   }
 
   Future<String> _getPluginCss() async {
@@ -166,7 +181,9 @@ class _CourseChapterWebViewState extends State<CourseChapterWebView> {
     if (!mounted) return;
 
     final mode = _displayModeOf(context);
-    _lastHtmlSignature = _computeSignature(context);
+    _lastContentSignature = _computeContentSignature();
+    _lastMode = mode;
+    _lastFontScale = widget.fontScale;
     final doc = _buildDocumentHtml(css: css, mode: mode);
     await _controller!.loadHtmlString(doc, baseUrl: 'https://www.indianagriexam.com/');
   }
@@ -411,10 +428,58 @@ html, body {
 .iaq-mob-media-btn.is-video { background: #dc2626; }
 .iaq-mob-media-btn.is-pdf { background: #08783f; }
 .iaq-crs-notes-body {
-  font-size: 15px !important;
+  font-size: ${(15.0 * widget.fontScale.clamp(0.85, 1.35)).toStringAsFixed(1)}px !important;
   line-height: 1.68 !important;
   word-wrap: break-word;
 }
+/* Live display mode overrides for instant zero-reload switching */
+html[data-iaq-display-mode="light"], html[data-iaq-display-mode="light"] body {
+  background: #f8fafc !important;
+  color: #1e293b !important;
+}
+html[data-iaq-display-mode="light"] .iaq-mob-ch-header,
+html[data-iaq-display-mode="light"] .iaq-mob-lang-wrap,
+html[data-iaq-display-mode="light"] .iaq-mob-toc,
+html[data-iaq-display-mode="light"] .iaq-mob-quiz-row {
+  background: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  color: #1e293b !important;
+}
+html[data-iaq-display-mode="light"] .iaq-mob-ch-title { color: #0f172a !important; }
+html[data-iaq-display-mode="study"], html[data-iaq-display-mode="study"] body {
+  background: #f7f3e8 !important;
+  color: #1e293b !important;
+}
+html[data-iaq-display-mode="study"] .iaq-mob-ch-header,
+html[data-iaq-display-mode="study"] .iaq-mob-lang-wrap,
+html[data-iaq-display-mode="study"] .iaq-mob-toc,
+html[data-iaq-display-mode="study"] .iaq-mob-quiz-row {
+  background: #fffcf4 !important;
+  border-color: #e6dec8 !important;
+  color: #1e293b !important;
+}
+html[data-iaq-display-mode="study"] .iaq-mob-ch-title { color: #0b5e34 !important; }
+html[data-iaq-display-mode="dark"], html[data-iaq-display-mode="dark"] body {
+  background: #0f172a !important;
+  color: #e2e8f0 !important;
+}
+html[data-iaq-display-mode="dark"] .iaq-mob-ch-header,
+html[data-iaq-display-mode="dark"] .iaq-mob-lang-wrap,
+html[data-iaq-display-mode="dark"] .iaq-mob-toc,
+html[data-iaq-display-mode="dark"] .iaq-mob-quiz-row {
+  background: #1e293b !important;
+  border-color: rgba(255,255,255,0.12) !important;
+  color: #e2e8f0 !important;
+}
+html[data-iaq-display-mode="dark"] .iaq-mob-ch-title { color: #f8fafc !important; }
+html[data-iaq-display-mode="dark"] .iaq-mob-lang-btn,
+html[data-iaq-display-mode="dark"] .iaq-mob-toc-toggle,
+html[data-iaq-display-mode="dark"] .iaq-mob-quiz-title { color: #e2e8f0 !important; }
+html[data-iaq-display-mode="dark"] .iaq-mob-quiz-card {
+  background: #132a22 !important;
+  border-color: #166534 !important;
+}
+html[data-iaq-display-mode="dark"] .iaq-mob-quiz-head { color: #86efac !important; }
 .iaq-crs-notes-body table {
   display: block;
   max-width: 100%;
@@ -644,6 +709,17 @@ html, body {
     if (lbClose) lbClose.onclick = function() { lb.classList.remove('is-open'); };
     if (lb) lb.onclick = function(ev) { if (ev.target === lb) lb.classList.remove('is-open'); };
   }
+
+  // Live mode + font-size switcher (zero reload, preserves scroll position)
+  window.__iaqApplyDisplay = function(mode, fontPx) {
+    if (mode) {
+      document.documentElement.setAttribute('data-iaq-display-mode', mode);
+    }
+    var notes = document.getElementById('iaq-mob-notes-body');
+    if (notes && fontPx) {
+      notes.style.setProperty('font-size', fontPx + 'px', 'important');
+    }
+  };
 
   // Smooth scroll progress reporter back to Flutter AppBar
   var ticking = false;

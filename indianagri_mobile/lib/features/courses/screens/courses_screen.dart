@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/api/api_client.dart';
 import '../../../core/api/api_endpoints.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_styles.dart';
+import '../../../core/theme/display_mode_provider.dart';
 import '../../../core/utils/safe_parse.dart';
 import '../../../core/widgets/state_views.dart';
 import '../../quiz_cbt/screens/quiz_instructions_screen.dart';
@@ -1348,6 +1350,7 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
   bool _accessDenied = false;
   String _accessReason = '';
   String _selectedLang = 'en';
+  double _fontScale = 1.0;
   Map<String, dynamic> _topic = {};
 
   String _cachedTocKey = '';
@@ -1481,6 +1484,215 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
     if (await canLaunchUrl(uri)) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     }
+  }
+
+  void _showDisplaySettingsSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) {
+        return StatefulBuilder(
+          builder: (sCtx, setSheetState) => Consumer<DisplayModeProvider>(
+          builder: (ctx, displayProvider, _) {
+            final currentMode = displayProvider.mode;
+            final pctLabel = '${(_fontScale * 100).round()}%';
+
+            Widget modeCard(AppDisplayMode mode, String label, String sub, IconData icon, Color swatchBg, Color swatchBorder) {
+              final active = currentMode == mode;
+              return Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => displayProvider.setMode(mode),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+                    decoration: BoxDecoration(
+                      color: swatchBg,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: active ? AppColors.primary : swatchBorder,
+                        width: active ? 2.2 : 1.0,
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          icon,
+                          size: 22,
+                          color: mode == AppDisplayMode.dark ? const Color(0xFF86EFAC) : const Color(0xFF065F31),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: mode == AppDisplayMode.dark ? Colors.white : const Color(0xFF0F172A),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          sub,
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            color: mode == AppDisplayMode.dark ? const Color(0xFFCBD5E1) : const Color(0xFF64748B),
+                          ),
+                        ),
+                        if (active) ...[
+                          const SizedBox(height: 5),
+                          const Icon(Icons.check_circle_rounded, size: 15, color: AppColors.primary),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceOf(ctx),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.22),
+                    blurRadius: 18,
+                    offset: const Offset(0, -4),
+                  ),
+                ],
+              ),
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 42,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.borderOf(ctx),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Text(
+                          'Reading Display',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimaryOf(ctx),
+                          ),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          onPressed: () => Navigator.pop(sheetCtx),
+                          icon: const Icon(Icons.close_rounded, size: 22),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'COLOR MODE',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                        color: AppColors.textSecondaryOf(ctx),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        modeCard(AppDisplayMode.study, 'Study', 'Warm cream', Icons.menu_book_rounded, const Color(0xFFF7F3E8), const Color(0xFFE6DEC8)),
+                        const SizedBox(width: 8),
+                        modeCard(AppDisplayMode.light, 'Light', 'Crisp white', Icons.light_mode_rounded, const Color(0xFFFFFFFF), const Color(0xFFCBD5E1)),
+                        const SizedBox(width: 8),
+                        modeCard(AppDisplayMode.dark, 'Dark', 'Night read', Icons.dark_mode_rounded, const Color(0xFF0F172A), const Color(0xFF334155)),
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    Text(
+                      'TEXT SIZE',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                        color: AppColors.textSecondaryOf(ctx),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: AppColors.canvasOf(ctx),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.borderOf(ctx)),
+                      ),
+                      child: Row(
+                        children: [
+                          OutlinedButton(
+                            onPressed: _fontScale > 0.86
+                                ? () {
+                                    final next = (_fontScale - 0.1).clamp(0.85, 1.35);
+                                    setState(() => _fontScale = next);
+                                    setSheetState(() {});
+                                  }
+                                : null,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(48, 38),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                            ),
+                            child: const Text('A-', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                          ),
+                          Expanded(
+                            child: Text(
+                              pctLabel,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.textPrimaryOf(ctx)),
+                            ),
+                          ),
+                          OutlinedButton(
+                            onPressed: _fontScale < 1.34
+                                ? () {
+                                    final next = (_fontScale + 0.1).clamp(0.85, 1.35);
+                                    setState(() => _fontScale = next);
+                                    setSheetState(() {});
+                                  }
+                                : null,
+                            style: OutlinedButton.styleFrom(
+                              minimumSize: const Size(48, 38),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+                            ),
+                            child: const Text('A+', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
+                          ),
+                          const SizedBox(width: 6),
+                          TextButton(
+                            onPressed: (_fontScale - 1.0).abs() > 0.01
+                                ? () {
+                                    setState(() => _fontScale = 1.0);
+                                    setSheetState(() {});
+                                  }
+                                : null,
+                            child: const Text('Reset', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+        );
+      },
+    );
   }
 
   void _showChapterSwitcherSheet() {
@@ -1739,6 +1951,16 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
       appBar: AppBar(
         title: Text(displayTitle, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
         actions: [
+          IconButton(
+            tooltip: 'Reading Mode & Text Size',
+            onPressed: _showDisplaySettingsSheet,
+            icon: Icon(
+              AppColors.isDark(context)
+                  ? Icons.dark_mode_rounded
+                  : (AppColors.isStudy(context) ? Icons.menu_book_rounded : Icons.light_mode_rounded),
+              size: 21,
+            ),
+          ),
           if (widget.orderedChapters.isNotEmpty)
             IconButton(
               tooltip: 'All Chapters',
@@ -1885,6 +2107,7 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
         fallbackExamPoints: summary,
         diagrams: diagrams,
         quizzes: quizzes,
+        fontScale: _fontScale,
         onScrollProgress: (val) {
           if ((val - _readProgress.value).abs() > 0.008) {
             _readProgress.value = val;
