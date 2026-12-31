@@ -858,7 +858,7 @@ mark.iaq-user-hl.is-green {
     if (lb) lb.onclick = function(ev) { if (ev.target === lb) lb.classList.remove('is-open'); };
   }
 
-  // Live mode + font-size + revision-mode switcher (zero reload, preserves scroll position)
+  // Live mode + proportional ALL-text font scaling + revision-mode switcher (zero reload)
   window.__iaqApplyDisplay = function(mode, fontPx, revision) {
     if (mode) {
       document.documentElement.setAttribute('data-iaq-display-mode', mode);
@@ -868,9 +868,28 @@ mark.iaq-user-hl.is-green {
     }
     var notes = document.getElementById('iaq-mob-notes-body');
     if (notes && fontPx) {
-      notes.style.setProperty('font-size', fontPx + 'px', 'important');
+      var scale = parseFloat(fontPx) / 15.0;
+      if (!isNaN(scale) && scale > 0.5 && scale < 2.0) {
+        notes.style.setProperty('font-size', fontPx + 'px', 'important');
+        var els = notes.querySelectorAll('p, li, td, th, div, span, h1, h2, h3, h4, h5, h6, a, strong, em, b, i, u, small, blockquote, figcaption');
+        for (var i = 0; i < els.length; i++) {
+          var el = els[i];
+          var base = parseFloat(el.getAttribute('data-iaq-base-fs'));
+          if (!base || isNaN(base)) {
+            base = parseFloat(window.getComputedStyle(el).fontSize);
+            if (!base || isNaN(base)) continue;
+            el.setAttribute('data-iaq-base-fs', base.toFixed(2));
+          }
+          el.style.setProperty('font-size', (base * scale).toFixed(2) + 'px', 'important');
+        }
+      }
     }
   };
+  // Apply initial font scale right after render if user changed from 100%
+  var initScale = ${(widget.fontScale.clamp(0.85, 1.35)).toStringAsFixed(3)};
+  if (Math.abs(initScale - 1.0) > 0.01) {
+    window.__iaqApplyDisplay(null, (15.0 * initScale).toFixed(1), null);
+  }
 
   // Kindle-style saved highlights + floating selection toolbar
   var savedHighlights = $safeHighlightsJson;
