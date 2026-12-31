@@ -5,6 +5,7 @@ import '../../../core/api/api_client.dart';
 import '../../../core/api/api_endpoints.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_styles.dart';
+import '../../../core/storage/offline_course_store.dart';
 import '../../../core/theme/display_mode_provider.dart';
 import '../../../core/utils/safe_parse.dart';
 import '../../../core/widgets/state_views.dart';
@@ -23,6 +24,7 @@ class CoursesScreen extends StatefulWidget {
 
 class _CoursesScreenState extends State<CoursesScreen> with WidgetsBindingObserver {
   bool _isLoading = true;
+  bool _isOffline = false;
   String? _error;
   List<dynamic> _courses = [];
   String _searchQuery = '';
@@ -56,6 +58,7 @@ class _CoursesScreenState extends State<CoursesScreen> with WidgetsBindingObserv
       setState(() {
         _courses = cached;
         _isLoading = false;
+        _isOffline = false;
         _error = null;
       });
     } else if (!silent) {
@@ -68,18 +71,32 @@ class _CoursesScreenState extends State<CoursesScreen> with WidgetsBindingObserv
       final res = await ApiClient.get(ApiEndpoints.courses, forceRefresh: forceRefresh);
       if (!mounted) return;
       if (res is List<dynamic>) {
+        OfflineCourseStore.saveCatalog(res);
+        OfflineCourseStore.flushPendingCompletions();
         setState(() {
           _courses = res;
+          _isOffline = false;
           _isLoading = false;
         });
         return;
       }
       setState(() {
         _courses = [];
+        _isOffline = false;
         _isLoading = false;
       });
     } catch (e) {
+      final offline = await OfflineCourseStore.getCatalog();
       if (!mounted) return;
+      if (offline != null && offline.isNotEmpty) {
+        setState(() {
+          _courses = offline;
+          _isOffline = true;
+          _isLoading = false;
+          _error = null;
+        });
+        return;
+      }
       if (_courses.isEmpty) {
         setState(() {
           _error = e.toString();
@@ -96,7 +113,29 @@ class _CoursesScreenState extends State<CoursesScreen> with WidgetsBindingObserv
       appBar: AppBar(
         title: const Text('Courses & Study Programs', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16.5)),
       ),
-      body: _buildBody(),
+      body: Column(
+        children: [
+          if (_isOffline) _buildOfflineNotice('Offline Mode — showing saved courses'),
+          Expanded(child: _buildBody()),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOfflineNotice(String msg) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      color: const Color(0xFF92400E),
+      child: Row(
+        children: [
+          const Icon(Icons.cloud_off_rounded, size: 15, color: Colors.white),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(msg, style: const TextStyle(color: Colors.white, fontSize: 11.8, fontWeight: FontWeight.w700)),
+          ),
+        ],
+      ),
     );
   }
 
@@ -492,10 +531,14 @@ class CourseDetailScreen extends StatefulWidget {
 
 class _CourseDetailScreenState extends State<CourseDetailScreen> {
   bool _isLoading = true;
+  bool _isOffline = false;
   String? _error;
   Map<String, dynamic>? _course;
   Map<String, dynamic> _access = {};
   Map<String, dynamic> _curriculum = {};
+  Set<int> _downloadedIds = {};
+  final Set<int> _downloadingTopics = {};
+  final Set<String> _downloadingSubjects = {};
 
   int _activeTab = 1; // 0 = Course Info, 1 = Course Content (defaults to Content if description empty)
   bool _showFullAbout = false;
@@ -523,7 +566,88 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _loadDownloadedIds();
     _fetchDetails();
+  }
+
+  Future<void> _loadDownloadedIds() async {
+    final ids = await OfflineCourseStore.getDownloadedTopicIds();
+    if (mounted) {
+      setState(() => _downloadedIds = ids);
+    }
+  }
+
+  Future<void> _downloadSingleTopic(int topicId, {bool silent = false}) async {
+    if (topicId <= 0 || _downloadingTopics.contains(topicId)) return;
+    setState(() => _downloadingTopics.add(topicId));
+    try {
+      final res = await ApiClient.get(ApiEndpoints.courseTopic(topicId), forceRefresh: false);
+      if (res is Map<String, dynamic>) {
+        if (res['access_denied'] == true) {
+          await OfflineCourseStore.deleteTopic(topicId);
+          if (!silent && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Membership required to save this chapter offline.')),
+            );
+          }
+        } else {
+          await OfflineCourseStore.saveTopic(topicId, res, markDownloaded: true);
+          _downloadedIds.add(topicId);
+          if (!silent && mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text('Saved privately inside app for offline reading.'),
+                backgroundColor: AppColors.primary,
+                duration: Duration(seconds: 2),
+              ),
+            );
+          }
+        }
+      }
+    } catch (_) {
+      if (!silent && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Connect to internet to download this chapter.')),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _downloadingTopics.remove(topicId));
+      }
+    }
+  }
+
+  Future<void> _downloadSubject(String subjKey, String subjName, List<Map<String, dynamic>> topics) async {
+    if (_downloadingSubjects.contains(subjKey)) return;
+    final unlocked = topics.where((t) => !SafeParse.toBool(t['is_locked'])).toList();
+    if (unlocked.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Membership required to download chapters in this subject.')),
+      );
+      return;
+    }
+    setState(() => _downloadingSubjects.add(subjKey));
+    int savedCount = 0;
+    for (final tp in unlocked) {
+      final tId = SafeParse.toInt(tp['id']);
+      if (tId <= 0) continue;
+      if (_downloadedIds.contains(tId)) {
+        savedCount++;
+        continue;
+      }
+      await _downloadSingleTopic(tId, silent: true);
+      if (_downloadedIds.contains(tId)) savedCount++;
+    }
+    if (mounted) {
+      setState(() => _downloadingSubjects.remove(subjKey));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('$subjName: $savedCount / ${unlocked.length} chapters saved offline.'),
+          backgroundColor: AppColors.primary,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
   }
 
   @override
@@ -547,6 +671,9 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
       final res = await ApiClient.get(url, forceRefresh: forceRefresh);
       if (!mounted) return;
       if (res is Map<String, dynamic>) {
+        OfflineCourseStore.saveCourseDetails(widget.courseId, res);
+        OfflineCourseStore.flushPendingCompletions();
+        _isOffline = false;
         _applyDetailsResponse(res);
         return;
       }
@@ -557,7 +684,13 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
         });
       }
     } catch (e) {
+      final offline = await OfflineCourseStore.getCourseDetails(widget.courseId);
       if (!mounted) return;
+      if (offline != null) {
+        _isOffline = true;
+        _applyDetailsResponse(offline);
+        return;
+      }
       if (_course == null) {
         setState(() {
           _error = e.toString();
@@ -647,7 +780,26 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
       appBar: AppBar(
         title: Text(displayTitle, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15.5)),
       ),
-      body: _buildBody(),
+      body: Column(
+        children: [
+          if (_isOffline)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+              color: const Color(0xFF92400E),
+              child: const Row(
+                children: [
+                  Icon(Icons.cloud_off_rounded, size: 15, color: Colors.white),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text('Offline Mode — showing saved syllabus & chapters', style: TextStyle(color: Colors.white, fontSize: 11.8, fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(child: _buildBody()),
+        ],
+      ),
     );
   }
 
@@ -1224,6 +1376,34 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                             ],
                           ),
                         ),
+                        // One-tap Download Subject for offline study
+                        Builder(
+                          builder: (_) {
+                            final unlockedIds = topics
+                                .where((t) => !SafeParse.toBool(t['is_locked']))
+                                .map((t) => SafeParse.toInt(t['id']))
+                                .where((id) => id > 0)
+                                .toList();
+                            final allSaved = unlockedIds.isNotEmpty && unlockedIds.every((id) => _downloadedIds.contains(id));
+                            final isBusy = _downloadingSubjects.contains(subjKey);
+                            if (isBusy) {
+                              return const Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 10),
+                                child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                              );
+                            }
+                            return IconButton(
+                              tooltip: allSaved ? 'Saved Offline' : 'Download Subject for Offline',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: unlockedIds.isEmpty ? null : () => _downloadSubject(subjKey, subjName, topics),
+                              icon: Icon(
+                                allSaved ? Icons.offline_pin_rounded : Icons.download_for_offline_outlined,
+                                size: 21,
+                                color: allSaved ? AppColors.correctGreen : AppColors.primary,
+                              ),
+                            );
+                          },
+                        ),
                         Icon(
                           isExpanded ? Icons.keyboard_arrow_up_rounded : Icons.keyboard_arrow_down_rounded,
                           color: AppColors.textSecondaryOf(context),
@@ -1297,10 +1477,33 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
                                   ],
                                 )
                               : null,
-                          trailing: Icon(
-                            chRef.isLocked ? Icons.lock_outline_rounded : Icons.chevron_right_rounded,
-                            size: 18,
-                            color: chRef.isLocked ? AppColors.warningAmber : AppColors.textSecondaryOf(context),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (!chRef.isLocked)
+                                _downloadingTopics.contains(chRef.id)
+                                    ? const Padding(
+                                        padding: EdgeInsets.symmetric(horizontal: 8),
+                                        child: SizedBox(width: 15, height: 15, child: CircularProgressIndicator(strokeWidth: 2)),
+                                      )
+                                    : IconButton(
+                                        tooltip: _downloadedIds.contains(chRef.id) ? 'Saved Offline' : 'Save Offline',
+                                        visualDensity: VisualDensity.compact,
+                                        constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                                        padding: EdgeInsets.zero,
+                                        onPressed: () => _downloadSingleTopic(chRef.id),
+                                        icon: Icon(
+                                          _downloadedIds.contains(chRef.id) ? Icons.offline_pin_rounded : Icons.download_outlined,
+                                          size: 18,
+                                          color: _downloadedIds.contains(chRef.id) ? AppColors.correctGreen : AppColors.textSecondaryOf(context),
+                                        ),
+                                      ),
+                              Icon(
+                                chRef.isLocked ? Icons.lock_outline_rounded : Icons.chevron_right_rounded,
+                                size: 18,
+                                color: chRef.isLocked ? AppColors.warningAmber : AppColors.textSecondaryOf(context),
+                              ),
+                            ],
                           ),
                           onTap: () => _openChapter(chRef, allChapters),
                         ),
@@ -1344,6 +1547,7 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
   final ValueNotifier<double> _readProgress = ValueNotifier<double>(0.03);
 
   bool _isLoading = true;
+  bool _isOffline = false;
   bool _togglingComplete = false;
   bool _tocExpanded = false;
   String? _error;
@@ -1396,6 +1600,9 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
       final res = await ApiClient.get(url, forceRefresh: forceRefresh);
       if (!mounted) return;
       if (res is Map<String, dynamic>) {
+        // Save privately for offline reading; delete immediately if membership expired/denied
+        await OfflineCourseStore.saveTopic(widget.topicId, res, markDownloaded: res['access_denied'] != true);
+        _isOffline = false;
         _applyTopicResponse(res);
         _prefetchNextChapter();
         return;
@@ -1407,7 +1614,13 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
         });
       }
     } catch (e) {
+      final offline = await OfflineCourseStore.getTopic(widget.topicId);
       if (!mounted) return;
+      if (offline != null) {
+        _isOffline = true;
+        _applyTopicResponse(offline);
+        return;
+      }
       if (_topic.isEmpty) {
         setState(() {
           _error = e.toString();
@@ -1449,11 +1662,20 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
         _topic['is_completed'] = nextVal;
         _togglingComplete = false;
       });
-    } catch (e) {
-      setState(() => _togglingComplete = false);
+    } catch (_) {
+      // Offline-friendly: save locally and sync automatically once internet returns
+      await OfflineCourseStore.queueCompletion(widget.topicId, nextVal);
       if (mounted) {
+        setState(() {
+          _topic['is_completed'] = nextVal;
+          _togglingComplete = false;
+        });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not update progress: $e'), backgroundColor: AppColors.incorrectRed),
+          const SnackBar(
+            content: Text('Saved offline — will sync automatically when back online.'),
+            backgroundColor: AppColors.primary,
+            duration: Duration(seconds: 2),
+          ),
         );
       }
     }
@@ -1981,7 +2203,26 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
           ),
         ),
       ),
-      body: _buildBody(cleanTitle),
+      body: Column(
+        children: [
+          if (_isOffline)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              color: const Color(0xFF92400E),
+              child: const Row(
+                children: [
+                  Icon(Icons.cloud_off_rounded, size: 14, color: Colors.white),
+                  SizedBox(width: 7),
+                  Expanded(
+                    child: Text('Offline Mode — reading saved chapter', style: TextStyle(color: Colors.white, fontSize: 11.5, fontWeight: FontWeight.w700)),
+                  ),
+                ],
+              ),
+            ),
+          Expanded(child: _buildBody(cleanTitle)),
+        ],
+      ),
       bottomNavigationBar: (!_isLoading && !_accessDenied && _error == null)
           ? SafeArea(
               child: Container(

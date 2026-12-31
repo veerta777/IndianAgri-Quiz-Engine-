@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'offline_course_store.dart';
 
 /// Secure token and session state storage manager.
 class SecureStorage {
@@ -68,6 +69,7 @@ class SecureStorage {
     final prefs = await _instance;
     await prefs.remove(_keyToken);
     await prefs.remove(_keyUser);
+    await OfflineCourseStore.clearAll();
   }
 
   // Language Preference
