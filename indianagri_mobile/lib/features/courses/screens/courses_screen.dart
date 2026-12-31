@@ -1555,10 +1555,12 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
   String _accessReason = '';
   String _selectedLang = 'en';
   double _fontScale = 1.0;
+  bool _revisionMode = false;
   double _initialScrollFraction = 0.0;
   double _lastSavedScroll = 0.0;
   bool _isBookmarked = false;
   Set<int> _bookmarkedIds = {};
+  List<Map<String, dynamic>> _chapterNotes = [];
   Map<String, dynamic> _topic = {};
 
   String _cachedTocKey = '';
@@ -1575,13 +1577,203 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
   Future<void> _loadReaderPrefs() async {
     final savedScroll = await OfflineCourseStore.getScrollProgress(widget.topicId);
     final bookmarks = await OfflineCourseStore.getBookmarkedTopicIds();
+    final notes = await OfflineCourseStore.getChapterNotes(widget.topicId);
     if (!mounted) return;
     setState(() {
       _initialScrollFraction = savedScroll;
       _lastSavedScroll = savedScroll;
       _bookmarkedIds = bookmarks;
       _isBookmarked = bookmarks.contains(widget.topicId);
+      _chapterNotes = notes;
     });
+  }
+
+  Future<void> _handleHighlight(String quote, bool withNote) async {
+    String noteText = '';
+    if (withNote) {
+      final ctrl = TextEditingController();
+      final result = await showDialog<String>(
+        context: context,
+        builder: (dCtx) => AlertDialog(
+          title: const Text('Add Personal Note', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(9),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFDCFCE7),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  quote,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF065F46), fontStyle: FontStyle.italic),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: ctrl,
+                maxLines: 3,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: 'Write your quick exam note or memory tip...',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dCtx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dCtx, ctrl.text.trim()),
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+              child: const Text('Save Note', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            ),
+          ],
+        ),
+      );
+      ctrl.dispose();
+      if (result == null) return;
+      noteText = result;
+    }
+
+    final updated = await OfflineCourseStore.addChapterNote(
+      widget.topicId,
+      quote: quote,
+      note: noteText,
+      color: withNote ? 'green' : 'yellow',
+    );
+    if (!mounted) return;
+    setState(() => _chapterNotes = updated);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(withNote ? 'Highlight & note saved to My Notes.' : 'Highlighted & saved to My Notes.'),
+        backgroundColor: AppColors.primary,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
+  void _showMyNotesSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          return DraggableScrollableSheet(
+            initialChildSize: 0.62,
+            minChildSize: 0.4,
+            maxChildSize: 0.9,
+            expand: false,
+            builder: (_, scrollCtrl) => Container(
+              decoration: BoxDecoration(
+                color: AppColors.surfaceOf(ctx),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+              child: Column(
+                children: [
+                  const SizedBox(height: 10),
+                  Container(width: 42, height: 4, decoration: BoxDecoration(color: AppColors.borderOf(ctx), borderRadius: BorderRadius.circular(4))),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 10, 8),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.highlight_rounded, size: 19, color: Color(0xFFD97706)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'My Highlights & Notes (${_chapterNotes.length})',
+                            style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800, color: AppColors.textPrimaryOf(ctx)),
+                          ),
+                        ),
+                        IconButton(onPressed: () => Navigator.pop(sheetCtx), icon: const Icon(Icons.close_rounded, size: 22)),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: AppColors.borderOf(ctx)),
+                  Expanded(
+                    child: _chapterNotes.isEmpty
+                        ? Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(24),
+                              child: Text(
+                                'Long-press any line in the chapter and tap Highlight or + Note to save it here.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(fontSize: 13, color: AppColors.textSecondaryOf(ctx)),
+                              ),
+                            ),
+                          )
+                        : ListView.builder(
+                            controller: scrollCtrl,
+                            padding: const EdgeInsets.all(12),
+                            itemCount: _chapterNotes.length,
+                            itemBuilder: (_, idx) {
+                              final item = _chapterNotes[idx];
+                              final id = '${item['id']}';
+                              final quote = (item['quote'] ?? '').toString();
+                              final note = (item['note'] ?? '').toString();
+                              final isGreen = item['color'] == 'green';
+                              return Container(
+                                margin: const EdgeInsets.only(bottom: 10),
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: AppColors.canvasOf(ctx),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border(
+                                    left: BorderSide(color: isGreen ? const Color(0xFF08783F) : const Color(0xFFF59E0B), width: 3.5),
+                                    top: BorderSide(color: AppColors.borderOf(ctx)),
+                                    right: BorderSide(color: AppColors.borderOf(ctx)),
+                                    bottom: BorderSide(color: AppColors.borderOf(ctx)),
+                                  ),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            '“$quote”',
+                                            style: TextStyle(fontSize: 12.8, fontStyle: FontStyle.italic, color: AppColors.textPrimaryOf(ctx), height: 1.45),
+                                          ),
+                                        ),
+                                        IconButton(
+                                          visualDensity: VisualDensity.compact,
+                                          icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Color(0xFFDC2626)),
+                                          onPressed: () async {
+                                            final updated = await OfflineCourseStore.deleteChapterNote(widget.topicId, id);
+                                            if (!mounted) return;
+                                            setState(() => _chapterNotes = updated);
+                                            setSheetState(() {});
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                    if (note.isNotEmpty) ...[
+                                      const SizedBox(height: 6),
+                                      Text(
+                                        note,
+                                        style: TextStyle(fontSize: 12.8, fontWeight: FontWeight.w600, color: AppColors.primaryDark),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   Future<void> _toggleBookmark() async {
@@ -1622,6 +1814,13 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
     if ((next - _lastSavedScroll).abs() >= 0.03) {
       _lastSavedScroll = next;
       OfflineCourseStore.saveScrollProgress(widget.topicId, next);
+      OfflineCourseStore.saveLastReadChapter(
+        topicId: widget.topicId,
+        chapterNumber: widget.chapterNumber,
+        title: CourseHtmlRenderer.stripHeadingPrefix((_topic['title'] ?? widget.title).toString()),
+        subjectTitle: widget.subjectTitle ?? '',
+        progress: next,
+      );
     }
   }
 
@@ -1681,6 +1880,15 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
       _cachedTocKey = '';
       _isLoading = false;
     });
+    if (!denied && _topic.isNotEmpty) {
+      OfflineCourseStore.saveLastReadChapter(
+        topicId: widget.topicId,
+        chapterNumber: widget.chapterNumber,
+        title: CourseHtmlRenderer.stripHeadingPrefix((_topic['title'] ?? widget.title).toString()),
+        subjectTitle: widget.subjectTitle ?? '',
+        progress: _initialScrollFraction > 0.03 ? _initialScrollFraction : 0.03,
+      );
+    }
   }
 
   void _prefetchNextChapter() {
@@ -1945,6 +2153,52 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
                             child: const Text('Reset', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
                           ),
                         ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'EXAM REVISION MODE',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                        color: AppColors.textSecondaryOf(ctx),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: _revisionMode ? const Color(0xFFFFFBEB) : AppColors.canvasOf(ctx),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: _revisionMode ? const Color(0xFFF59E0B) : AppColors.borderOf(ctx),
+                        ),
+                      ),
+                      child: SwitchListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        activeColor: const Color(0xFFD97706),
+                        title: Text(
+                          'Exam Points Only',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w800,
+                            color: _revisionMode ? const Color(0xFF92400E) : AppColors.textPrimaryOf(ctx),
+                          ),
+                        ),
+                        subtitle: Text(
+                          'Hides long paragraphs; keeps Definitions, Formulas, Tables & PYQs.',
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: _revisionMode ? const Color(0xFFB45309) : AppColors.textSecondaryOf(ctx),
+                          ),
+                        ),
+                        value: _revisionMode,
+                        onChanged: (v) {
+                          setState(() => _revisionMode = v);
+                          setSheetState(() {});
+                        },
                       ),
                     ),
                   ],
@@ -2248,6 +2502,26 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
         title: Text(displayTitle, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
         actions: [
           IconButton(
+            tooltip: 'My Highlights & Notes',
+            onPressed: _showMyNotesSheet,
+            icon: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                const Icon(Icons.edit_note_rounded, size: 23),
+                if (_chapterNotes.isNotEmpty)
+                  Positioned(
+                    right: -2,
+                    top: -2,
+                    child: Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(color: Color(0xFFD97706), shape: BoxShape.circle),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
             tooltip: _isBookmarked ? 'Remove Bookmark' : 'Bookmark Chapter',
             onPressed: _toggleBookmark,
             icon: Icon(
@@ -2432,7 +2706,10 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
         diagrams: diagrams,
         quizzes: quizzes,
         fontScale: _fontScale,
+        revisionMode: _revisionMode,
         initialScrollFraction: _initialScrollFraction,
+        savedHighlights: _chapterNotes,
+        onHighlightSelected: _handleHighlight,
         onScrollProgress: (val) {
           if ((val - _readProgress.value).abs() > 0.008) {
             _readProgress.value = val;
@@ -2440,6 +2717,13 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
           if ((val - _lastSavedScroll).abs() >= 0.03) {
             _lastSavedScroll = val;
             OfflineCourseStore.saveScrollProgress(widget.topicId, val);
+            OfflineCourseStore.saveLastReadChapter(
+              topicId: widget.topicId,
+              chapterNumber: widget.chapterNumber,
+              title: CourseHtmlRenderer.stripHeadingPrefix((_topic['title'] ?? widget.title).toString()),
+              subjectTitle: widget.subjectTitle ?? '',
+              progress: val,
+            );
           }
         },
         onSwitchLang: (code) {

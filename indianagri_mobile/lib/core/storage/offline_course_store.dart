@@ -20,6 +20,8 @@ class OfflineCourseStore {
   static const String _keyPendingComplete = 'iaq_off_pending_complete';
   static const String _keyBookmarkIds = 'iaq_off_bookmark_ids';
   static const String _keyScrollMap = 'iaq_off_scroll_map';
+  static const String _keyLastRead = 'iaq_off_last_read';
+  static const String _keyNotesPrefix = 'iaq_off_notes_';
 
   static SharedPreferences? _prefs;
   static Set<int>? _cachedDownloadedIds;
@@ -268,6 +270,86 @@ class OfflineCourseStore {
     await prefs.setString(_keyScrollMap, jsonEncode(map));
   }
 
+  // ── Last Read Chapter (for Home "Resume Reading" banner) ───────────────────
+
+  static Future<void> saveLastReadChapter({
+    required int topicId,
+    required int? chapterNumber,
+    required String title,
+    required String subjectTitle,
+    required double progress,
+  }) async {
+    if (topicId <= 0 || title.trim().isEmpty) return;
+    final prefs = await _instance;
+    await prefs.setString(
+      _keyLastRead,
+      jsonEncode({
+        'topic_id': topicId,
+        'chapter_number': chapterNumber,
+        'title': title.trim(),
+        'subject_title': subjectTitle.trim(),
+        'progress': progress.clamp(0.0, 1.0),
+        'updated_at': DateTime.now().millisecondsSinceEpoch,
+      }),
+    );
+  }
+
+  static Future<Map<String, dynamic>?> getLastReadChapter() async {
+    final prefs = await _instance;
+    final raw = prefs.getString(_keyLastRead);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // ── Kindle-style Smart Highlights & Personal Margin Notes ──────────────────
+
+  static Future<List<Map<String, dynamic>>> getChapterNotes(int topicId) async {
+    if (topicId <= 0) return const [];
+    final prefs = await _instance;
+    final raw = prefs.getString('$_keyNotesPrefix$topicId');
+    if (raw == null || raw.isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return decoded.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  static Future<List<Map<String, dynamic>>> addChapterNote(
+    int topicId, {
+    required String quote,
+    String note = '',
+    String color = 'yellow',
+  }) async {
+    if (topicId <= 0 || quote.trim().isEmpty) return await getChapterNotes(topicId);
+    final prefs = await _instance;
+    final list = List<Map<String, dynamic>>.from(await getChapterNotes(topicId));
+    list.insert(0, {
+      'id': '${DateTime.now().millisecondsSinceEpoch}',
+      'quote': quote.trim(),
+      'note': note.trim(),
+      'color': color,
+      'created_at': DateTime.now().millisecondsSinceEpoch,
+    });
+    await prefs.setString('$_keyNotesPrefix$topicId', jsonEncode(list));
+    return list;
+  }
+
+  static Future<List<Map<String, dynamic>>> deleteChapterNote(int topicId, String noteId) async {
+    final prefs = await _instance;
+    final list = List<Map<String, dynamic>>.from(await getChapterNotes(topicId))
+      ..removeWhere((n) => '${n['id']}' == noteId);
+    await prefs.setString('$_keyNotesPrefix$topicId', jsonEncode(list));
+    return list;
+  }
+
   // ── Logout / Expiry Wipe ───────────────────────────────────────────────────
 
   /// Wipes all offline course/chapter data and queued updates (called on logout).
@@ -281,8 +363,10 @@ class OfflineCourseStore {
             k == _keyPendingComplete ||
             k == _keyBookmarkIds ||
             k == _keyScrollMap ||
+            k == _keyLastRead ||
             k.startsWith(_keyCoursePrefix) ||
-            k.startsWith(_keyTopicPrefix))
+            k.startsWith(_keyTopicPrefix) ||
+            k.startsWith(_keyNotesPrefix))
         .toList();
     for (final k in keysToRemove) {
       await prefs.remove(k);

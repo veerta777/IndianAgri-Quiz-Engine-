@@ -7,6 +7,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_styles.dart';
 import '../../../core/models/app_update_info.dart';
 import '../../../core/services/app_update_service.dart';
+import '../../../core/storage/offline_course_store.dart';
 import '../../../core/utils/safe_parse.dart';
 import '../../../core/widgets/display_mode_toggle.dart';
 import '../../../core/widgets/language_toggle.dart';
@@ -14,6 +15,7 @@ import '../../../core/widgets/state_views.dart';
 import '../../auth/auth_provider.dart';
 import '../../auth/screens/login_screen.dart';
 import '../../courses/screens/courses_screen.dart';
+import '../../courses/screens/quick_charts_screen.dart';
 import '../../examinations/screens/examinations_screen.dart';
 import '../../learning/screens/bookmarks_screen.dart';
 import '../../learning/screens/custom_practice_screen.dart';
@@ -52,6 +54,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   Map<String, dynamic>? _summary;
   List<Map<String, dynamic>> _liveSubscriptions = [];
   AppUpdateInfo? _appUpdateInfo;
+  Map<String, dynamic>? _lastReadChapter;
 
   @override
   void initState() {
@@ -59,7 +62,15 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
     WidgetsBinding.instance.addObserver(this);
     _fetchDashboardSummary();
     _fetchLiveSubscriptions();
+    _loadLastReadChapter();
     _checkForAppUpdates(forceRefresh: true);
+  }
+
+  Future<void> _loadLastReadChapter() async {
+    final last = await OfflineCourseStore.getLastReadChapter();
+    if (mounted) {
+      setState(() => _lastReadChapter = last);
+    }
   }
 
   @override
@@ -72,6 +83,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted && _currentNavIndex == 0) {
       _refreshIfStale(forceDashboard: true);
+      _loadLastReadChapter();
     }
   }
 
@@ -398,8 +410,22 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                       ),
                       const SizedBox(height: 14),
 
-                      // 2b. Featured Courses & Syllabus Notes Card (visible above the fold)
+                      // 2b. Resume Exact Last-Read Chapter Banner (if student has read a chapter)
+                      if (_lastReadChapter != null) ...[
+                        _buildResumeReadingBanner(_lastReadChapter!),
+                        const SizedBox(height: 12),
+                      ],
+
+                      // 2c. Featured Courses & Syllabus Notes Card (visible above the fold)
                       _buildCoursesAccessCard(),
+                      const SizedBox(height: 10),
+
+                      // 2d. Quick Charts (Treasures) & Revise Weak Topics (Adaptive Drill)
+                      _buildTreasuresAndWeakTopicsRow(),
+                      const SizedBox(height: 12),
+
+                      // 2e. Today's Daily Agri Target (PW-style DPP Card)
+                      _buildDailyAgriTargetCard(stats, streaks),
                       const SizedBox(height: 16),
 
                       // 3. Performance Statistics (4 Compact Cards)
@@ -429,6 +455,337 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildResumeReadingBanner(Map<String, dynamic> last) {
+    final topicId = SafeParse.toInt(last['topic_id']);
+    if (topicId <= 0) return const SizedBox.shrink();
+    final chNum = last['chapter_number'] != null ? SafeParse.toInt(last['chapter_number']) : null;
+    final title = (last['title'] ?? 'Chapter').toString();
+    final subj = (last['subject_title'] ?? '').toString().trim();
+    final progress = ((last['progress'] is num) ? (last['progress'] as num).toDouble() : 0.0).clamp(0.0, 1.0);
+    final pct = (progress * 100).round();
+    final label = (chNum != null && chNum > 0) ? 'Ch. $chNum: $title' : title;
+    final isDark = AppColors.isDark(context);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => CourseTopicReaderScreen(
+                topicId: topicId,
+                title: title,
+                chapterNumber: (chNum != null && chNum > 0) ? chNum : null,
+                subjectTitle: subj.isNotEmpty ? subj : null,
+              ),
+            ),
+          );
+          if (mounted) _loadLastReadChapter();
+        },
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF132A22) : const Color(0xFFECFDF5),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isDark ? const Color(0xFF166534) : const Color(0xFFA7F3D0),
+            ),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.primary,
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: const Icon(Icons.auto_stories_rounded, color: Colors.white, size: 20),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'RESUME READING  •  $pct% READ',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.55,
+                        color: isDark ? const Color(0xFF4ADE80) : const Color(0xFF065F31),
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimaryOf(context),
+                      ),
+                    ),
+                    if (subj.isNotEmpty) ...[
+                      const SizedBox(height: 1),
+                      Text(
+                        subj,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: AppColors.textSecondaryOf(context)),
+                      ),
+                    ],
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: progress.clamp(0.03, 1.0),
+                        minHeight: 4.5,
+                        backgroundColor: isDark ? Colors.white12 : const Color(0xFFD1FAE5),
+                        valueColor: const AlwaysStoppedAnimation<Color>(AppColors.primary),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(Icons.play_circle_fill_rounded, color: AppColors.primary, size: 28),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTreasuresAndWeakTopicsRow() {
+    final isDark = AppColors.isDark(context);
+    return Row(
+      children: [
+        Expanded(
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const QuickChartsScreen()),
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF1B2436) : const Color(0xFFF0F9FF),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isDark ? const Color(0xFF0284C7).withOpacity(0.45) : const Color(0xFFBAE6FD),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0284C7).withOpacity(0.14),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: const Icon(Icons.table_chart_rounded, color: Color(0xFF0284C7), size: 18),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Quick Charts',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.textPrimaryOf(context)),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Tables, Formulas & Tricks',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10.8, color: AppColors.textSecondaryOf(context)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: _startWeakTopicsWorkout,
+              child: Container(
+                padding: const EdgeInsets.all(13),
+                decoration: BoxDecoration(
+                  color: isDark ? const Color(0xFF2B2112) : const Color(0xFFFFFBEB),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isDark ? const Color(0xFFD97706).withOpacity(0.45) : const Color(0xFFFDE68A),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(7),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFD97706).withOpacity(0.16),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: const Icon(Icons.bolt_rounded, color: Color(0xFFD97706), size: 18),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Revise Weak Topics',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800, color: AppColors.textPrimaryOf(context)),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Smart Wrong-MCQ Drill',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10.8, color: AppColors.textSecondaryOf(context)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _startWeakTopicsWorkout() async {
+    try {
+      final res = await ApiClient.post(ApiEndpoints.createRetryQuiz);
+      if (res is Map<String, dynamic> && res.containsKey('quiz_id')) {
+        final quizId = SafeParse.toInt(res['quiz_id']);
+        if (quizId > 0 && mounted) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => QuizInstructionsScreen(quizId: quizId)),
+          );
+          return;
+        }
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const WrongNotebookScreen()),
+    );
+  }
+
+  Widget _buildDailyAgriTargetCard(Map<String, dynamic> stats, Map<String, dynamic> streaks) {
+    final isDark = AppColors.isDark(context);
+    final streakDays = SafeParse.toInt(streaks['current_streak']);
+    final solvedToday = SafeParse.toInt(stats['questions_today'] ?? streaks['today_solved']);
+    const target = 10;
+    final done = solvedToday.clamp(0, target);
+    final frac = (done / target).clamp(0.05, 1.0);
+    final isMet = done >= target;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        gradient: isDark
+            ? const LinearGradient(colors: [Color(0xFF1E293B), Color(0xFF132A22)], begin: Alignment.topLeft, end: Alignment.bottomRight)
+            : const LinearGradient(colors: [Color(0xFFFFFFFF), Color(0xFFF0FDF4)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isMet ? AppColors.correctGreen : (isDark ? Colors.white12 : const Color(0xFFBBF7D0)),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withOpacity(0.14),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Text(
+                  'DAILY AGRI TARGET • DPP',
+                  style: TextStyle(fontSize: 9.8, fontWeight: FontWeight.w800, color: AppColors.primary, letterSpacing: 0.4),
+                ),
+              ),
+              const Spacer(),
+              if (streakDays > 0)
+                Row(
+                  children: [
+                    const Icon(Icons.local_fire_department_rounded, size: 15, color: Color(0xFFEA580C)),
+                    const SizedBox(width: 2),
+                    Text(
+                      '$streakDays day streak',
+                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: isDark ? const Color(0xFFFDBA74) : const Color(0xFFC2410C)),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      isMet ? 'Today’s goal completed!' : 'Solve $target Quick MCQs Today',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: AppColors.textPrimaryOf(context)),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '$done / $target MCQs done today',
+                      style: TextStyle(fontSize: 11.5, color: AppColors.textSecondaryOf(context), fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const CustomPracticeScreen()),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isMet ? AppColors.correctGreen : AppColors.primary,
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: Text(
+                  isMet ? 'Practice More' : 'Start DPP',
+                  style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 9),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: frac,
+              minHeight: 5.5,
+              backgroundColor: isDark ? Colors.white12 : const Color(0xFFD1FAE5),
+              valueColor: AlwaysStoppedAnimation<Color>(isMet ? AppColors.correctGreen : AppColors.primary),
+            ),
+          ),
+        ],
       ),
     );
   }

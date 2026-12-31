@@ -593,6 +593,16 @@ class IAQ_Rest_Api {
 				'permission_callback' => array( __CLASS__, 'require_authenticated_student' ),
 			)
 		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/courses/quick-charts',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( __CLASS__, 'get_course_quick_charts' ),
+				'permission_callback' => '__return_true',
+			)
+		);
 	}
 
 	/* =========================================================================
@@ -3650,10 +3660,10 @@ class IAQ_Rest_Api {
 			self::record_mobile_install_ping( $install_id, $client_version, 'android', $uid );
 		}
 
-		$latest_version = get_option( 'iaq_app_latest_version', '1.2.19' );
+		$latest_version = get_option( 'iaq_app_latest_version', '1.2.20' );
 		$min_version    = get_option( 'iaq_app_min_version', '1.0.0' );
 		$force_update   = (bool) get_option( 'iaq_app_force_update', 0 );
-		$update_title   = get_option( 'iaq_app_update_title', __( 'IndianAgriExam v1.2.19 Update Available!', 'indianagri-quiz-engine' ) );
+		$update_title   = get_option( 'iaq_app_update_title', __( 'IndianAgriExam v1.2.20 Update Available!', 'indianagri-quiz-engine' ) );
 		$update_message = get_option( 'iaq_app_update_message', __( 'Update now for the redesigned Home Dashboard, Study / Light / Dark Display Mode, updated logo, and live website content sync.', 'indianagri-quiz-engine' ) );
 		$release_notes  = get_option( 'iaq_app_release_notes', "• Redesigned Home Dashboard with Greeting Hero & Continue Learning\n• Study (Warm Sepia), Light & Dark Display Modes\n• Updated Official Indianagriexam.com Logo\n• Live website content sync with zero dummy Mock Tests, PYQs or Exam sets" );
 		$default_update_url = 'https://github.com/veerta777/IndianAgri-Quiz-Engine-/releases/latest/download/IndianAgriExam.apk';
@@ -4009,6 +4019,127 @@ class IAQ_Rest_Api {
 					'is_completed'      => $is_completed,
 					'quizzes'           => is_array( $quizzes ) ? $quizzes : array(),
 				),
+			)
+		);
+	}
+
+	/**
+	 * Auto-extract high-yield Quick Charts ("Treasures") from published course chapters:
+	 * comparison tables, flowcharts, formulas, memory tricks, exam points, JRF points, and PYQs.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function get_course_quick_charts( $request ) {
+		self::send_cache_headers( 120 );
+		if ( ! class_exists( 'IAQ_Courses' ) ) {
+			return new WP_Error( 'unavailable', __( 'Courses module unavailable.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+		}
+
+		$user_id  = get_current_user_id();
+		$is_admin = current_user_can( 'manage_options' ) || current_user_can( 'manage_iaq_quizzes' );
+		$courses  = IAQ_Courses::get_courses( array( 'status' => 'published' ) );
+		if ( ! is_array( $courses ) || empty( $courses ) ) {
+			return rest_ensure_response( array( 'charts' => array(), 'total' => 0 ) );
+		}
+
+		$allowed_types = array( 'comparison', 'flowchart', 'formula', 'trick', 'exam', 'jrf', 'pyq', 'definition' );
+		$type_labels   = array(
+			'comparison' => 'Table',
+			'flowchart'  => 'Flowchart',
+			'formula'    => 'Formula',
+			'trick'      => 'Memory Trick',
+			'exam'       => 'Exam Points',
+			'jrf'        => 'JRF Point',
+			'pyq'        => 'PYQ Check',
+			'definition' => 'Definition',
+		);
+
+		$charts = array();
+		$seq    = 0;
+
+		foreach ( $courses as $course ) {
+			$curriculum = IAQ_Courses::get_course_curriculum( (int) $course->id, $user_id, ! $is_admin );
+			if ( empty( $curriculum['semesters'] ) || ! is_array( $curriculum['semesters'] ) ) {
+				continue;
+			}
+			foreach ( $curriculum['semesters'] as $sem ) {
+				foreach ( ( $sem->subjects ?? array() ) as $subj ) {
+					$subj_title = (string) ( $subj->title ?? $subj->name ?? 'General' );
+					$ch_num     = 0;
+					foreach ( ( $subj->units ?? array() ) as $unit ) {
+						foreach ( ( $unit->topics ?? array() ) as $tp ) {
+							$ch_num++;
+							$topic_access = IAQ_Courses::check_course_access( $user_id, $course, $tp );
+							if ( empty( $topic_access['allowed'] ) ) {
+								continue;
+							}
+							$full_topic = IAQ_Courses::get_topic( (int) $tp->id );
+							$raw_html   = isset( $full_topic->study_notes ) ? (string) $full_topic->study_notes : '';
+							if ( '' === trim( $raw_html ) || false === strpos( $raw_html, 'iaq-blk-' ) ) {
+								continue;
+							}
+							if ( ! class_exists( 'DOMDocument' ) ) {
+								continue;
+							}
+
+							$dom  = new DOMDocument();
+							$prev = libxml_use_internal_errors( true );
+							$dom->loadHTML( '<?xml encoding="utf-8" ?><div>' . $raw_html . '</div>', LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD );
+							libxml_clear_errors();
+							libxml_use_internal_errors( $prev );
+
+							$xpath = new DOMXPath( $dom );
+							$nodes = $xpath->query( '//div[contains(@class,"iaq-blk-")]' );
+							if ( ! $nodes ) {
+								continue;
+							}
+							foreach ( $nodes as $node ) {
+								$classes = $node->getAttribute( 'class' );
+								if ( ! preg_match( '/iaq-blk-([a-z0-9_-]+)/i', $classes, $m ) ) {
+									continue;
+								}
+								$btype = strtolower( $m[1] );
+								if ( ! in_array( $btype, $allowed_types, true ) ) {
+									continue;
+								}
+								$title_nodes = $xpath->query( './/*[contains(@class,"iaq-blk-title")]', $node );
+								$block_title = ( $title_nodes && $title_nodes->length > 0 )
+									? trim( preg_replace( '/\s+/', ' ', $title_nodes->item( 0 )->textContent ) )
+									: ( $type_labels[ $btype ] . ' — ' . ( $tp->title ?? '' ) );
+
+								$block_html = $dom->saveHTML( $node );
+								if ( ! $block_html ) {
+									continue;
+								}
+								$seq++;
+								$charts[] = array(
+									'id'             => (int) $tp->id . '_' . $seq,
+									'type'           => $btype,
+									'type_label'     => $type_labels[ $btype ],
+									'title'          => $block_title,
+									'html'           => $block_html,
+									'course_id'      => (int) $course->id,
+									'course_title'   => (string) ( $course->title ?? '' ),
+									'subject_title'  => $subj_title,
+									'topic_id'       => (int) $tp->id,
+									'chapter_number' => $ch_num,
+									'topic_title'    => (string) ( $tp->title ?? '' ),
+								);
+								if ( count( $charts ) >= 250 ) {
+									break 5;
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+
+		return rest_ensure_response(
+			array(
+				'charts' => $charts,
+				'total'  => count( $charts ),
 			)
 		);
 	}

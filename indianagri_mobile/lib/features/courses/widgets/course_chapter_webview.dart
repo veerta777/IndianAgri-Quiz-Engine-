@@ -25,10 +25,13 @@ class CourseChapterWebView extends StatefulWidget {
   final List<Map<String, String>> diagrams;
   final List<Map<String, dynamic>> quizzes;
   final double fontScale;
+  final bool revisionMode;
   final double initialScrollFraction;
+  final List<Map<String, dynamic>> savedHighlights;
   final ValueChanged<double>? onScrollProgress;
   final ValueChanged<int>? onStartQuiz;
   final ValueChanged<String>? onSwitchLang;
+  final void Function(String quote, bool withNote)? onHighlightSelected;
 
   const CourseChapterWebView({
     super.key,
@@ -45,10 +48,13 @@ class CourseChapterWebView extends StatefulWidget {
     this.diagrams = const [],
     this.quizzes = const [],
     this.fontScale = 1.0,
+    this.revisionMode = false,
     this.initialScrollFraction = 0.0,
+    this.savedHighlights = const [],
     this.onScrollProgress,
     this.onStartQuiz,
     this.onSwitchLang,
+    this.onHighlightSelected,
   });
 
   @override
@@ -63,6 +69,7 @@ class _CourseChapterWebViewState extends State<CourseChapterWebView> {
   String _lastContentSignature = '';
   String _lastMode = '';
   double _lastFontScale = 1.0;
+  bool _lastRevisionMode = false;
 
   @override
   void initState() {
@@ -78,10 +85,13 @@ class _CourseChapterWebViewState extends State<CourseChapterWebView> {
     final mode = _displayModeOf(context);
     if (contentSig != _lastContentSignature) {
       _loadCurrentHtml();
-    } else if (mode != _lastMode || (widget.fontScale - _lastFontScale).abs() > 0.001) {
+    } else if (mode != _lastMode ||
+        (widget.fontScale - _lastFontScale).abs() > 0.001 ||
+        widget.revisionMode != _lastRevisionMode) {
       _lastMode = mode;
       _lastFontScale = widget.fontScale;
-      _applyLiveDisplay(mode, widget.fontScale);
+      _lastRevisionMode = widget.revisionMode;
+      _applyLiveDisplay(mode, widget.fontScale, widget.revisionMode);
     }
   }
 
@@ -95,10 +105,10 @@ class _CourseChapterWebViewState extends State<CourseChapterWebView> {
     return '${widget.selectedLang}|${widget.chapterNumber}|${widget.chapterTitle}|${widget.notesHtml.hashCode}|${widget.quizzes.length}|${widget.diagrams.length}';
   }
 
-  void _applyLiveDisplay(String mode, double scale) {
+  void _applyLiveDisplay(String mode, double scale, bool revision) {
     if (_controller == null) return;
     final fontPx = (15.0 * scale.clamp(0.85, 1.35)).toStringAsFixed(1);
-    _controller!.runJavaScript("window.__iaqApplyDisplay && window.__iaqApplyDisplay('$mode', $fontPx);");
+    _controller!.runJavaScript("window.__iaqApplyDisplay && window.__iaqApplyDisplay('$mode', $fontPx, ${revision ? 'true' : 'false'});");
   }
 
   Future<String> _getPluginCss() async {
@@ -139,6 +149,16 @@ class _CourseChapterWebViewState extends State<CourseChapterWebView> {
             final code = raw.substring(5).trim();
             if ((code == 'en' || code == 'hi') && widget.onSwitchLang != null) {
               widget.onSwitchLang!(code);
+            }
+          } else if (raw.startsWith('hl:')) {
+            final quote = raw.substring(3).trim();
+            if (quote.isNotEmpty && widget.onHighlightSelected != null) {
+              widget.onHighlightSelected!(quote, false);
+            }
+          } else if (raw.startsWith('note:')) {
+            final quote = raw.substring(5).trim();
+            if (quote.isNotEmpty && widget.onHighlightSelected != null) {
+              widget.onHighlightSelected!(quote, true);
             }
           } else if (raw.startsWith('url:')) {
             final url = raw.substring(4).trim();
@@ -186,6 +206,7 @@ class _CourseChapterWebViewState extends State<CourseChapterWebView> {
     _lastContentSignature = _computeContentSignature();
     _lastMode = mode;
     _lastFontScale = widget.fontScale;
+    _lastRevisionMode = widget.revisionMode;
     final doc = _buildDocumentHtml(css: css, mode: mode);
     await _controller!.loadHtmlString(doc, baseUrl: 'https://www.indianagriexam.com/');
   }
@@ -277,10 +298,13 @@ class _CourseChapterWebViewState extends State<CourseChapterWebView> {
 
     final safeChapterTitleJson = jsonEncode(widget.chapterTitle);
     final safeChapterNumJson = chNum != null ? '$chNum' : 'null';
+    final safeHighlightsJson = jsonEncode(
+      widget.savedHighlights.map((h) => {'q': (h['quote'] ?? '').toString(), 'c': (h['color'] ?? 'yellow').toString()}).toList(),
+    );
 
     return '''
 <!DOCTYPE html>
-<html lang="${widget.selectedLang}" data-iaq-display-mode="$mode">
+<html lang="${widget.selectedLang}" data-iaq-display-mode="$mode" data-iaq-revision-mode="${widget.revisionMode ? 'true' : 'false'}">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
@@ -482,6 +506,70 @@ html[data-iaq-display-mode="dark"] .iaq-mob-quiz-card {
   border-color: #166534 !important;
 }
 html[data-iaq-display-mode="dark"] .iaq-mob-quiz-head { color: #86efac !important; }
+
+/* Revision Mode (Exam Points Only): hides long prose, keeps definitions, formulas, tables & PYQs */
+html[data-iaq-revision-mode="true"] #iaq-mob-notes-body > p,
+html[data-iaq-revision-mode="true"] #iaq-mob-notes-body > ul,
+html[data-iaq-revision-mode="true"] #iaq-mob-notes-body > ol,
+html[data-iaq-revision-mode="true"] #iaq-mob-notes-body .iaq-blk-example {
+  display: none !important;
+}
+html[data-iaq-revision-mode="true"] .iaq-mob-rev-banner {
+  display: block !important;
+}
+.iaq-mob-rev-banner {
+  display: none;
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  padding: 9px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+html[data-iaq-display-mode="dark"] .iaq-mob-rev-banner {
+  background: #2b2112;
+  color: #fbbf24;
+  border-color: rgba(245,158,11,0.35);
+}
+mark.iaq-user-hl {
+  background: #fef08a;
+  color: #1f2937;
+  padding: 1px 2px;
+  border-radius: 3px;
+}
+mark.iaq-user-hl.is-green {
+  background: #bbf7d0;
+  color: #064e3b;
+}
+#iaq-sel-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  display: none;
+  gap: 8px;
+  background: #0f172a;
+  padding: 6px 10px;
+  border-radius: 999px;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.32);
+  z-index: 99990;
+}
+#iaq-sel-bar.is-open { display: flex; }
+#iaq-sel-bar button {
+  border: none;
+  background: #fef08a;
+  color: #1f2937;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 6px 12px;
+  border-radius: 999px;
+}
+#iaq-sel-bar button.is-note {
+  background: #08783f;
+  color: #ffffff;
+}
 .iaq-crs-notes-body table {
   display: block;
   max-width: 100%;
@@ -589,6 +677,7 @@ html[data-iaq-display-mode="dark"] .iaq-mob-quiz-head { color: #86efac !importan
     ${widget.estimatedMinutes > 0 ? '<div class="iaq-mob-ch-time">${widget.estimatedMinutes} min read</div>' : ''}
   </div>
   $langToggleHtml
+  <div class="iaq-mob-rev-banner">Revision Mode ON — showing only Key Definitions, Formulas, Tables, Exam Points &amp; PYQs.</div>
   <div id="iaq-mob-toc-slot"></div>
   $mediaHtml
   <article class="iaq-crs-player-article">
@@ -599,6 +688,11 @@ html[data-iaq-display-mode="dark"] .iaq-mob-quiz-head { color: #86efac !importan
   </article>
   $diagramsHtml
   $quizzesHtml
+</div>
+
+<div id="iaq-sel-bar">
+  <button type="button" id="iaq-btn-hl">Highlight</button>
+  <button type="button" id="iaq-btn-note" class="is-note">+ Note</button>
 </div>
 
 <div id="iaq-mob-lightbox">
@@ -712,14 +806,74 @@ html[data-iaq-display-mode="dark"] .iaq-mob-quiz-head { color: #86efac !importan
     if (lb) lb.onclick = function(ev) { if (ev.target === lb) lb.classList.remove('is-open'); };
   }
 
-  // Live mode + font-size switcher (zero reload, preserves scroll position)
-  window.__iaqApplyDisplay = function(mode, fontPx) {
+  // Live mode + font-size + revision-mode switcher (zero reload, preserves scroll position)
+  window.__iaqApplyDisplay = function(mode, fontPx, revision) {
     if (mode) {
       document.documentElement.setAttribute('data-iaq-display-mode', mode);
+    }
+    if (typeof revision === 'boolean') {
+      document.documentElement.setAttribute('data-iaq-revision-mode', revision ? 'true' : 'false');
     }
     var notes = document.getElementById('iaq-mob-notes-body');
     if (notes && fontPx) {
       notes.style.setProperty('font-size', fontPx + 'px', 'important');
+    }
+  };
+
+  // Kindle-style saved highlights + floating selection toolbar
+  var savedHighlights = $safeHighlightsJson;
+  function applySavedHighlight(quote, color) {
+    if (!body || !quote || quote.length < 3) return;
+    var walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, null, false);
+    var node;
+    while ((node = walker.nextNode())) {
+      var idx = node.nodeValue.indexOf(quote);
+      if (idx !== -1 && node.parentNode && node.parentNode.tagName !== 'MARK') {
+        var range = document.createRange();
+        range.setStart(node, idx);
+        range.setEnd(node, idx + quote.length);
+        var mark = document.createElement('mark');
+        mark.className = 'iaq-user-hl' + (color === 'green' ? ' is-green' : '');
+        try {
+          range.surroundContents(mark);
+        } catch (e) {}
+        break;
+      }
+    }
+  }
+  window.__iaqAddHighlight = applySavedHighlight;
+  if (Array.isArray(savedHighlights)) {
+    for (var h = 0; h < savedHighlights.length; h++) {
+      applySavedHighlight(savedHighlights[h].q, savedHighlights[h].c);
+    }
+  }
+  var selBar = document.getElementById('iaq-sel-bar');
+  var lastSel = '';
+  document.addEventListener('selectionchange', function() {
+    var sel = window.getSelection ? window.getSelection().toString().trim() : '';
+    if (sel.length >= 3 && sel.length <= 400) {
+      lastSel = sel;
+      if (selBar) selBar.classList.add('is-open');
+    } else if (selBar) {
+      selBar.classList.remove('is-open');
+    }
+  });
+  var btnHl = document.getElementById('iaq-btn-hl');
+  var btnNote = document.getElementById('iaq-btn-note');
+  if (btnHl) btnHl.onclick = function() {
+    if (lastSel && window.IaqAction) {
+      applySavedHighlight(lastSel, 'yellow');
+      window.IaqAction.postMessage('hl:' + lastSel);
+      if (window.getSelection) window.getSelection().removeAllRanges();
+      selBar.classList.remove('is-open');
+    }
+  };
+  if (btnNote) btnNote.onclick = function() {
+    if (lastSel && window.IaqAction) {
+      applySavedHighlight(lastSel, 'green');
+      window.IaqAction.postMessage('note:' + lastSel);
+      if (window.getSelection) window.getSelection().removeAllRanges();
+      selBar.classList.remove('is-open');
     }
   };
 
