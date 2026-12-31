@@ -396,6 +396,10 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                         continueQuizzes: continueQuizzes,
                         subjectMastery: subjectMastery,
                       ),
+                      const SizedBox(height: 14),
+
+                      // 2b. Featured Courses & Syllabus Notes Card (visible above the fold)
+                      _buildCoursesAccessCard(),
                       const SizedBox(height: 16),
 
                       // 3. Performance Statistics (4 Compact Cards)
@@ -409,10 +413,6 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                       ),
                       const SizedBox(height: 10),
                       _buildPreparationHubGrid(),
-                      const SizedBox(height: 16),
-
-                      // 4b. Courses & Study Programs Live Shortcut
-                      _buildCoursesAccessCard(),
                       const SizedBox(height: 20),
 
                       // 5. Continue Practicing

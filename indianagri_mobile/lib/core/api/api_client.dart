@@ -79,7 +79,7 @@ class ApiClient {
         lower.contains('/payments')) {
       return null;
     }
-    if (lower.contains('/courses/topics/')) {
+    if (lower.contains('/courses/topic/')) {
       return const Duration(minutes: 3);
     }
     if (lower.contains('/courses')) {
@@ -225,7 +225,7 @@ class ApiClient {
       if (url.contains('/submit') || url.contains('/save-answer')) {
         clearCache(prefix: 'dashboard/summary');
       }
-      if (url.contains('/courses/topics/') && url.contains('/complete')) {
+      if (url.contains('/courses/topic/') && url.contains('/complete')) {
         clearCache(prefix: '/courses');
       }
 
