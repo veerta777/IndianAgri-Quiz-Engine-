@@ -1657,6 +1657,160 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
     );
   }
 
+  void _showReportSheet(String initialType) {
+    String selectedType = initialType == 'error' ? 'error' : 'doubt';
+    final msgCtrl = TextEditingController();
+    bool submitting = false;
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          return Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceOf(ctx),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 42,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.borderOf(ctx),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Text(
+                          selectedType == 'error' ? 'Report Chapter Error' : 'Ask a Doubt',
+                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimaryOf(ctx)),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          onPressed: () => Navigator.pop(sheetCtx),
+                          icon: const Icon(Icons.close_rounded, size: 22),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Row(
+                      children: [
+                        ChoiceChip(
+                          label: Text(
+                            'Ask a Doubt',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: selectedType == 'doubt' ? Colors.white : AppColors.textPrimaryOf(ctx),
+                            ),
+                          ),
+                          selected: selectedType == 'doubt',
+                          selectedColor: AppColors.primary,
+                          onSelected: (_) => setSheetState(() => selectedType = 'doubt'),
+                        ),
+                        const SizedBox(width: 8),
+                        ChoiceChip(
+                          label: Text(
+                            'Report Error',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: selectedType == 'error' ? Colors.white : AppColors.textPrimaryOf(ctx),
+                            ),
+                          ),
+                          selected: selectedType == 'error',
+                          selectedColor: const Color(0xFFDC2626),
+                          onSelected: (_) => setSheetState(() => selectedType = 'error'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: msgCtrl,
+                      maxLines: 4,
+                      maxLength: 1000,
+                      decoration: InputDecoration(
+                        hintText: selectedType == 'error'
+                            ? 'Mention the typo, wrong fact, or formatting issue...'
+                            : 'Write your doubt clearly so our team can help you...',
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: submitting
+                            ? null
+                            : () async {
+                                final text = msgCtrl.text.trim();
+                                if (text.length < 5) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Please enter at least 5 characters.')),
+                                  );
+                                  return;
+                                }
+                                setSheetState(() => submitting = true);
+                                try {
+                                  final res = await ApiClient.post(
+                                    ApiEndpoints.courseTopicReport(widget.topicId),
+                                    body: {
+                                      'type': selectedType,
+                                      'lang': _selectedLang,
+                                      'message': text,
+                                    },
+                                  );
+                                  if (!mounted) return;
+                                  Navigator.pop(sheetCtx);
+                                  final msg = (res is Map && res['message'] != null)
+                                      ? res['message'].toString()
+                                      : 'Submitted successfully!';
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text(msg), backgroundColor: AppColors.primary),
+                                  );
+                                } catch (e) {
+                                  if (!mounted) return;
+                                  setSheetState(() => submitting = false);
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('Could not submit: $e'), backgroundColor: AppColors.incorrectRed),
+                                  );
+                                }
+                              },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: selectedType == 'error' ? const Color(0xFFDC2626) : AppColors.primary,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                        ),
+                        child: Text(
+                          submitting ? 'Sending...' : 'Submit',
+                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    ).whenComplete(() => msgCtrl.dispose());
+  }
+
   void _showMyNotesSheet() {
     showModalBottomSheet<void>(
       context: context,
@@ -2710,6 +2864,7 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
         initialScrollFraction: _initialScrollFraction,
         savedHighlights: _chapterNotes,
         onHighlightSelected: _handleHighlight,
+        onReportTap: _showReportSheet,
         onScrollProgress: (val) {
           if ((val - _readProgress.value).abs() > 0.008) {
             _readProgress.value = val;

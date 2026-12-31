@@ -603,6 +603,16 @@ class IAQ_Rest_Api {
 				'permission_callback' => '__return_true',
 			)
 		);
+
+		register_rest_route(
+			self::NAMESPACE,
+			'/courses/topic/(?P<topic_id>\d+)/report',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( __CLASS__, 'handle_course_topic_report' ),
+				'permission_callback' => array( __CLASS__, 'require_authenticated_student' ),
+			)
+		);
 	}
 
 	/* =========================================================================
@@ -3660,10 +3670,10 @@ class IAQ_Rest_Api {
 			self::record_mobile_install_ping( $install_id, $client_version, 'android', $uid );
 		}
 
-		$latest_version = get_option( 'iaq_app_latest_version', '1.2.20' );
+		$latest_version = get_option( 'iaq_app_latest_version', '1.2.21' );
 		$min_version    = get_option( 'iaq_app_min_version', '1.0.0' );
 		$force_update   = (bool) get_option( 'iaq_app_force_update', 0 );
-		$update_title   = get_option( 'iaq_app_update_title', __( 'IndianAgriExam v1.2.20 Update Available!', 'indianagri-quiz-engine' ) );
+		$update_title   = get_option( 'iaq_app_update_title', __( 'IndianAgriExam v1.2.21 Update Available!', 'indianagri-quiz-engine' ) );
 		$update_message = get_option( 'iaq_app_update_message', __( 'Update now for the redesigned Home Dashboard, Study / Light / Dark Display Mode, updated logo, and live website content sync.', 'indianagri-quiz-engine' ) );
 		$release_notes  = get_option( 'iaq_app_release_notes', "• Redesigned Home Dashboard with Greeting Hero & Continue Learning\n• Study (Warm Sepia), Light & Dark Display Modes\n• Updated Official Indianagriexam.com Logo\n• Live website content sync with zero dummy Mock Tests, PYQs or Exam sets" );
 		$default_update_url = 'https://github.com/veerta777/IndianAgri-Quiz-Engine-/releases/latest/download/IndianAgriExam.apk';
@@ -4140,6 +4150,106 @@ class IAQ_Rest_Api {
 			array(
 				'charts' => $charts,
 				'total'  => count( $charts ),
+			)
+		);
+	}
+
+	/**
+	 * Submit a student "Ask a Doubt" or "Report an Error" entry for a course chapter.
+	 * Stored cleanly in wp_options (`iaq_chapter_reports`, latest 250) with no DB schema changes.
+	 *
+	 * @param WP_REST_Request $request Request object.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function handle_course_topic_report( $request ) {
+		self::send_cache_headers( 0 );
+		if ( ! class_exists( 'IAQ_Courses' ) ) {
+			return new WP_Error( 'unavailable', __( 'Courses module unavailable.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+		}
+
+		$topic_id = absint( $request->get_param( 'topic_id' ) );
+		$user_id  = get_current_user_id();
+		$type     = sanitize_key( (string) $request->get_param( 'type' ) );
+		$type     = in_array( $type, array( 'doubt', 'error' ), true ) ? $type : 'doubt';
+		$lang     = sanitize_key( (string) $request->get_param( 'lang' ) );
+		$lang     = ( 'hi' === $lang ) ? 'hi' : 'en';
+		$message  = sanitize_textarea_field( wp_unslash( (string) $request->get_param( 'message' ) ) );
+
+		if ( '' === trim( $message ) || strlen( $message ) < 5 ) {
+			return new WP_Error( 'invalid_message', __( 'Please write at least a short message (5+ characters).', 'indianagri-quiz-engine' ), array( 'status' => 400 ) );
+		}
+		if ( strlen( $message ) > 1200 ) {
+			$message = substr( $message, 0, 1200 );
+		}
+
+		// Light per-user rate limit (max 1 report per 15 seconds).
+		$rl_key = 'iaq_chrep_rl_' . $user_id;
+		if ( get_transient( $rl_key ) ) {
+			return new WP_Error( 'rate_limited', __( 'Please wait a few seconds before submitting again.', 'indianagri-quiz-engine' ), array( 'status' => 429 ) );
+		}
+		set_transient( $rl_key, 1, 15 );
+
+		$topic = IAQ_Courses::get_topic( $topic_id );
+		if ( ! $topic ) {
+			return new WP_Error( 'not_found', __( 'Chapter not found.', 'indianagri-quiz-engine' ), array( 'status' => 404 ) );
+		}
+
+		$user    = get_userdata( $user_id );
+		$reports = get_option( 'iaq_chapter_reports', array() );
+		if ( ! is_array( $reports ) ) {
+			$reports = array();
+		}
+
+		$entry = array(
+			'id'         => uniqid( 'rep_', true ),
+			'topic_id'   => $topic_id,
+			'topic'      => (string) ( $topic->title ?? '' ),
+			'course_id'  => (int) ( $topic->course_id ?? 0 ),
+			'user_id'    => $user_id,
+			'user_name'  => $user ? $user->display_name : 'Student',
+			'user_email' => $user ? $user->user_email : '',
+			'type'       => $type,
+			'lang'       => $lang,
+			'message'    => $message,
+			'status'     => 'open',
+			'created_at' => current_time( 'mysql' ),
+		);
+
+		array_unshift( $reports, $entry );
+		if ( count( $reports ) > 250 ) {
+			$reports = array_slice( $reports, 0, 250 );
+		}
+		update_option( 'iaq_chapter_reports', $reports, false );
+
+		// Best-effort admin email notification.
+		$admin_email = get_option( 'admin_email' );
+		if ( $admin_email && is_email( $admin_email ) ) {
+			$subject = sprintf(
+				'[IndianAgriExam] Chapter %s: %s',
+				( 'error' === $type ? 'Error Report' : 'Student Doubt' ),
+				$entry['topic']
+			);
+			$body = sprintf(
+				"Type: %s\nChapter: %s (ID %d)\nLanguage: %s\nStudent: %s (%s)\nTime: %s\n\nMessage:\n%s\n",
+				strtoupper( $type ),
+				$entry['topic'],
+				$topic_id,
+				strtoupper( $lang ),
+				$entry['user_name'],
+				$entry['user_email'],
+				$entry['created_at'],
+				$message
+			);
+			@wp_mail( $admin_email, $subject, $body );
+		}
+
+		return rest_ensure_response(
+			array(
+				'success' => true,
+				'message' => ( 'error' === $type )
+					? __( 'Thank you! Error report sent to our editorial team.', 'indianagri-quiz-engine' )
+					: __( 'Your doubt has been sent to our team!', 'indianagri-quiz-engine' ),
+				'entry'   => $entry,
 			)
 		);
 	}

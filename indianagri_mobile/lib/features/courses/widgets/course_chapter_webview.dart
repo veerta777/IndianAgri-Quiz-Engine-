@@ -32,6 +32,7 @@ class CourseChapterWebView extends StatefulWidget {
   final ValueChanged<int>? onStartQuiz;
   final ValueChanged<String>? onSwitchLang;
   final void Function(String quote, bool withNote)? onHighlightSelected;
+  final ValueChanged<String>? onReportTap;
 
   const CourseChapterWebView({
     super.key,
@@ -55,6 +56,7 @@ class CourseChapterWebView extends StatefulWidget {
     this.onStartQuiz,
     this.onSwitchLang,
     this.onHighlightSelected,
+    this.onReportTap,
   });
 
   @override
@@ -159,6 +161,11 @@ class _CourseChapterWebViewState extends State<CourseChapterWebView> {
             final quote = raw.substring(5).trim();
             if (quote.isNotEmpty && widget.onHighlightSelected != null) {
               widget.onHighlightSelected!(quote, true);
+            }
+          } else if (raw.startsWith('report:')) {
+            final kind = raw.substring(7).trim();
+            if (widget.onReportTap != null) {
+              widget.onReportTap!(kind == 'error' ? 'error' : 'doubt');
             }
           } else if (raw.startsWith('url:')) {
             final url = raw.substring(4).trim();
@@ -629,6 +636,44 @@ mark.iaq-user-hl.is-green {
   border-radius: 8px;
   cursor: pointer;
 }
+.iaq-mob-report-card {
+  margin-top: 16px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  border: 1px solid $borderCol;
+  background: $cardBg;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.iaq-mob-report-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: ${mode == 'dark' ? '#cbd5e1' : '#475569'};
+}
+.iaq-mob-report-actions {
+  display: flex;
+  gap: 8px;
+}
+.iaq-mob-report-btn {
+  border: 1px solid $borderCol;
+  background: transparent;
+  color: $bodyFg;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 6px 11px;
+  border-radius: 8px;
+}
+.iaq-mob-report-btn.is-doubt {
+  border-color: #08783f;
+  color: #08783f;
+}
+.iaq-mob-report-btn.is-error {
+  border-color: #dc2626;
+  color: #dc2626;
+}
 /* Lightbox */
 #iaq-mob-lightbox {
   position: fixed;
@@ -688,6 +733,13 @@ mark.iaq-user-hl.is-green {
   </article>
   $diagramsHtml
   $quizzesHtml
+  <div class="iaq-mob-report-card">
+    <div class="iaq-mob-report-label">Found a typo or have a doubt?</div>
+    <div class="iaq-mob-report-actions">
+      <button type="button" class="iaq-mob-report-btn is-doubt" onclick="IaqAction.postMessage('report:doubt')">Ask a Doubt</button>
+      <button type="button" class="iaq-mob-report-btn is-error" onclick="IaqAction.postMessage('report:error')">Report Error</button>
+    </div>
+  </div>
 </div>
 
 <div id="iaq-sel-bar">

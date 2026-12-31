@@ -59,6 +59,7 @@ class ApiEndpoints {
   static String courseDetails(int id) => '$activeBaseUrl/courses/$id';
   static String courseTopic(int topicId) => '$activeBaseUrl/courses/topic/$topicId';
   static String courseTopicComplete(int topicId) => '$activeBaseUrl/courses/topic/$topicId/complete';
+  static String courseTopicReport(int topicId) => '$activeBaseUrl/courses/topic/$topicId/report';
   static String get courseQuickCharts => '$activeBaseUrl/courses/quick-charts';
 
   // 6. Quiz CBT Attempt Engine

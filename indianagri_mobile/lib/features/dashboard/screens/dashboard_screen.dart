@@ -425,7 +425,7 @@ class _DashboardScreenState extends State<DashboardScreen> with WidgetsBindingOb
                       const SizedBox(height: 12),
 
                       // 2e. Today's Daily Agri Target (PW-style DPP Card)
-                      _buildDailyAgriTargetCard(stats, streaks),
+                      _buildDailyAgriTargetCard(stats ?? const {}, streaks ?? const {}),
                       const SizedBox(height: 16),
 
                       // 3. Performance Statistics (4 Compact Cards)
