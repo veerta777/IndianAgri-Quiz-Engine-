@@ -25,6 +25,7 @@ class CourseChapterWebView extends StatefulWidget {
   final List<Map<String, String>> diagrams;
   final List<Map<String, dynamic>> quizzes;
   final double fontScale;
+  final double initialScrollFraction;
   final ValueChanged<double>? onScrollProgress;
   final ValueChanged<int>? onStartQuiz;
   final ValueChanged<String>? onSwitchLang;
@@ -44,6 +45,7 @@ class CourseChapterWebView extends StatefulWidget {
     this.diagrams = const [],
     this.quizzes = const [],
     this.fontScale = 1.0,
+    this.initialScrollFraction = 0.0,
     this.onScrollProgress,
     this.onStartQuiz,
     this.onSwitchLang,
@@ -723,6 +725,16 @@ html[data-iaq-display-mode="dark"] .iaq-mob-quiz-head { color: #86efac !importan
 
   // Smooth scroll progress reporter back to Flutter AppBar
   var ticking = false;
+  var initialFrac = ${widget.initialScrollFraction.clamp(0.0, 1.0).toStringAsFixed(3)};
+  if (initialFrac > 0.04 && initialFrac < 0.98) {
+    setTimeout(function() {
+      var maxS = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      window.scrollTo({ top: Math.round(maxS * initialFrac), behavior: 'auto' });
+      if (window.IaqProgress && window.IaqProgress.postMessage) {
+        window.IaqProgress.postMessage(initialFrac.toFixed(3));
+      }
+    }, 120);
+  }
   function reportProgress() {
     var scrollTop = window.pageYOffset || document.documentElement.scrollTop || 0;
     var maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);

@@ -336,10 +336,100 @@ def configure_razorpay_proguard() -> None:
                     f.write(txt)
 
 
+def enable_screenshot_protection() -> None:
+    """Apply Android FLAG_SECURE in MainActivity to block screenshots and screen recording app-wide."""
+    java_root = os.path.join(ANDROID_MAIN, "kotlin")
+    alt_root = os.path.join(ANDROID_MAIN, "java")
+    patched = False
+
+    for search_root in (java_root, alt_root):
+        if not os.path.isdir(search_root):
+            continue
+        for dirpath, _, filenames in os.walk(search_root):
+            for fname in filenames:
+                if fname == "MainActivity.kt":
+                    p = os.path.join(dirpath, fname)
+                    with open(p, "r", encoding="utf-8") as f:
+                        src = f.read()
+                    if "FLAG_SECURE" in src:
+                        patched = True
+                        continue
+                    imports = (
+                        "import android.os.Bundle\n"
+                        "import android.view.WindowManager\n"
+                    )
+                    if "import io.flutter.embedding.android.FlutterActivity" in src:
+                        src = src.replace(
+                            "import io.flutter.embedding.android.FlutterActivity",
+                            imports + "import io.flutter.embedding.android.FlutterActivity",
+                            1,
+                        )
+                    else:
+                        src = imports + src
+
+                    kt_on_create = (
+                        "    override fun onCreate(savedInstanceState: Bundle?) {\n"
+                        "        super.onCreate(savedInstanceState)\n"
+                        "        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)\n"
+                        "    }\n"
+                    )
+                    if re.search(r"class\s+MainActivity\s*:\s*FlutterActivity\s*\(\s*\)\s*\{", src):
+                        src = re.sub(
+                            r"(class\s+MainActivity\s*:\s*FlutterActivity\s*\(\s*\)\s*\{)",
+                            r"\1\n" + kt_on_create,
+                            src,
+                            count=1,
+                        )
+                    elif re.search(r"class\s+MainActivity\s*:\s*FlutterActivity\s*\(\s*\)", src):
+                        src = re.sub(
+                            r"class\s+MainActivity\s*:\s*FlutterActivity\s*\(\s*\)",
+                            "class MainActivity : FlutterActivity() {\n" + kt_on_create + "}",
+                            src,
+                            count=1,
+                        )
+                    with open(p, "w", encoding="utf-8") as f:
+                        f.write(src)
+                    patched = True
+                    print(f"Enabled FLAG_SECURE in {p}")
+                elif fname == "MainActivity.java":
+                    p = os.path.join(dirpath, fname)
+                    with open(p, "r", encoding="utf-8") as f:
+                        src = f.read()
+                    if "FLAG_SECURE" in src:
+                        patched = True
+                        continue
+                    imports = (
+                        "import android.os.Bundle;\n"
+                        "import android.view.WindowManager;\n"
+                    )
+                    src = src.replace(
+                        "import io.flutter.embedding.android.FlutterActivity;",
+                        imports + "import io.flutter.embedding.android.FlutterActivity;",
+                        1,
+                    )
+                    src = re.sub(
+                        r"(public class MainActivity extends FlutterActivity\s*\{)",
+                        r"\1\n    @Override\n    protected void onCreate(Bundle savedInstanceState) {\n"
+                        r"        super.onCreate(savedInstanceState);\n"
+                        r"        getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);\n"
+                        r"    }\n",
+                        src,
+                        count=1,
+                    )
+                    with open(p, "w", encoding="utf-8") as f:
+                        f.write(src)
+                    patched = True
+                    print(f"Enabled FLAG_SECURE in {p}")
+
+    if not patched:
+        print("WARNING: MainActivity not found to apply FLAG_SECURE.")
+
+
 if __name__ == "__main__":
     patch_manifest()
     patch_gradle_settings()
     generate_launcher_icons_and_splash()
     configure_release_signing()
     configure_razorpay_proguard()
-    print("Android branding, launcher icons, splash, signing, and Razorpay ProGuard configured cleanly.")
+    enable_screenshot_protection()
+    print("Android branding, launcher icons, splash, signing, Razorpay ProGuard, and FLAG_SECURE configured cleanly.")

@@ -1555,6 +1555,10 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
   String _accessReason = '';
   String _selectedLang = 'en';
   double _fontScale = 1.0;
+  double _initialScrollFraction = 0.0;
+  double _lastSavedScroll = 0.0;
+  bool _isBookmarked = false;
+  Set<int> _bookmarkedIds = {};
   Map<String, dynamic> _topic = {};
 
   String _cachedTocKey = '';
@@ -1564,11 +1568,44 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
   void initState() {
     super.initState();
     _scrollController.addListener(_onScroll);
+    _loadReaderPrefs();
     _fetchTopic();
+  }
+
+  Future<void> _loadReaderPrefs() async {
+    final savedScroll = await OfflineCourseStore.getScrollProgress(widget.topicId);
+    final bookmarks = await OfflineCourseStore.getBookmarkedTopicIds();
+    if (!mounted) return;
+    setState(() {
+      _initialScrollFraction = savedScroll;
+      _lastSavedScroll = savedScroll;
+      _bookmarkedIds = bookmarks;
+      _isBookmarked = bookmarks.contains(widget.topicId);
+    });
+  }
+
+  Future<void> _toggleBookmark() async {
+    final nowBookmarked = await OfflineCourseStore.toggleBookmark(widget.topicId);
+    final updated = await OfflineCourseStore.getBookmarkedTopicIds();
+    if (!mounted) return;
+    setState(() {
+      _isBookmarked = nowBookmarked;
+      _bookmarkedIds = updated;
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(nowBookmarked ? 'Chapter bookmarked for quick revision.' : 'Removed from saved bookmarks.'),
+        backgroundColor: nowBookmarked ? AppColors.primary : const Color(0xFF475569),
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   @override
   void dispose() {
+    if (_readProgress.value > 0.04) {
+      OfflineCourseStore.saveScrollProgress(widget.topicId, _readProgress.value);
+    }
     _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
     _readProgress.dispose();
@@ -1581,6 +1618,10 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
     final next = max <= 0 ? 1.0 : (_scrollController.offset / max).clamp(0.03, 1.0);
     if ((next - _readProgress.value).abs() > 0.008) {
       _readProgress.value = next; // Updates ONLY the thin progress bar (zero full-page rebuilds!)
+    }
+    if ((next - _lastSavedScroll).abs() >= 0.03) {
+      _lastSavedScroll = next;
+      OfflineCourseStore.saveScrollProgress(widget.topicId, next);
     }
   }
 
@@ -1924,6 +1965,7 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
     final completedCount = chapters.where((c) => c.id == widget.topicId ? SafeParse.toBool(_topic['is_completed']) : c.isCompleted).length;
     final totalCount = chapters.length;
     String searchQuery = '';
+    bool savedOnly = false;
 
     showModalBottomSheet<void>(
       context: context,
@@ -1938,6 +1980,7 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
             // Group chapters by subject preserving exact order
             final grouped = <String, List<_ChapterRef>>{};
             for (final ch in chapters) {
+              if (savedOnly && !_bookmarkedIds.contains(ch.id)) continue;
               final subj = ch.subjectTitle.trim().isEmpty ? 'Chapters' : ch.subjectTitle.trim();
               final match = q.isEmpty ||
                   ch.title.toLowerCase().contains(q) ||
@@ -2018,23 +2061,33 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
                         height: 1.3,
                       ),
                     ),
-                    trailing: isCurrent
-                        ? Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
-                            decoration: BoxDecoration(
-                              color: AppColors.primary,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Text(
-                              'Reading',
-                              style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
-                            ),
-                          )
-                        : Icon(
-                            ch.isLocked ? Icons.lock_outline_rounded : Icons.chevron_right_rounded,
-                            size: 18,
-                            color: ch.isLocked ? AppColors.warningAmber : AppColors.textSecondaryOf(ctx),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (_bookmarkedIds.contains(ch.id))
+                          const Padding(
+                            padding: EdgeInsets.only(right: 4),
+                            child: Icon(Icons.bookmark_rounded, size: 16, color: Color(0xFFD97706)),
                           ),
+                        isCurrent
+                            ? Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2.5),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: const Text(
+                                  'Reading',
+                                  style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+                                ),
+                              )
+                            : Icon(
+                                ch.isLocked ? Icons.lock_outline_rounded : Icons.chevron_right_rounded,
+                                size: 18,
+                                color: ch.isLocked ? AppColors.warningAmber : AppColors.textSecondaryOf(ctx),
+                              ),
+                      ],
+                    ),
                     onTap: () {
                       Navigator.pop(sheetCtx);
                       if (!isCurrent) {
@@ -2132,12 +2185,33 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
                           ),
                         ),
                       ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                        child: Row(
+                          children: [
+                            ChoiceChip(
+                              label: Text('All ($totalCount)', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: !savedOnly ? Colors.white : AppColors.textPrimaryOf(ctx))),
+                              selected: !savedOnly,
+                              selectedColor: AppColors.primary,
+                              onSelected: (_) => setSheetState(() => savedOnly = false),
+                            ),
+                            const SizedBox(width: 8),
+                            ChoiceChip(
+                              avatar: Icon(Icons.bookmark_rounded, size: 14, color: savedOnly ? Colors.white : const Color(0xFFD97706)),
+                              label: Text('Saved (${_bookmarkedIds.length})', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: savedOnly ? Colors.white : AppColors.textPrimaryOf(ctx))),
+                              selected: savedOnly,
+                              selectedColor: const Color(0xFFD97706),
+                              onSelected: (_) => setSheetState(() => savedOnly = true),
+                            ),
+                          ],
+                        ),
+                      ),
                       Divider(height: 1, color: AppColors.borderOf(ctx)),
                       Expanded(
                         child: rows.isEmpty
                             ? Center(
                                 child: Text(
-                                  'No matching chapters found.',
+                                  savedOnly ? 'No bookmarked chapters yet.' : 'No matching chapters found.',
                                   style: TextStyle(fontSize: 13, color: AppColors.textSecondaryOf(ctx)),
                                 ),
                               )
@@ -2173,6 +2247,15 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
       appBar: AppBar(
         title: Text(displayTitle, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
         actions: [
+          IconButton(
+            tooltip: _isBookmarked ? 'Remove Bookmark' : 'Bookmark Chapter',
+            onPressed: _toggleBookmark,
+            icon: Icon(
+              _isBookmarked ? Icons.bookmark_rounded : Icons.bookmark_outline_rounded,
+              size: 22,
+              color: _isBookmarked ? const Color(0xFFD97706) : null,
+            ),
+          ),
           IconButton(
             tooltip: 'Reading Mode & Text Size',
             onPressed: _showDisplaySettingsSheet,
@@ -2349,9 +2432,14 @@ class _CourseTopicReaderScreenState extends State<CourseTopicReaderScreen> {
         diagrams: diagrams,
         quizzes: quizzes,
         fontScale: _fontScale,
+        initialScrollFraction: _initialScrollFraction,
         onScrollProgress: (val) {
           if ((val - _readProgress.value).abs() > 0.008) {
             _readProgress.value = val;
+          }
+          if ((val - _lastSavedScroll).abs() >= 0.03) {
+            _lastSavedScroll = val;
+            OfflineCourseStore.saveScrollProgress(widget.topicId, val);
           }
         },
         onSwitchLang: (code) {
