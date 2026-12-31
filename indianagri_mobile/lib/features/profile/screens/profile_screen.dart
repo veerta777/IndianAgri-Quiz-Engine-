@@ -9,6 +9,7 @@ import '../../../core/widgets/display_mode_toggle.dart';
 import '../../../core/widgets/language_toggle.dart';
 import '../../auth/auth_provider.dart';
 import '../../auth/screens/login_screen.dart';
+import '../../courses/screens/my_doubts_screen.dart';
 import '../../subscriptions/screens/subscription_plans_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -553,6 +554,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             Expanded(
                               child: Text(
                                 'Privacy & Academic Integrity',
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w500,
+                                  color: textPrimary,
+                                ),
+                              ),
+                            ),
+                            Icon(Icons.chevron_right_rounded, color: textSecondary, size: 22),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, color: borderColor, indent: 16, endIndent: 16),
+                    InkWell(
+                      onTap: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const MyDoubtsScreen()),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.question_answer_outlined, color: AppColors.primary, size: 21),
+                            const SizedBox(width: 14),
+                            Expanded(
+                              child: Text(
+                                'My Doubts & Reports',
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w500,

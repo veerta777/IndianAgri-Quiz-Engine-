@@ -246,6 +246,29 @@ class IAQ_Admin {
 			array( $this, 'render_settings_page' )
 		);
 
+		// 13. Student Doubts & Error Reports Inbox.
+		$open_reports = 0;
+		$all_reports  = get_option( 'iaq_chapter_reports', array() );
+		if ( is_array( $all_reports ) ) {
+			foreach ( $all_reports as $r ) {
+				if ( is_array( $r ) && 'resolved' !== ( $r['status'] ?? 'open' ) ) {
+					$open_reports++;
+				}
+			}
+		}
+		$doubts_label = __( 'Doubts & Reports', 'indianagri-quiz-engine' );
+		if ( $open_reports > 0 ) {
+			$doubts_label .= ' <span class="awaiting-mod count-' . (int) $open_reports . '"><span class="pending-count">' . (int) $open_reports . '</span></span>';
+		}
+		add_submenu_page(
+			'iaq-dashboard',
+			__( 'Doubts & Reports', 'indianagri-quiz-engine' ),
+			$doubts_label,
+			$capability,
+			'iaq-doubts-reports',
+			array( $this, 'render_doubts_reports_page' )
+		);
+
 		if ( class_exists( 'IAQ_Courses_Admin' ) ) {
 			IAQ_Courses_Admin::register_menus( $capability );
 		}
@@ -2033,5 +2056,150 @@ class IAQ_Admin {
 	 */
 	public function render_pyq_page() {
 		include IAQ_PLUGIN_DIR . 'templates/admin/pyq.php';
+	}
+
+	/**
+	 * Render Student Doubts & Chapter Error Reports Inbox with inline reply + email notification.
+	 */
+	public function render_doubts_reports_page() {
+		if ( ! current_user_can( 'manage_iaq_quizzes' ) && ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'You do not have permission to view this page.', 'indianagri-quiz-engine' ) );
+		}
+
+		$reports = get_option( 'iaq_chapter_reports', array() );
+		if ( ! is_array( $reports ) ) {
+			$reports = array();
+		}
+
+		$notice = '';
+		if ( 'POST' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) && isset( $_POST['iaq_report_nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['iaq_report_nonce'] ) ), 'iaq_manage_chapter_reports' ) ) {
+			$action    = sanitize_key( wp_unslash( $_POST['iaq_report_action'] ?? '' ) );
+			$report_id = sanitize_text_field( wp_unslash( $_POST['report_id'] ?? '' ) );
+
+			if ( 'delete' === $action && $report_id ) {
+				$reports = array_values( array_filter( $reports, function( $r ) use ( $report_id ) {
+					return ( $r['id'] ?? '' ) !== $report_id;
+				} ) );
+				update_option( 'iaq_chapter_reports', $reports, false );
+				$notice = 'deleted';
+			} elseif ( 'reply' === $action && $report_id ) {
+				$reply_text = sanitize_textarea_field( wp_unslash( $_POST['admin_reply'] ?? '' ) );
+				foreach ( $reports as &$r ) {
+					if ( ( $r['id'] ?? '' ) === $report_id ) {
+						$r['admin_reply'] = $reply_text;
+						$r['status']      = 'resolved';
+						$r['replied_at']  = current_time( 'mysql' );
+						if ( ! empty( $r['user_email'] ) && is_email( $r['user_email'] ) && '' !== trim( $reply_text ) ) {
+							$subject = sprintf( '[IndianAgriExam] Reply to your %s: %s', ( 'error' === ( $r['type'] ?? '' ) ? 'error report' : 'doubt' ), ( $r['topic'] ?? 'Chapter' ) );
+							$body    = sprintf(
+								"Hi %s,\n\nThank you for reaching out about \"%s\".\n\nYour message:\n%s\n\nTeam IndianAgriExam reply:\n%s\n\nYou can also view this reply inside the mobile app under Profile → My Doubts & Reports.\n",
+								( $r['user_name'] ?? 'Student' ),
+								( $r['topic'] ?? 'Chapter' ),
+								( $r['message'] ?? '' ),
+								$reply_text
+							);
+							@wp_mail( $r['user_email'], $subject, $body );
+						}
+						break;
+					}
+				}
+				unset( $r );
+				update_option( 'iaq_chapter_reports', $reports, false );
+				$notice = 'replied';
+			}
+		}
+
+		$filter   = sanitize_key( wp_unslash( $_GET['filter'] ?? 'all' ) );
+		$filtered = array_filter( $reports, function( $r ) use ( $filter ) {
+			if ( 'open' === $filter ) {
+				return 'resolved' !== ( $r['status'] ?? 'open' );
+			}
+			if ( 'resolved' === $filter ) {
+				return 'resolved' === ( $r['status'] ?? 'open' );
+			}
+			return true;
+		} );
+		?>
+		<div class="wrap">
+			<h1><?php esc_html_e( 'Student Doubts & Chapter Error Reports', 'indianagri-quiz-engine' ); ?></h1>
+			<?php if ( 'replied' === $notice ) : ?>
+				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Reply saved, marked Resolved, and emailed to the student (also visible inside the mobile app).', 'indianagri-quiz-engine' ); ?></p></div>
+			<?php elseif ( 'deleted' === $notice ) : ?>
+				<div class="notice notice-success is-dismissible"><p><?php esc_html_e( 'Entry deleted.', 'indianagri-quiz-engine' ); ?></p></div>
+			<?php endif; ?>
+
+			<p style="margin:12px 0;">
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-doubts-reports&filter=all' ) ); ?>" class="button <?php echo 'all' === $filter ? 'button-primary' : ''; ?>">All (<?php echo count( $reports ); ?>)</a>
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-doubts-reports&filter=open' ) ); ?>" class="button <?php echo 'open' === $filter ? 'button-primary' : ''; ?>">Open</a>
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=iaq-doubts-reports&filter=resolved' ) ); ?>" class="button <?php echo 'resolved' === $filter ? 'button-primary' : ''; ?>">Resolved</a>
+			</p>
+
+			<?php if ( empty( $filtered ) ) : ?>
+				<div class="card" style="max-width:720px;padding:18px;">
+					<p><?php esc_html_e( 'No doubts or error reports found in this view.', 'indianagri-quiz-engine' ); ?></p>
+				</div>
+			<?php else : ?>
+				<table class="widefat striped" style="margin-top:10px;">
+					<thead>
+						<tr>
+							<th style="width:140px;"><?php esc_html_e( 'Type / Status', 'indianagri-quiz-engine' ); ?></th>
+							<th style="width:200px;"><?php esc_html_e( 'Student & Chapter', 'indianagri-quiz-engine' ); ?></th>
+							<th><?php esc_html_e( 'Message & Reply', 'indianagri-quiz-engine' ); ?></th>
+							<th style="width:110px;"><?php esc_html_e( 'Actions', 'indianagri-quiz-engine' ); ?></th>
+						</tr>
+					</thead>
+					<tbody>
+						<?php foreach ( $filtered as $row ) : ?>
+							<?php
+							$rid      = (string) ( $row['id'] ?? '' );
+							$is_error = 'error' === ( $row['type'] ?? 'doubt' );
+							$resolved = 'resolved' === ( $row['status'] ?? 'open' );
+							?>
+							<tr>
+								<td>
+									<span style="display:inline-block;padding:2px 8px;border-radius:4px;font-weight:700;font-size:11px;color:#fff;background:<?php echo $is_error ? '#dc2626' : '#08783f'; ?>;">
+										<?php echo $is_error ? 'ERROR' : 'DOUBT'; ?>
+									</span><br>
+									<span style="display:inline-block;margin-top:4px;padding:2px 8px;border-radius:4px;font-weight:600;font-size:11px;background:<?php echo $resolved ? '#dcfce7;color:#166534' : '#fef3c7;color:#92400e'; ?>;">
+										<?php echo $resolved ? 'Resolved' : 'Open'; ?>
+									</span><br>
+									<small><?php echo esc_html( strtoupper( (string) ( $row['lang'] ?? 'en' ) ) ); ?> • <?php echo esc_html( (string) ( $row['created_at'] ?? '' ) ); ?></small>
+								</td>
+								<td>
+									<strong><?php echo esc_html( (string) ( $row['user_name'] ?? 'Student' ) ); ?></strong><br>
+									<small><?php echo esc_html( (string) ( $row['user_email'] ?? '' ) ); ?></small><br><br>
+									<em><?php echo esc_html( (string) ( $row['topic'] ?? 'Chapter' ) ); ?></em>
+								</td>
+								<td>
+									<p style="margin-top:0;"><strong><?php echo nl2br( esc_html( (string) ( $row['message'] ?? '' ) ) ); ?></strong></p>
+									<?php if ( ! empty( $row['admin_reply'] ) ) : ?>
+										<div style="background:#ecfdf5;border-left:3px solid #08783f;padding:8px 10px;margin-bottom:8px;border-radius:4px;">
+											<small style="color:#065f31;font-weight:700;">Your Reply (<?php echo esc_html( (string) ( $row['replied_at'] ?? '' ) ); ?>):</small><br>
+											<?php echo nl2br( esc_html( (string) $row['admin_reply'] ) ); ?>
+										</div>
+									<?php endif; ?>
+									<form method="post" style="margin-top:6px;">
+										<?php wp_nonce_field( 'iaq_manage_chapter_reports', 'iaq_report_nonce' ); ?>
+										<input type="hidden" name="iaq_report_action" value="reply">
+										<input type="hidden" name="report_id" value="<?php echo esc_attr( $rid ); ?>">
+										<textarea name="admin_reply" rows="2" class="large-text" placeholder="<?php esc_attr_e( 'Write your reply (visible in app & emailed to student)...', 'indianagri-quiz-engine' ); ?>"><?php echo esc_textarea( (string) ( $row['admin_reply'] ?? '' ) ); ?></textarea>
+										<p style="margin:6px 0 0;"><button type="submit" class="button button-primary button-small"><?php esc_html_e( 'Send Reply & Mark Resolved', 'indianagri-quiz-engine' ); ?></button></p>
+									</form>
+								</td>
+								<td>
+									<form method="post" onsubmit="return confirm('Delete this entry?');">
+										<?php wp_nonce_field( 'iaq_manage_chapter_reports', 'iaq_report_nonce' ); ?>
+										<input type="hidden" name="iaq_report_action" value="delete">
+										<input type="hidden" name="report_id" value="<?php echo esc_attr( $rid ); ?>">
+										<button type="submit" class="button button-link-delete"><?php esc_html_e( 'Delete', 'indianagri-quiz-engine' ); ?></button>
+									</form>
+								</td>
+							</tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+			<?php endif; ?>
+		</div>
+		<?php
 	}
 }
